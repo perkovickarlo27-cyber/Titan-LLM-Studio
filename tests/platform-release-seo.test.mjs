@@ -80,10 +80,15 @@ test('site metadata is generated from the real repository and configured product
   assert.match(html, /Changelog/i);
 });
 
-test('website deployment prepares repo links and SEO files before publication', async () => {
+test('production website host is Cloudflare Pages, not disabled GitHub Pages', async () => {
   const workflow = await read('../.github/workflows/site.yml');
-  assert.match(workflow, /node site\/prepare-site\.mjs/);
-  assert.match(workflow, /SITE_URL/);
+  const deploymentNotes = await read('../site/DEPLOY.txt');
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /GitHub Pages is not enabled/);
+  assert.match(workflow, /https:\/\/titan-llm-studio\.pages\.dev/);
+  assert.doesNotMatch(workflow, /actions\/deploy-pages/);
+  assert.match(deploymentNotes, /Cloudflare Pages/);
+  assert.match(deploymentNotes, /node site\/prepare-site\.mjs/);
 });
 
 
