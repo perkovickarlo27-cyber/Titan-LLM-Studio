@@ -12,7 +12,10 @@ if (!(Test-Path (Join-Path $Src '.git'))) { git clone --depth 1 --branch $Ref ht
 $Backend = if ($env:TITAN_BACKEND) { $env:TITAN_BACKEND } else { 'cpu' }
 $CMakeArch = if ($env:TITAN_CMAKE_ARCH) { $env:TITAN_CMAKE_ARCH } elseif ($MachineArch -eq 'arm64') { 'ARM64' } else { 'X64' }
 $ExpectedTargetArch = if ($env:TITAN_EXPECTED_TARGET_ARCH) { $env:TITAN_EXPECTED_TARGET_ARCH.ToLowerInvariant() } else { switch ($CMakeArch) { 'Win32' { 'x86' } 'X64' { 'x64' } 'ARM64' { 'arm64' } default { throw "Unsupported CMake architecture '$CMakeArch'" } } }
-$Args = @('-S',$Src,'-B',$Build,'-A',$CMakeArch,'-DCMAKE_BUILD_TYPE=Release','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_CURL=OFF','-DGGML_NATIVE=OFF','-DGGML_OPENMP=OFF','-DBUILD_SHARED_LIBS=OFF','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
+$GgmlNative = if ($MachineArch -eq 'arm64') { 'ON' } else { 'OFF' }
+$Args = @('-S',$Src,'-B',$Build,'-A',$CMakeArch,'-DCMAKE_BUILD_TYPE=Release','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_CURL=OFF',"-DGGML_NATIVE=$GgmlNative",'-DGGML_OPENMP=OFF','-DBUILD_SHARED_LIBS=OFF','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
+# MSVC x86 does not provide the 64-bit BMI2 PDEP intrinsic used by one llama.cpp kernel.
+if ($CMakeArch -eq 'Win32') { $Args += '-DGGML_BMI2=OFF' }
 if ($Backend -eq 'vulkan') { $Args += '-DGGML_VULKAN=ON' } elseif ($Backend -eq 'cpu') { $Args += @('-DGGML_VULKAN=OFF','-DGGML_CUDA=OFF','-DGGML_HIP=OFF') } else { throw "Unsupported Windows backend '$Backend'. This build script supports cpu or vulkan." }
 cmake @Args
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
