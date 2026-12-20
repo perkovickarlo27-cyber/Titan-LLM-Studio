@@ -41,6 +41,32 @@ test('Tauri JavaScript and Rust plugin versions stay compatible', async () => {
   }
 });
 
+test('Vite uses the real frontend folder as its build root and Tauri output directory', async () => {
+  const vite = await read('../native-app/vite.config.js');
+  const entry = await read('../native-app/frontend/index.html');
+  const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
+  assert.match(vite, /root: 'frontend'/);
+  assert.match(vite, /publicDir: 'public'/);
+  assert.match(vite, /outDir: 'dist'/);
+  assert.match(entry, /src="\/src\/main\.js"/);
+  assert.equal(conf.build.frontendDist, '../frontend/dist');
+});
+
+test('desktop first-launch intro matches the public website hero and can enter the workspace or model library', async () => {
+  const frontend = await read('../native-app/frontend/src/main.js');
+  const styles = await read('../native-app/frontend/src/style.css');
+  const website = await read('../site/index.html');
+  assert.match(website, /Local AI\.<br><span>Real work\.<\/span>/);
+  assert.match(frontend, /Local AI\.<br><em>Real work\.<\/em>/);
+  assert.match(frontend, /Run GGUF models on your own computer/);
+  assert.match(frontend, /id="intro-enter"/);
+  assert.match(frontend, /id="intro-models"/);
+  assert.match(frontend, /titan-intro-seen/);
+  assert.match(frontend, /function dismissIntro/);
+  assert.match(styles, /\.intro-screen/);
+  assert.match(styles, /prefers-reduced-motion/);
+});
+
 test('desktop app has actual platform icon resources configured', async () => {
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   assert.ok(conf.bundle.icon.includes('icons/icon.ico'));
