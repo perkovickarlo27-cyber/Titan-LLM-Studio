@@ -23,12 +23,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Rebuild and extract source archive
+      - name: Verify and extract source archive
         shell: bash
         run: |
           set -euo pipefail
           test -f .titan-source-payload/READY
-          cat .titan-source-payload/part-*.b64 | base64 --decode > "$RUNNER_TEMP/titan-alpha05.tar.xz"
+          cp .titan-source-payload/source.tar.xz "$RUNNER_TEMP/titan-alpha05.tar.xz"
+          echo "973db40b8bf2da31ab12146c2acf8aa4cbce08f4bac95ef8720a8800fb4ebff3  $RUNNER_TEMP/titan-alpha05.tar.xz" | sha256sum --check -
           xz --test "$RUNNER_TEMP/titan-alpha05.tar.xz"
           mkdir -p "$RUNNER_TEMP/titan-source"
           tar -xJf "$RUNNER_TEMP/titan-alpha05.tar.xz" -C "$RUNNER_TEMP/titan-source"
