@@ -22,6 +22,20 @@ test('Windows and Linux llama.cpp runtimes are statically linked CPU builds', as
   assert.match(linux, /ldd/);
 });
 
+test('Tauri JavaScript and Rust plugin versions stay compatible', async () => {
+  const cargo = await read('../native-app/src-tauri/Cargo.toml');
+  const pkg = JSON.parse(await read('../native-app/package.json'));
+  const pairs = [
+    ['@tauri-apps/plugin-fs', /tauri-plugin-fs = \"=(\\d+\\.\\d+\\.\\d+)\"/],
+    ['@tauri-apps/plugin-dialog', /tauri-plugin-dialog = \"=(\\d+\\.\\d+\\.\\d+)\"/],
+  ];
+  for (const [npmName, cargoPattern] of pairs) {
+    const match = cargo.match(cargoPattern);
+    assert.ok(match, `Missing pinned Rust crate version for ${npmName}`);
+    assert.equal(pkg.dependencies[npmName], match[1], `${npmName} must match its Rust plugin crate version`);
+  }
+});
+
 test('desktop app has actual platform icon resources configured', async () => {
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   assert.ok(conf.bundle.icon.includes('icons/icon.ico'));
