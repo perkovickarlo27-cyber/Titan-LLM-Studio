@@ -13,6 +13,11 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - 'native-app/package.json'
+      - 'native-app/vite.config.js'
+      - 'native-app/frontend/**'
+      - 'native-app/src-tauri/**'
+      - 'scripts/build-llama-runtime.*'
+      - 'scripts/sync-release-manifest.mjs'
       - 'tests/**'
 permissions:
   contents: write
