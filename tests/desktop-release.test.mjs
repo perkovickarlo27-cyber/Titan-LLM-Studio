@@ -19,6 +19,8 @@ test('Windows and Linux llama.cpp runtimes are statically linked CPU builds', as
     assert.match(source, /LLAMA_BUILD_SERVER=ON/);
   }
   assert.match(win, /CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded/);
+  assert.ok(win.includes("if ($MachineArch -eq 'arm64') { 'ON' } else { 'OFF' }"));
+  assert.ok(win.includes("if ($CMakeArch -eq 'Win32') { $Args += '-DGGML_BMI2=OFF' }"));
   assert.match(linux, /ldd/);
 });
 
@@ -26,13 +28,16 @@ test('Tauri JavaScript and Rust plugin versions stay compatible', async () => {
   const cargo = await read('../native-app/src-tauri/Cargo.toml');
   const pkg = JSON.parse(await read('../native-app/package.json'));
   const pairs = [
-    ['@tauri-apps/plugin-fs', /tauri-plugin-fs = \"=(\\d+\\.\\d+\\.\\d+)\"/],
-    ['@tauri-apps/plugin-dialog', /tauri-plugin-dialog = \"=(\\d+\\.\\d+\\.\\d+)\"/],
+    ['@tauri-apps/plugin-fs', 'tauri-plugin-fs = "='],
+    ['@tauri-apps/plugin-dialog', 'tauri-plugin-dialog = "='],
   ];
-  for (const [npmName, cargoPattern] of pairs) {
-    const match = cargo.match(cargoPattern);
-    assert.ok(match, `Missing pinned Rust crate version for ${npmName}`);
-    assert.equal(pkg.dependencies[npmName], match[1], `${npmName} must match its Rust plugin crate version`);
+  for (const [npmName, marker] of pairs) {
+    const start = cargo.indexOf(marker);
+    assert.notEqual(start, -1, `Missing pinned Rust crate version for ${npmName}`);
+    const valueStart = start + marker.length;
+    const valueEnd = cargo.indexOf('"', valueStart);
+    const rustVersion = cargo.slice(valueStart, valueEnd);
+    assert.equal(pkg.dependencies[npmName], rustVersion, `${npmName} must match its Rust plugin crate version`);
   }
 });
 
