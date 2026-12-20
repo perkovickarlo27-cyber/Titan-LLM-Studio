@@ -1,35 +1,14 @@
-name: Deploy Titan download website
+name: Optional GitHub Pages deployment
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['site/**', 'CHANGELOG.md', '.github/workflows/site.yml']
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  notice:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Prepare canonical URL, sitemap and repository links
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          SITE_URL: ${{ vars.SITE_URL }}
-        run: node site/prepare-site.mjs
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Explain production hosting
+        run: |
+          echo "GitHub Pages is not enabled for this repository."
+          echo "The production download website is hosted on Cloudflare Pages: https://titan-llm-studio.pages.dev/"
+          echo "After a desktop release, the Cloudflare Pages project is updated with verified release manifest assets."
