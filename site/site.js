@@ -1,0 +1,272 @@
+const $ = (id) => document.getElementById(id);
+import { platformLabels, platformFromHints } from './platform-detect.js';
+import { safeExternalDownloadUrl } from './download-safety.js';
+
+const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+
+async function detectDevice() {
+  const hints = { platform: navigator.userAgentData?.platform || navigator.platform || '' };
+  try {
+    if (navigator.userAgentData?.getHighEntropyValues) {
+      Object.assign(hints, await navigator.userAgentData.getHighEntropyValues(['architecture', 'bitness']));
+    }
+  } catch { /* Optional client hints are not supported in every browser. */ }
+
+  const key = platformFromHints(hints, navigator.userAgent || '');
+  const details = key ? platformLabels[key] : null;
+  const [label, architectureDetail, icon] = details || [
+    'Platform not identified',
+    'This browser did not expose a reliable operating system and CPU architecture. Choose the exact target manually.',
+    '◈',
+  ];
+  return {
+    key,
+    label,
+    detail: architectureDetail,
+    icon,
+    hardware: key
+      ? `${architectureDetail} · browser hints only; no CPU model, RAM or GPU is scanned`
+      : 'Manual selection required · no architecture is guessed',
+  };
+}
+
+async function loadJson(path) {
+  const response = await fetch(path, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`${path} unavailable`);
+  return response.json();
+}
+
+const safeUrl = safeExternalDownloadUrl;
+function isVerifiedAsset(asset) {
+  return Boolean(asset?.status === 'published' && safeUrl(asset.url) !== '#' && SHA256_PATTERN.test(String(asset.sha256 || '')));
+}
+
+function updateReleaseStatus(manifest, unavailable = false) {
+  const root = $('release-status');
+  if (!root) return;
+  const published = Object.values(manifest?.assets || {}).filter(isVerifiedAsset).length;
+  const version = manifest?.version ? `Version ${manifest.version}` : 'Preview release';
+  root.classList.toggle('is-available', published > 0);
+  root.classList.toggle('is-error', unavailable);
+  root.querySelector('span').textContent = unavailable
+    ? 'Could not load release information · refresh to retry'
+    : `${version} · ${published ? `${published} verified installer target${published === 1 ? '' : 's'} available` : 'no public installers published yet'}`;
+}
+
+function updateCompatibilityStatuses(manifest, unavailable = false) {
+  document.querySelectorAll('[data-release-state]').forEach(node => {
+    const asset = manifest?.assets?.[node.dataset.releaseState];
+    const available = !unavailable && isVerifiedAsset(asset);
+    node.textContent = unavailable ? 'Status unavailable' : (available ? 'Available' : 'Not published');
+    node.classList.toggle('is-available', available);
+  });
+}
+
+function escapeHtml(value = '') {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function setBuild(device, manifest, key = device.key, manifestUnavailable = false) {
+  const labelData = platformLabels[key] || null;
+  const [label, detail, icon] = labelData || ['Platform not supported', 'No exact platform match is available.', '◈'];
+  const asset = key ? manifest?.assets?.[key] : null;
+  const supportedTarget = Boolean(key && Object.hasOwn(manifest?.assets || {}, key));
+  const available = !manifestUnavailable && isVerifiedAsset(asset);
+
+  $('recommended-title').textContent = key && key === device.key ? 'Your recommended package' : 'Selected platform package';
+  $('build-name').textContent = label;
+  $('build-desc').textContent = asset?.format || detail;
+  $('build-icon').textContent = icon;
+  $('build-size').textContent = available ? (asset.size || 'Ready') : '—';
+
+  const button = $('download-button');
+  button.disabled = !available;
+  $('download-label').textContent = available
+    ? `Download for ${label}`
+    : manifestUnavailable
+      ? 'Release information unavailable'
+      : supportedTarget
+        ? 'Installer not published yet'
+        : 'No installer for this CPU target';
+
+  $('download-state').textContent = manifestUnavailable
+    ? 'Release information could not be loaded. Check your connection and refresh this page.'
+    : available
+      ? `Version ${manifest.version} · SHA-256 verified in the release manifest. This download matches ${label}.`
+      : supportedTarget
+        ? `${label} is recognized, but its exact installer is not published yet. Titan will not substitute x86, x64 or ARM64 installers for one another.`
+        : `${label}: no matching release target is configured. Choose only a package built for this exact OS and CPU architecture.`;
+  $('download-state').dataset.ready = String(available);
+
+  updateReleaseStatus(manifest, manifestUnavailable);
+  updateCompatibilityStatuses(manifest, manifestUnavailable);
+
+  const checksumRow = $('checksum-row');
+  const checksum = String(asset?.sha256 || '').trim();
+  if (checksumRow) {
+    checksumRow.hidden = !available;
+    $('checksum-value').textContent = checksum;
+    $('copy-checksum-button').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(checksum);
+        $('download-state').textContent = 'SHA-256 checksum copied to clipboard.';
+      } catch {
+        $('download-state').textContent = 'Select the checksum text and copy it manually.';
+      }
+    };
+  }
+
+  button.onclick = () => {
+    if (!available) return;
+    const link = document.createElement('a');
+    link.href = safeUrl(asset.url);
+    link.download = asset.name || '';
+    link.rel = 'noopener noreferrer';
+    document.body.append(link);
+    link.click();
+    link.remove();
+  };
+
+  const alternateRoot = $('alternate-downloads');
+  const alternates = manifest?.alternates?.[key] || [];
+  if (alternateRoot) {
+    const ready = alternates.filter(isVerifiedAsset);
+    alternateRoot.innerHTML = ready.length
+      ? `<div class="alternate-title">Other formats</div>${ready.map(item => `<a class="alternate-link" href="${safeUrl(item.url)}" download="${escapeHtml(item.name || '')}" rel="noopener noreferrer"><span>${escapeHtml(item.format || item.name)}</span><small>${escapeHtml(item.size || 'Download')} ↗</small></a>`).join('')}`
+      : (key?.startsWith('linux-') ? '<div class="alternate-empty">The matching DEB package will appear here only after its checksum-verified release is published.</div>' : '');
+  }
+}
+
+function configureRepositoryLinks(config = {}) {
+  const repo = String(config.repository || '');
+  const validRepo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
+  const links = {
+    repository: validRepo ? `https://github.com/${repo}` : '',
+    releases: validRepo ? `https://github.com/${repo}/releases` : '',
+    changelog: validRepo ? `https://github.com/${repo}/blob/main/CHANGELOG.md` : '',
+  };
+  for (const [kind, href] of Object.entries(links)) {
+    document.querySelectorAll(`[data-${kind}-link]`).forEach(link => {
+      if (href) {
+        link.href = href;
+        link.hidden = false;
+      } else {
+        link.hidden = true;
+        link.removeAttribute('href');
+      }
+    });
+  }
+}
+
+async function init() {
+  const device = await detectDevice();
+  $('detected-title').textContent = device.label;
+  $('detected-detail').textContent = device.hardware;
+  $('detected-icon').textContent = device.icon;
+  $('scan-state').textContent = device.key?.endsWith('-unknown') || !device.key ? 'MANUAL' : 'DETECTED';
+  if (device.key && !device.key.endsWith('-unknown')) $('scan-state').classList.add('ready');
+
+  let manifest;
+  let manifestUnavailable = false;
+  try {
+    manifest = await loadJson('release-manifest.json');
+  } catch {
+    manifest = { version: '3.0.0-alpha.5', assets: {}, alternates: {} };
+    manifestUnavailable = true;
+  }
+  try {
+    configureRepositoryLinks(await loadJson('site-config.json'));
+  } catch {
+    configureRepositoryLinks();
+  }
+
+  $('download-state').dataset.version = manifest.version || '';
+  setBuild(device, manifest, device.key, manifestUnavailable);
+
+  $('all-builds-button').addEventListener('click', () => {
+    const panel = $('all-builds');
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    $('all-builds-button').setAttribute('aria-expanded', String(opening));
+    $('all-builds-button').innerHTML = opening ? 'Hide other platforms <span aria-hidden="true">⌃</span>' : 'Choose another platform <span aria-hidden="true">⌄</span>';
+  });
+
+  document.querySelectorAll('[data-platform]').forEach(button => button.addEventListener('click', () => {
+    setBuild(device, manifest, button.dataset.platform, manifestUnavailable);
+    $('all-builds').hidden = true;
+    $('all-builds-button').setAttribute('aria-expanded', 'false');
+    $('all-builds-button').innerHTML = 'Choose another platform <span aria-hidden="true">⌄</span>';
+    $('platforms').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+}
+
+
+function playIntroSequence() {
+  const intro = $('intro-screen');
+  if (!intro || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let alreadyPlayed = false;
+  try {
+    alreadyPlayed = sessionStorage.getItem('titan-llm-studio-intro') === 'played';
+    if (!alreadyPlayed) sessionStorage.setItem('titan-llm-studio-intro', 'played');
+  } catch { /* Storage may be unavailable in private or restricted contexts. */ }
+  if (alreadyPlayed) return;
+  intro.hidden = false;
+  document.body.classList.add('intro-playing');
+  window.setTimeout(() => {
+    intro.classList.add('is-leaving');
+    window.setTimeout(() => {
+      intro.hidden = true;
+      document.body.classList.remove('intro-playing');
+    }, 680);
+  }, 2350);
+}
+
+function setupMobileNavigation() {
+  const toggle = $('mobile-menu-toggle');
+  const panel = $('mobile-navigation');
+  if (!toggle || !panel) return;
+  const close = () => {
+    panel.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Open navigation');
+    toggle.classList.remove('is-open');
+  };
+  toggle.addEventListener('click', () => {
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    toggle.setAttribute('aria-expanded', String(opening));
+    toggle.setAttribute('aria-label', opening ? 'Close navigation' : 'Open navigation');
+    toggle.classList.toggle('is-open', opening);
+  });
+  panel.querySelectorAll('a').forEach(link => link.addEventListener('click', close));
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+}
+
+playIntroSequence();
+setupMobileNavigation();
+init().catch(error => {
+  $('detected-title').textContent = 'Select your platform';
+  $('detected-detail').textContent = error.message || 'Try a supported desktop or mobile browser.';
+  $('scan-state').textContent = 'MANUAL';
+});
+
+function enableRevealMotion() {
+  const items = [...document.querySelectorAll('.reveal')];
+  if (!items.length || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.documentElement.classList.add('js-motion');
+  const observer = new IntersectionObserver((entries, currentObserver) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        currentObserver.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' });
+  items.forEach((item, index) => {
+    if (index === 0) item.classList.add('is-visible');
+    else observer.observe(item);
+  });
+}
+
+enableRevealMotion();
+// The website never uploads hardware telemetry or caches model weights/installers.

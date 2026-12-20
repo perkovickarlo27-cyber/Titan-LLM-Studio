@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f9">
+  <meta name="description" content="Titan LLM Studio is a native desktop workspace for local GGUF models, real project folders and permission-based AI tools.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Titan LLM Studio — Local AI. Real work.">
+  <meta property="og:description" content="A local AI desktop studio for GGUF models, real project folders and tools you control.">
+  <meta property="og:image" content="social-preview.png">
+  <meta property="og:image:alt" content="The black Titan LLM Studio brain-to-processor emblem">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="social-preview.png">
+  <meta name="twitter:title" content="Titan LLM Studio — Local AI. Real work.">
+  <meta name="twitter:description" content="A local AI desktop studio for GGUF models, real project folders and tools you control.">
+  <title>Titan LLM Studio — Local AI. Real work.</title>
+  <link rel="icon" href="titan-mark.png" type="image/png">
+  <link rel="apple-touch-icon" href="titan-mark.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <div class="intro-screen" id="intro-screen" aria-hidden="true" hidden>
+    <div class="intro-wordmark">Titan LLM Studio</div>
+    <div class="intro-icon-card"><img src="titan-mark.png" alt=""></div>
+    <div class="intro-caption">LOCAL AI · YOUR DESKTOP</div>
+  </div>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="announcement">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span>LOCAL AI DESKTOP STUDIO</span>
+    <span class="announcement-note">Windows · Linux · macOS</span>
+  </div>
+
+  <header class="site-header wrap">
+    <a class="brand" href="#top" aria-label="Titan LLM Studio home">
+      <span class="brand-symbol"><img src="titan-mark.png" alt="" width="40" height="40"></span>
+      <span class="brand-name">TITAN<span>LLM STUDIO</span></span>
+    </a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="#capabilities">Capabilities</a>
+      <a href="#workflow">How it works</a>
+      <a href="#compatibility">Compatibility</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="header-cta" href="#platforms">Get the app <span aria-hidden="true">↗</span></a>
+    <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-navigation" aria-label="Open navigation">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+  <nav class="mobile-nav wrap" id="mobile-navigation" aria-label="Mobile navigation" hidden>
+    <a href="#capabilities">Capabilities</a>
+    <a href="#workflow">How it works</a>
+    <a href="#compatibility">Compatibility</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+
+  <main id="main">
+    <section class="hero wrap" id="top">
+      <div class="hero-copy reveal">
+        <h1>Local AI.<br><span>Real work.</span></h1>
+        <p class="hero-description">Run GGUF models on your own computer. Open the folders you choose, give the agent focused tools, and review file changes before they happen — all inside one desktop app.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#platforms">Find my download <span aria-hidden="true">↓</span></a>
+          <a class="button button-quiet" href="#capabilities">Explore the workflow <span aria-hidden="true">↘</span></a>
+        </div>
+        <div class="hero-meta">
+          <span><i aria-hidden="true">✓</i> Runs on your computer</span>
+          <span><i aria-hidden="true">✓</i> Works in chosen folders</span>
+          <span><i aria-hidden="true">✓</i> You approve file changes</span>
+        </div>
+        <p class="hero-note"><span aria-hidden="true">ⓘ</span> This page matches your OS and CPU architecture. The AI model runs locally inside the installed app; downloads appear only after a release is verified.</p>
+      </div>
+
+      <div class="product-stage reveal">
+        <figure class="hardware-photo">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/b/bd/Cpu_1.jpg" alt="Macro photograph of a central processing unit chip and its contact pins" width="1000" height="667" fetchpriority="high" decoding="async">
+          <figcaption><span>COMPUTING HAPPENS ON YOUR DEVICE</span><a href="https://commons.wikimedia.org/wiki/File:Cpu_1.jpg" target="_blank" rel="noopener noreferrer">Photo: blickpixel / Pixabay · CC0 1.0</a></figcaption>
+        </figure>
+        <div class="hero-brand-specimen">
+          <div class="specimen-mark"><img src="titan-mark.png" alt="Titan brain-to-processor emblem"></div>
+          <div><small>MEET YOUR LOCAL AI WORKSPACE</small><strong>Models, projects<br>and tools. Together.</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="platform-section" id="platforms">
+      <div class="wrap platform-layout">
+        <div class="platform-intro reveal">
+          <h2>Start with the<br><em>right build.</em></h2>
+          <p>The website identifies your operating system and recommends the matching package. Detailed hardware checks happen inside the installed app — not in your browser — which also reports which inference backends are available in that build.</p>
+          <div class="device-card" id="detected-card">
+            <div class="device-icon" id="detected-icon">◈</div>
+            <div class="device-copy"><small>THIS DEVICE</small><b id="detected-title">Detecting your device…</b><span id="detected-detail">Checking platform and architecture locally</span></div>
+            <span class="device-state" id="scan-state">SCANNING</span>
+          </div>
+          <p class="privacy-hint"><span aria-hidden="true">◉</span> Platform detection stays in this browser. No hardware profile is uploaded.</p>
+        </div>
+
+        <div class="download-card reveal">
+          <div class="release-status" id="release-status" role="status"><i aria-hidden="true"></i><span>Preview release · checking installer availability</span></div>
+          <div class="download-card-top">
+            <div><div class="card-overline">YOUR RECOMMENDED PACKAGE</div><h3 id="recommended-title">Finding your build</h3></div>
+            <span class="match-tag">AUTO MATCH</span>
+          </div>
+          <div class="build-choice">
+            <div class="build-platform-icon" id="build-icon">◈</div>
+            <div class="build-copy"><b id="build-name">Detecting platform…</b><span id="build-desc">Choosing the right installer</span></div>
+            <span class="build-size" id="build-size">—</span>
+          </div>
+          <button class="download-button" id="download-button" type="button" disabled><span id="download-label">Checking availability…</span><b aria-hidden="true">↓</b></button>
+          <p class="download-status" id="download-state" aria-live="polite">Public installers are being prepared. No download is shown until a real release is available.</p>
+          <div class="platform-picker">
+            <button class="picker-toggle" id="all-builds-button" type="button" aria-expanded="false" aria-controls="all-builds">Choose another platform <span aria-hidden="true">⌄</span></button>
+            <div class="platform-options" id="all-builds" hidden>
+              <button type="button" data-platform="windows-x64"><span><b>Windows x64</b><small>Intel / AMD 64-bit · EXE</small></span><i>↗</i></button>
+              <button type="button" data-platform="windows-arm64"><span><b>Windows ARM64</b><small>ARM 64-bit · EXE</small></span><i>↗</i></button>
+              <button type="button" data-platform="windows-x86"><span><b>Windows x86</b><small>Intel / AMD 32-bit · EXE</small></span><i>↗</i></button>
+              <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span><i>↗</i></button>
+              <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span><i>↗</i></button>
+              <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span><i>↗</i></button>
+              <button type="button" data-platform="macos-arm64"><span><b>macOS Apple Silicon</b><small>ARM64 · DMG</small></span><i>↗</i></button>
+              <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span><i>↗</i></button>
+              <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span><i>↗</i></button>
+            </div>
+            <div id="alternate-downloads" class="alternate-downloads" aria-live="polite"></div>
+          </div>
+          <div class="checksum-row" id="checksum-row" hidden>
+            <div><small>SHA-256 CHECKSUM</small><code id="checksum-value"></code></div>
+            <button type="button" id="copy-checksum-button">Copy</button>
+          </div>
+          <div class="download-foot"><span>✓ Checksums shown with published builds</span><span>✓ Models are imported separately</span></div>
+          <p class="package-note">The selector matches the exact operating system and CPU architecture. It never falls back from ARM64 to x64 or from 32-bit to 64-bit. Only checksum-verified published files can download.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="capabilities-section wrap" id="capabilities">
+      <div class="section-heading reveal">
+        <div><h2>More than a chat<br><em>window.</em></h2></div>
+        <p>Titan brings the model, your project and useful tools into one focused workspace. Here’s what the experience is built around.</p>
+      </div>
+      <div class="capability-grid">
+        <article class="capability capability-project reveal">
+          <div class="capability-top"><span class="capability-icon icon-blue">⌘</span><span class="capability-index">PROJECT FILES</span></div>
+          <h3>Work with real files.</h3>
+          <p>Open a folder you choose. Give the agent context from your project, inspect proposed edits and keep file operations visible instead of hidden.</p>
+          <div class="mini-tree" role="img" aria-label="Example project file tree"><div><i>▾</i> titan-project</div><div class="tree-child"><i>▾</i> src</div><div class="tree-file"><i>◇</i> main.cpp <small>2.4 KB</small></div><div class="tree-file"><i>◇</i> engine.hpp <small>1.1 KB</small></div><div><i>▸</i> assets</div></div>
+        </article>
+        <article class="capability reveal">
+          <div class="capability-top"><span class="capability-icon icon-purple">ϟ</span><span class="capability-index">INFERENCE ENGINE</span></div>
+          <h3>Run models locally.</h3>
+          <p>Use GGUF models with a native C++ inference runtime. The initial desktop release targets a portable CPU baseline; accelerated backends depend on validated builds.</p>
+          <div class="runtime-diagram"><span>MODEL</span><i>→</i><b>LOCAL RUNTIME</b><i>→</i><span>RESPONSE</span></div>
+        </article>
+        <article class="capability reveal">
+          <div class="capability-top"><span class="capability-icon icon-green">◈</span><span class="capability-index">MODEL MANAGEMENT</span></div>
+          <h3>Choose what fits.</h3>
+          <p>Compare model size and resource needs before loading. See the active model and runtime state, and release memory when you’re finished.</p>
+          <div class="resource-meter"><div><span>Memory budget</span><b>Managed locally</b></div><i><span></span></i><small>Estimate before load · unload when needed</small></div>
+        </article>
+        <article class="capability capability-wide reveal">
+          <div class="wide-capability-copy">
+            <div class="capability-top"><span class="capability-icon icon-amber">◷</span><span class="capability-index">STARTUP & READINESS</span></div>
+            <h3>Less waiting. More making.</h3>
+            <p>The app is designed to prepare its workspace and settings early. Keep a selected model ready when your device has room, or unload it to free resources for other work.</p>
+          </div>
+          <div class="startup-visual" role="img" aria-label="Illustration of app, model and tools becoming ready">
+            <div class="startup-ring ring-a"></div><div class="startup-ring ring-b"></div><div class="startup-core"><img src="titan-mark.png" alt=""></div>
+            <span class="startup-label startup-one">APP READY</span><span class="startup-label startup-two">MODEL LOADED</span><span class="startup-label startup-three">TOOLS READY</span>
+          </div>
+        </article>
+      </div>
+      <p class="capability-footnote">GPU acceleration varies by operating system, driver and release package. Titan will report a backend only when that build can actually use it.</p>
+    </section>
+
+    <section class="workflow-section" id="workflow">
+      <div class="wrap">
+        <div class="section-heading workflow-heading reveal">
+          <div><h2>From install<br><em>to first task.</em></h2></div>
+          <p>No separate Python environment or manual runtime setup in the intended desktop flow. Install the app, connect a model and choose where it can work.</p>
+        </div>
+        <div class="workflow-list">
+          <article class="workflow-step reveal"><span class="workflow-number">01</span><div class="workflow-icon">↓</div><div><h3>Install your build</h3><p>Get the package matched to your operating system and architecture.</p></div><span class="workflow-arrow">↘</span></article>
+          <article class="workflow-step reveal"><span class="workflow-number">02</span><div class="workflow-icon">◈</div><div><h3>Add a local model</h3><p>Choose a compatible GGUF model and review its resource requirements.</p></div><span class="workflow-arrow">↘</span></article>
+          <article class="workflow-step reveal"><span class="workflow-number">03</span><div class="workflow-icon">⌘</div><div><h3>Open a project</h3><p>Select the folder Titan is allowed to read and work inside.</p></div><span class="workflow-arrow">↘</span></article>
+          <article class="workflow-step reveal"><span class="workflow-number">04</span><div class="workflow-icon">✦</div><div><h3>Build with your agent</h3><p>Ask, inspect the proposed changes and approve actions when you’re ready.</p></div><span class="workflow-arrow">✓</span></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="compatibility-section wrap" id="compatibility">
+      <div class="section-heading reveal">
+        <div><h2>Know what’s<br><em>ready today.</em></h2></div>
+        <p>Clear release boundaries matter. Here is what the current preview is configured to build, what it includes and what is deliberately not advertised yet.</p>
+      </div>
+      <div class="compatibility-grid reveal">
+        <div class="compatibility-panel">
+          <div class="compatibility-panel-head"><span>DESKTOP BUILD TARGETS</span><span>ALPHA.5</span></div>
+          <div class="compatibility-row">
+            <div><b>Windows x86</b><small>Intel / AMD 32-bit · NSIS EXE installer</small></div>
+            <span class="compatibility-state" data-release-state="windows-x86">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>Windows x64</b><small>EXE installer</small></div>
+            <span class="compatibility-state" data-release-state="windows-x64">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>Windows ARM64</b><small>ARM64 NSIS · EXE installer</small></div>
+            <span class="compatibility-state" data-release-state="windows-arm64">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>Linux x64</b><small>AppImage · DEB package</small></div>
+            <span class="compatibility-state" data-release-state="linux-x64">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>Linux ARM64</b><small>ARM64 AppImage · DEB package</small></div>
+            <span class="compatibility-state" data-release-state="linux-arm64">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>macOS Intel</b><small>Intel x64 · DMG installer</small></div>
+            <span class="compatibility-state" data-release-state="macos-x64">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer</small></div>
+            <span class="compatibility-state" data-release-state="macos-arm64">Checking…</span>
+          </div>
+          <div class="compatibility-row">
+            <div><b>Linux x86 / ARMHF</b><small>32-bit Linux packages are not part of this preview</small></div>
+            <span class="compatibility-state">Not included</span>
+          </div>
+          <p class="compatibility-footnote">A target is downloadable only after the matching installer and SHA-256 file are published. Each architecture has its own native build; a different CPU package is never substituted.</p>
+        </div>
+        <div class="compatibility-panel compatibility-facts">
+          <div class="compatibility-panel-head"><span>RELEASE SCOPE</span><span>CPU BASELINE</span></div>
+          <div class="fact-row"><span>Model format</span><b>Local GGUF import</b></div>
+          <div class="fact-row"><span>Inference backend</span><b>CPU-only</b></div>
+          <div class="fact-row"><span>GPU acceleration</span><b>Not included in this release</b></div>
+          <div class="fact-row"><span>macOS desktop</span><b>Intel x64 · Apple Silicon</b></div>
+          <div class="fact-row"><span>Android / iOS</span><b>Not part of this desktop release</b></div>
+          <div class="fact-row"><span>Windows CPU targets</span><b>x86 · x64 · ARM64</b></div>
+          <div class="fact-row"><span>Linux CPU targets</span><b>x64 · ARM64</b></div>
+          <div class="fact-row"><span>macOS CPU targets</span><b>Intel x64 · ARM64</b></div>
+          <div class="fact-row"><span>32-bit Windows</span><b>Smaller models recommended</b></div>
+          <div class="fact-row"><span>Minimum hardware requirements</span><b>Being validated</b></div>
+          <p class="compatibility-footnote">We do not publish made-up RAM, CPU or storage numbers. Minimum requirements will be listed only after testing real installers and representative models. Memory use depends on model size, quantization and context length. Windows x86 has a tighter address-space limit, so start with smaller GGUF models.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="privacy-section wrap" id="privacy">
+      <div class="privacy-layout reveal">
+        <div class="privacy-copy"><h2>Your work stays<br><em>in your hands.</em></h2><p>Local-first should mean more than a label. Titan is designed around explicit folder access, visible actions and a clear view of the model doing the work.</p><div class="privacy-callout"><span class="privacy-lock">⌑</span><div><b>No silent access.</b><small>Choose the folders and permissions the agent can use.</small></div></div></div>
+        <div class="privacy-details">
+          <div class="privacy-detail"><span>01</span><div><b>Local inference</b><p>Prompts are processed by the local model runtime, not a Titan-hosted AI service.</p></div><i>↗</i></div>
+          <div class="privacy-detail"><span>02</span><div><b>Selected folders</b><p>Project context comes from locations you explicitly open.</p></div><i>↗</i></div>
+          <div class="privacy-detail"><span>03</span><div><b>Reviewable changes</b><p>See proposed file changes before applying them.</p></div><i>↗</i></div>
+          <div class="privacy-detail"><span>04</span><div><b>Visible runtime state</b><p>Know which model and inference backend are active.</p></div><i>↗</i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="faq-section wrap" id="faq">
+      <div class="section-heading reveal">
+        <div><h2>Good questions.<br><em>Clear answers.</em></h2></div>
+        <p>No vague promises. Here are the practical details before you install Titan LLM Studio.</p>
+      </div>
+      <div class="faq-list reveal">
+        <details>
+          <summary>Does this website run AI?</summary>
+          <p>No. The website only detects basic platform and architecture hints, shows release availability and links to published installers. The model runs locally inside the installed Titan LLM Studio desktop app.</p>
+        </details>
+        <details>
+          <summary>Can I use Titan offline?</summary>
+          <p>After the app is installed and you have a compatible GGUF model on your device, local inference does not need a Titan cloud AI service. You still need an internet connection to visit this website or download an installer or model.</p>
+        </details>
+        <details>
+          <summary>Is GPU acceleration included?</summary>
+          <p>No. The first desktop release targets the portable CPU runtime. GPU acceleration is not included in this preview; the app must not report a GPU backend as active unless that backend is actually built and available.</p>
+        </details>
+        <details>
+          <summary>Can Titan run terminal commands?</summary>
+          <p>Titan does not expose a general-purpose shell tool to the model. Its project tools are scoped to the folder you choose, and file changes that write, rename or delete content require your approval.</p>
+        </details>
+        <details>
+          <summary>Can I install it on 32-bit Windows?</summary>
+          <p>Yes. Windows x86 has its own 32-bit app and llama.cpp runtime build. It is a separate installer, not a renamed 64-bit download. Smaller GGUF models are recommended because 32-bit processes have a smaller address space. The download appears only after the release build passes.</p>
+        </details>
+        <details>
+          <summary>Which desktop operating systems are supported?</summary>
+          <p>The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel and Apple Silicon. Linux 32-bit packages are not included. Android and iOS are separate products and are not part of this desktop release.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="closing-section wrap reveal">
+      <div class="closing-mark"><img src="titan-mark.png" alt=""></div>
+      <div class="closing-copy"><h2>Make your machine<br><em>part of the process.</em></h2><p>Check your platform and see whether a public build is ready.</p></div>
+      <a class="button button-primary" href="#platforms">Check availability <span aria-hidden="true">↑</span></a>
+    </section>
+  </main>
+
+  <footer class="site-footer wrap">
+    <a class="brand" href="#top" aria-label="Titan LLM Studio home"><span class="brand-symbol"><img src="titan-mark.png" alt="" width="40" height="40"></span><span class="brand-name">TITAN<span>LLM STUDIO</span></span></a>
+    <span>© 2026 Titan LLM Studio · Local AI desktop workspace</span>
+    <nav aria-label="Footer navigation">
+      <a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#platforms">Downloads</a>
+      <a data-repository-link hidden target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a data-release-link hidden target="_blank" rel="noopener noreferrer">Releases</a>
+      <a data-changelog-link hidden target="_blank" rel="noopener noreferrer">Changelog</a>
+    </nav>
+  </footer>
+  <script type="module" src="site.js"></script>
+</body>
+</html>

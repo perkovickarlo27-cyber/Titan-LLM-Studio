@@ -1,0 +1,544 @@
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    fs,
+    io::Write,
+    path::{Component, Path, PathBuf},
+    net::TcpListener,
+    process::{Child, Command, Stdio},
+    sync::Mutex,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use sysinfo::System;
+use tauri::{AppHandle, Manager, State};
+#[cfg(target_os = "android")]
+use tauri::path::BaseDirectory;
+use tauri_plugin_dialog::DialogExt;
+#[cfg(target_os = "android")]
+use tauri_plugin_fs::FsExt;
+use uuid::Uuid;
+const MAX_TEXT_FILE: u64 = 1_000_000;
+const MAX_TREE_ENTRIES: usize = 1800;
+const SKIP_DIRS: &[&str] = &[".git", "node_modules", "dist", "build", "target", ".next", ".nuxt", ".venv", "venv", "__pycache__", "coverage", ".idea", ".gradle"];
+
+#[derive(Default)]
+struct AppState {
+    project_root: Mutex<Option<PathBuf>>,
+    runtime: Mutex<Option<RuntimeProcess>>,
+    model_transfer: Mutex<Option<ModelTransfer>>,
+}
+struct RuntimeProcess {
+    child: Child,
+    token: String,
+    port: u16,
+}
+impl Drop for RuntimeProcess {
+    fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); }
+}
+struct ModelTransfer {
+    id: String,
+    name: String,
+    temporary_path: PathBuf,
+    final_path: PathBuf,
+    file: fs::File,
+    expected_bytes: u64,
+    written_bytes: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HardwareProfile {
+    os: String,
+    arch: String,
+    cpu_name: String,
+    cpu_cores: usize,
+    total_memory_bytes: u64,
+    available_memory_bytes: u64,
+    inference_devices: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelInfo {
+    file_name: String,
+    display_name: String,
+    size_bytes: u64,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeInfo {
+    model_name: String,
+    backend: String,
+    startup_ms: u128,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectEntry {
+    path: String,
+    name: String,
+    kind: String,
+    size: u64,
+}
+#[derive(Serialize)]
+struct ProjectTree { entries: Vec<ProjectEntry> }
+#[derive(Serialize)]
+struct TextFile { path: String, content: String, size: u64 }
+
+fn app_data(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = app_data(app)?.join("models");
+    fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+fn runtime_binary(app: &AppHandle) -> Result<PathBuf, String> {
+    let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+    let mut candidates = Vec::new();
+    if let Ok(resources) = app.path().resource_dir() {
+        candidates.push(resources.join("resources").join(name));
+        candidates.push(resources.join(name));
+    }
+    #[cfg(target_os = "android")]
+    {
+        // Android bundles resources inside the APK. Read through Tauri's FS plugin,
+        // then stage the executable in app-private storage before spawning it.
+        let target = app_data(app)?.join(name);
+        if !target.is_file() {
+            let resource = app.path().resolve("resources/llama-server", BaseDirectory::Resource)
+                .map_err(|e| format!("Android runtime resource path is unavailable: {e}"))?;
+            let bytes = app.fs().read(&resource)
+                .map_err(|e| format!("Could not read bundled Android inference runtime: {e}"))?;
+            fs::write(&target, bytes).map_err(|e| format!("Could not stage Android inference runtime: {e}"))?;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(&target).map_err(|e|e.to_string())?.permissions();
+            permissions.set_mode(0o700);
+            fs::set_permissions(&target, permissions).map_err(|e|e.to_string())?;
+        }
+        return Ok(target);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() { candidates.push(parent.join(name)); }
+    }
+    candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| format!("Native inference engine is missing. The release must bundle {name}. Install the runtime package or rebuild the app with scripts/build-llama-runtime.sh."))
+}
+fn root_path(state: &AppState) -> Result<PathBuf, String> {
+    state.project_root.lock().map_err(|_| "Project state lock failed".to_string())?.clone().ok_or_else(|| "Open a project folder first.".to_string())
+}
+fn safe_relative(raw: &str) -> Result<PathBuf, String> {
+    let path = Path::new(raw);
+    if raw.trim().is_empty() || path.is_absolute() { return Err("A non-empty relative project path is required.".into()); }
+    let mut clean = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(value) => clean.push(value),
+            Component::CurDir => {},
+            _ => return Err("Unsafe path rejected. Parent and root path segments are not allowed.".into()),
+        }
+    }
+    if clean.as_os_str().is_empty() { return Err("Empty project path rejected.".into()); }
+    Ok(clean)
+}
+fn checked_target(root: &Path, relative: &Path, allow_missing: bool) -> Result<PathBuf, String> {
+    let root = root.canonicalize().map_err(|e| format!("Project root is unavailable: {e}"))?;
+    let parts: Vec<_> = relative.components().filter_map(|c| match c { Component::Normal(v) => Some(v.to_os_string()), _ => None }).collect();
+    if parts.is_empty() { return Err("Empty project path rejected.".into()); }
+    let mut parent = root.clone();
+    for part in parts.iter().take(parts.len()-1) {
+        let next = parent.join(part);
+        if next.exists() {
+            let canonical = next.canonicalize().map_err(|e| e.to_string())?;
+            if !canonical.starts_with(&root) || !canonical.is_dir() { return Err("Project path crosses an invalid folder or symbolic link.".into()); }
+            parent = canonical;
+        } else if allow_missing {
+            fs::create_dir(&next).map_err(|e| e.to_string())?;
+            parent = next.canonicalize().map_err(|e| e.to_string())?;
+            if !parent.starts_with(&root) { return Err("Destination escapes the selected project root.".into()); }
+        } else {
+            return Err("Project folder does not exist.".into());
+        }
+    }
+    let target = parent.join(parts.last().unwrap());
+    if target.exists() {
+        let canonical = target.canonicalize().map_err(|e| e.to_string())?;
+        if !canonical.starts_with(&root) { return Err("Project path escapes the selected root.".into()); }
+        if canonical.is_dir() { return Err("This operation expects a file, not a directory.".into()); }
+        Ok(canonical)
+    } else if allow_missing { Ok(target) } else { Err("Project file does not exist.".into()) }
+}
+fn checked_directory_target(root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let parts: Vec<_> = relative.components().filter_map(|c| match c { Component::Normal(v) => Some(v.to_os_string()), _ => None }).collect();
+    if parts.is_empty() { return Err("Empty folder path rejected.".into()); }
+    let mut current = root.clone();
+    for part in parts {
+        let next = current.join(part);
+        if next.exists() {
+            let canonical = next.canonicalize().map_err(|e| e.to_string())?;
+            if !canonical.starts_with(&root) || !canonical.is_dir() { return Err("Folder path crosses an invalid folder or symbolic link.".into()); }
+            current = canonical;
+        } else {
+            fs::create_dir(&next).map_err(|e| e.to_string())?;
+            current = next.canonicalize().map_err(|e| e.to_string())?;
+            if !current.starts_with(&root) { return Err("Folder path escapes the selected project.".into()); }
+        }
+    }
+    Ok(current)
+}
+
+fn backup_file(root: &Path, source: &Path, label: &str) -> Result<PathBuf, String> {
+    let relative = source.strip_prefix(root).map_err(|_| "Backup source is outside project root")?;
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    let backup = root.join(".titan-backups").join(format!("{stamp}-{label}")).join(relative);
+    let parent = backup.parent().ok_or("Invalid backup path")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    fs::copy(source, &backup).map_err(|e| format!("Backup failed: {e}"))?;
+    Ok(backup)
+}
+fn is_text_extension(path: &Path) -> bool {
+    matches!(path.extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase().as_str(),
+        "txt"|"md"|"markdown"|"rs"|"c"|"cc"|"cpp"|"h"|"hpp"|"py"|"js"|"mjs"|"ts"|"tsx"|"jsx"|"html"|"css"|"json"|"toml"|"yaml"|"yml"|"xml"|"sh"|"bat"|"ps1"|"sql"|"java"|"kt"|"gradle"|"cmake"|"ini"|"cfg"|"log"|"svelte"|"vue"|"go"|"dart"|"swift"|"php"|"rb")
+}
+
+#[tauri::command]
+fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
+    let mut system = System::new_all();
+    system.refresh_all();
+    let cpu_name = system.cpus().first().map(|cpu| cpu.brand().to_string()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "CPU information restricted".into());
+    let devices = match runtime_binary(&app) {
+        Ok(binary) => Command::new(binary).arg("--list-devices").stdout(Stdio::piped()).stderr(Stdio::piped()).output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+            .unwrap_or_else(|_| "Native device enumeration unavailable; CPU fallback".into()),
+        Err(_) => "Runtime not installed yet; CPU fallback available after runtime build".into(),
+    };
+    Ok(HardwareProfile {
+        os: std::env::consts::OS.into(), arch: std::env::consts::ARCH.into(), cpu_name,
+        cpu_cores: system.cpus().len(), total_memory_bytes: system.total_memory(), available_memory_bytes: system.available_memory(),
+        inference_devices: if devices.is_empty() { "CPU backend available".into() } else { devices },
+    })
+}
+
+#[tauri::command]
+fn pick_project_folder(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    #[cfg(target_os = "android")]
+    { let _ = (app, state); return Err("Android does not provide a native folder picker in this app build. Create a Titan workspace project instead; Android folder access uses a different Storage Access Framework flow.".into()); }
+    #[cfg(not(target_os = "android"))]
+    {
+        let picked = app.dialog().file().blocking_pick_folder().ok_or_else(|| "Folder selection cancelled.".to_string())?;
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        let canonical = path.canonicalize().map_err(|e| e.to_string())?;
+        if !canonical.is_dir() { return Err("Selected item is not a folder.".into()); }
+        *state.project_root.lock().map_err(|_| "Project state lock failed".to_string())? = Some(canonical.clone());
+        Ok(serde_json::json!({"path": canonical.to_string_lossy(), "kind":"external-folder"}))
+    }
+}
+
+#[tauri::command]
+fn create_workspace_project(name: String, app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    let clean = name.trim();
+    if clean.is_empty() || clean.len() > 64 { return Err("Project name must be between 1 and 64 characters.".into()); }
+    let slug = clean.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .collect::<String>().trim_matches('-').to_string();
+    if slug.is_empty() { return Err("Project name must contain at least one letter or number.".into()); }
+    let root = app_data(&app)?.join("projects").join(&slug);
+    fs::create_dir_all(&root).map_err(|e| format!("Could not create workspace project: {e}"))?;
+    let canonical = root.canonicalize().map_err(|e| e.to_string())?;
+    *state.project_root.lock().map_err(|_| "Project state lock failed".to_string())? = Some(canonical.clone());
+    Ok(serde_json::json!({"path":canonical.to_string_lossy(),"kind":"titan-workspace","name":clean}))
+}
+
+fn walk_project(root: &Path, folder: &Path, prefix: &str, out: &mut Vec<ProjectEntry>, depth: usize) -> Result<(), String> {
+    if depth > 7 || out.len() >= MAX_TREE_ENTRIES { return Ok(()); }
+    let entries = fs::read_dir(folder).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        if out.len() >= MAX_TREE_ENTRIES { break; }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || SKIP_DIRS.iter().any(|v| v.eq_ignore_ascii_case(&name)) { continue; }
+        let path = entry.path();
+        let ty = match entry.file_type() { Ok(v) => v, Err(_) => continue };
+        if ty.is_symlink() { continue; }
+        let relative = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+        if ty.is_dir() {
+            out.push(ProjectEntry { path: relative.clone(), name, kind: "directory".into(), size: 0 });
+            walk_project(root, &path, &relative, out, depth + 1)?;
+        } else if ty.is_file() {
+            let meta = match entry.metadata() { Ok(v) => v, Err(_) => continue };
+            out.push(ProjectEntry { path: relative, name, kind: "file".into(), size: meta.len() });
+        }
+    }
+    let _ = root;
+    Ok(())
+}
+#[tauri::command]
+fn project_tree(state: State<'_, AppState>) -> Result<ProjectTree, String> {
+    let root = root_path(&state)?;
+    let mut entries = Vec::new();
+    walk_project(&root, &root, "", &mut entries, 0)?;
+    Ok(ProjectTree { entries })
+}
+#[tauri::command]
+fn project_read_file(path: String, state: State<'_, AppState>) -> Result<TextFile, String> {
+    let root = root_path(&state)?;
+    let relative = safe_relative(&path)?;
+    let target = checked_target(&root, &relative, false)?;
+    if !is_text_extension(&target) { return Err("This file type is not in the native text preview allowlist.".into()); }
+    let meta = fs::metadata(&target).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_TEXT_FILE { return Err("File is larger than the 1 MB preview limit.".into()); }
+    let content = fs::read_to_string(&target).map_err(|_| "File is not valid UTF-8 text; binary files are not sent to the model.".to_string())?;
+    Ok(TextFile { path, size: meta.len(), content })
+}
+#[tauri::command]
+fn project_search(query: String, state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() { return Err("Search query cannot be empty.".into()); }
+    let root = root_path(&state)?;
+    let mut tree = Vec::new(); walk_project(&root, &root, "", &mut tree, 0)?;
+    let mut matches = Vec::new();
+    for row in tree.into_iter().filter(|e| e.kind == "file" && is_text_extension(Path::new(&e.path))) {
+        if matches.len() >= 100 { break; }
+        let p = checked_target(&root, &safe_relative(&row.path)?, false)?;
+        if row.size > MAX_TEXT_FILE { continue; }
+        if let Ok(content) = fs::read_to_string(&p) {
+            for (index, line) in content.lines().enumerate() {
+                if line.to_lowercase().contains(&q) { matches.push(serde_json::json!({"path":row.path,"line":index+1,"text":line.chars().take(360).collect::<String>()})); if matches.len()>=100 { break; } }
+            }
+        }
+    }
+    Ok(matches)
+}
+#[tauri::command]
+fn project_write_file(path: String, content: String, state: State<'_, AppState>) -> Result<Value, String> {
+    if content.len() > 2_000_000 { return Err("File content exceeds the 2 MB safety limit.".into()); }
+    let root = root_path(&state)?; let relative = safe_relative(&path)?;
+    let target = checked_target(&root, &relative, true)?;
+    if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+    let backup = if target.exists() { Some(backup_file(&root, &target, "edit")?) } else { None };
+    let temp = target.with_extension(format!("titan-tmp-{}", Uuid::new_v4()));
+    { let mut file = fs::File::create(&temp).map_err(|e| e.to_string())?; file.write_all(content.as_bytes()).map_err(|e| e.to_string())?; file.sync_all().map_err(|e| e.to_string())?; }
+    if target.exists() {
+        // Move the old file aside first: std::fs::rename cannot replace an existing
+        // destination on Windows. If the new move fails, restore the original.
+        let displaced = target.with_extension(format!("titan-old-{}", Uuid::new_v4()));
+        fs::rename(&target, &displaced).map_err(|e| { let _=fs::remove_file(&temp); format!("Could not stage the existing file for replacement: {e}") })?;
+        if let Err(error) = fs::rename(&temp, &target) {
+            let restore = fs::rename(&displaced, &target);
+            let _ = fs::remove_file(&temp);
+            return Err(match restore {
+                Ok(()) => format!("Could not replace file; the original file was restored: {error}"),
+                Err(restore_error) => format!("Could not replace file ({error}) and automatic rollback failed ({restore_error}). A backup is available in .titan-backups."),
+            });
+        }
+        let _ = fs::remove_file(&displaced);
+    } else {
+        fs::rename(&temp, &target).map_err(|e| { let _=fs::remove_file(&temp); e.to_string() })?;
+    }
+    Ok(serde_json::json!({"written":path,"bytes":content.len(),"backup":backup.map(|p|p.to_string_lossy().to_string())}))
+}
+#[tauri::command]
+fn project_rename_file(from: String, to: String, state: State<'_, AppState>) -> Result<Value, String> {
+    let root = root_path(&state)?; let src = checked_target(&root, &safe_relative(&from)?, false)?; let dst = checked_target(&root, &safe_relative(&to)?, true)?;
+    if dst.exists() { return Err("Destination already exists; choose another filename.".into()); }
+    let backup = backup_file(&root, &src, "rename")?;
+    fs::rename(&src, &dst).map_err(|e| { let _=fs::copy(&backup,&src); e.to_string() })?;
+    Ok(serde_json::json!({"renamedFrom":from,"renamedTo":to,"backup":backup.to_string_lossy()}))
+}
+#[tauri::command]
+fn project_delete_file(path: String, state: State<'_, AppState>) -> Result<Value, String> {
+    let root = root_path(&state)?; let target = checked_target(&root, &safe_relative(&path)?, false)?;
+    let backup = backup_file(&root, &target, "delete")?;
+    fs::remove_file(&target).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"deleted":path,"backup":backup.to_string_lossy()}))
+}
+#[tauri::command]
+fn project_create_folder(path: String, state: State<'_, AppState>) -> Result<Value, String> {
+    let root = root_path(&state)?;
+    let relative = safe_relative(&path)?;
+    let _created = checked_directory_target(&root, &relative)?;
+    Ok(serde_json::json!({"createdFolder":path}))
+}
+
+#[tauri::command]
+fn list_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
+    let root = models_dir(&app)?; let mut models = Vec::new();
+    for entry in fs::read_dir(root).map_err(|e| e.to_string())?.flatten() {
+        let path = entry.path(); if path.extension().and_then(|x|x.to_str()).map(|x|x.eq_ignore_ascii_case("gguf")).unwrap_or(false) {
+            let meta = entry.metadata().map_err(|e| e.to_string())?; let file_name = entry.file_name().to_string_lossy().to_string();
+            models.push(ModelInfo { display_name: file_name.trim_end_matches(".gguf").to_string(), file_name, size_bytes: meta.len() });
+        }
+    }
+    models.sort_by(|a,b| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase())); Ok(models)
+}
+#[tauri::command]
+fn begin_model_import(source_path: String, expected_bytes: u64, app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    if expected_bytes < 1024 * 1024 || expected_bytes > 80 * 1024 * 1024 * 1024 { return Err("Model file size is outside the supported 1 MiB–80 GiB range.".into()); }
+    let name = app.path().file_name(&source_path).or_else(|| Path::new(&source_path).file_name().map(|v|v.to_string_lossy().to_string()))
+        .ok_or("Could not determine the selected model filename")?;
+    if !name.to_lowercase().ends_with(".gguf") || name.contains('/') || name.contains('\\') { return Err("Select a GGUF model file.".into()); }
+    let final_path = models_dir(&app)?.join(&name);
+    if final_path.exists() { return Err("A model with that filename already exists in Titan Library.".into()); }
+    let id = Uuid::new_v4().to_string();
+    let temporary_path = models_dir(&app)?.join(format!(".import-{id}.part"));
+    let file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary_path).map_err(|e| e.to_string())?;
+    let mut lock = state.model_transfer.lock().map_err(|_| "Model import lock failed".to_string())?;
+    if lock.is_some() { let _=fs::remove_file(&temporary_path); return Err("Another model import is already running.".into()); }
+    *lock = Some(ModelTransfer { id: id.clone(), name, temporary_path, final_path, file, expected_bytes, written_bytes: 0 });
+    Ok(serde_json::json!({"transferId":id,"expectedBytes":expected_bytes}))
+}
+
+#[tauri::command]
+fn append_model_import_chunk(transfer_id: String, offset: u64, data: Vec<u8>, state: State<'_, AppState>) -> Result<Value, String> {
+    if data.is_empty() || data.len() > 2 * 1024 * 1024 { return Err("Import chunks must contain 1 byte to 2 MiB.".into()); }
+    let mut lock = state.model_transfer.lock().map_err(|_| "Model import lock failed".to_string())?;
+    let transfer = lock.as_mut().ok_or("No model import is active.")?;
+    if transfer.id != transfer_id { return Err("Model import session mismatch.".into()); }
+    if offset != transfer.written_bytes { return Err("Model import chunk is out of order; transfer stopped safely.".into()); }
+    let next = transfer.written_bytes.saturating_add(data.len() as u64);
+    if next > transfer.expected_bytes { return Err("Model import exceeded the selected file size.".into()); }
+    transfer.file.write_all(&data).map_err(|e| format!("Model storage write failed: {e}"))?;
+    transfer.written_bytes = next;
+    Ok(serde_json::json!({"writtenBytes":next,"expectedBytes":transfer.expected_bytes}))
+}
+
+#[tauri::command]
+fn finish_model_import(transfer_id: String, state: State<'_, AppState>) -> Result<ModelInfo, String> {
+    let mut lock = state.model_transfer.lock().map_err(|_| "Model import lock failed".to_string())?;
+    let transfer = lock.take().ok_or("No model import is active.")?;
+    if transfer.id != transfer_id { *lock = Some(transfer); return Err("Model import session mismatch.".into()); }
+    if transfer.written_bytes != transfer.expected_bytes {
+        let expected = transfer.expected_bytes;
+        let written = transfer.written_bytes;
+        let temporary_path = transfer.temporary_path.clone();
+        drop(transfer.file);
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("Model import was incomplete: {written} of {expected} bytes received."));
+    }
+    if let Err(error) = transfer.file.sync_all() {
+        let temporary_path = transfer.temporary_path.clone();
+        drop(transfer.file);
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("Could not flush imported model to storage: {error}"));
+    }
+    drop(transfer.file);
+    fs::rename(&transfer.temporary_path, &transfer.final_path).map_err(|e| { let _=fs::remove_file(&transfer.temporary_path); format!("Could not finalize model import: {e}") })?;
+    Ok(ModelInfo { display_name:transfer.name.trim_end_matches(".gguf").to_string(), file_name:transfer.name, size_bytes:transfer.expected_bytes })
+}
+
+#[tauri::command]
+fn abort_model_import(transfer_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut lock = state.model_transfer.lock().map_err(|_| "Model import lock failed".to_string())?;
+    if lock.as_ref().map(|t|t.id.as_str()) == Some(transfer_id.as_str()) {
+        if let Some(transfer) = lock.take() { drop(transfer.file); let _=fs::remove_file(transfer.temporary_path); }
+    }
+    Ok(())
+}
+
+fn available_loopback_port() -> Result<u16, String> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("Could not reserve a local inference port: {e}"))?;
+    listener.local_addr().map(|a|a.port()).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+async fn start_runtime(app: AppHandle, state: State<'_, AppState>, model_file: String, context_size: u32, gpu_layers: u32, threads: u32) -> Result<RuntimeInfo, String> {
+    let started = Instant::now();
+    let model_name = Path::new(&model_file).file_name().ok_or("Invalid model filename")?.to_string_lossy().to_string();
+    if model_name != model_file || !model_name.to_lowercase().ends_with(".gguf") { return Err("Model must be a GGUF file selected from Titan Model Library.".into()); }
+    {
+        let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed")?;
+        if let Some(runtime) = current.as_mut() {
+            if runtime.child.try_wait().map_err(|e|e.to_string())?.is_none() { return Err("A model is already loaded. Unload it before switching models.".into()); }
+            *current = None;
+        }
+    }
+    let root = models_dir(&app)?; let model_path = root.join(&model_name).canonicalize().map_err(|e| format!("Model not found in Titan library: {e}"))?;
+    if !model_path.starts_with(&root.canonicalize().map_err(|e|e.to_string())?) { return Err("Model path is outside Titan storage.".into()); }
+    let profile = get_hardware_profile(app.clone())?;
+    let safe_context = context_size.clamp(2048, 131072);
+    let safe_threads = threads.clamp(1, profile.cpu_cores.max(1) as u32);
+    let binary = runtime_binary(&app)?;
+    let token = Uuid::new_v4().to_string();
+    let port = available_loopback_port()?;
+    let log_dir = app_data(&app)?.join("logs");
+    fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
+    let log_path = log_dir.join("llama-server.log");
+    let log_file = fs::OpenOptions::new().create(true).append(true).open(&log_path)
+        .map_err(|e| format!("Could not open native runtime log: {e}"))?;
+    let stdout_log = log_file.try_clone().map_err(|e| e.to_string())?;
+    let mut child = Command::new(binary)
+        .arg("--model").arg(&model_path)
+        .arg("--host").arg("127.0.0.1").arg("--port").arg(port.to_string())
+        .arg("--api-key").arg(&token)
+        .arg("--ctx-size").arg(safe_context.to_string())
+        .arg("--n-gpu-layers").arg(gpu_layers.min(999).to_string())
+        .arg("--threads").arg(safe_threads.to_string())
+        .arg("--parallel").arg("1")
+        .stdin(Stdio::null()).stdout(Stdio::from(stdout_log)).stderr(Stdio::from(log_file))
+        .spawn().map_err(|e| format!("Could not start llama.cpp runtime: {e}. Runtime log: {}", log_path.display()))?;
+    let client = Client::builder().timeout(Duration::from_secs(2)).build().map_err(|e| e.to_string())?;
+    let mut ready = false;
+    for _ in 0..90 {
+        if let Ok(response) = client.get(format!("http://127.0.0.1:{port}/health")).send().await {
+            if response.status().is_success() { ready = true; break; }
+        }
+        if child.try_wait().map_err(|e|e.to_string())?.is_some() { break; }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    if !ready { let _=child.kill(); let _=child.wait(); return Err(format!("llama.cpp did not become ready. Check the GGUF file, backend and available memory. Runtime log: {}", log_path.display())); }
+    *state.runtime.lock().map_err(|_| "Runtime state lock failed")? = Some(RuntimeProcess { child, token, port });
+    Ok(RuntimeInfo { model_name, backend:"llama.cpp native / automatic backend selection".into(), startup_ms:started.elapsed().as_millis() })
+}
+#[tauri::command]
+fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
+    let mut lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
+    if let Some(runtime) = lock.take() { drop(runtime); }
+    Ok(())
+}
+#[tauri::command]
+async fn native_chat(state: State<'_, AppState>, messages: Vec<Value>, tools: Vec<Value>, max_tokens: u32) -> Result<Value, String> {
+    let lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
+    let runtime = lock.as_ref().ok_or("Load a local model first.")?;
+    let token = runtime.token.clone();
+    let port = runtime.port;
+    drop(lock);
+    let mut body = serde_json::json!({"model":"local","messages":messages,"stream":false,"temperature":0.25,"max_tokens":max_tokens.clamp(128,8192)});
+    if !tools.is_empty() { body["tools"] = Value::Array(tools); body["tool_choice"] = Value::String("auto".into()); }
+    let client = Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
+    let response = client.post(format!("http://127.0.0.1:{port}/v1/chat/completions")).bearer_auth(token).json(&body).send().await.map_err(|e| format!("Native inference request failed: {e}"))?;
+    let status = response.status(); let text = response.text().await.map_err(|e|e.to_string())?;
+    if !status.is_success() { return Err(format!("llama.cpp returned HTTP {status}: {}", text.chars().take(1200).collect::<String>())); }
+    serde_json::from_str(&text).map_err(|e| format!("Invalid response from local runtime: {e}"))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            // Remove interrupted model-import fragments from a previous app session.
+            if let Ok(data_dir) = app.path().app_local_data_dir() {
+                let model_dir = data_dir.join("models");
+                if let Ok(entries) = fs::read_dir(model_dir) {
+                    for entry in entries.flatten() {
+                        let name = entry.file_name().to_string_lossy().to_string();
+                        if name.starts_with(".import-") && name.ends_with(".part") {
+                            let _ = fs::remove_file(entry.path());
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            get_hardware_profile, pick_project_folder, create_workspace_project, project_tree, project_read_file, project_search,
+            project_write_file, project_rename_file, project_delete_file, project_create_folder,
+            list_models, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Titan LLM Studio");
+}

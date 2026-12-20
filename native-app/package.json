@@ -1,0 +1,20 @@
+{
+  "name": "titan-llm-studio-native",
+  "version": "3.0.0-alpha.5",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "@tauri-apps/plugin-fs": "2.7.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "vite": "6.1.0"
+  }
+}

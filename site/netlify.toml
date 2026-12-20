@@ -1,0 +1,3 @@
+[build]
+  command = "node prepare-site.mjs"
+  publish = "."

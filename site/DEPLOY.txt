@@ -1,0 +1,38 @@
+TITAN LLM STUDIO WEBSITE — 3.0.0-alpha.5
+
+STATIC WEBSITE
+No frontend framework build is needed for the website-only package. Run prepare-site.mjs before deployment to generate repository links and SEO metadata.
+
+INCLUDED
+- index.html — product page, OS/CPU recommendation, compatibility matrix and FAQ
+- site.css — responsive light monochrome design, larger readable typography and restrained motion
+- site.js — intro sequence, navigation, platform matching, release lookup and checksum-gated downloads
+- platform-detect.js — conservative operating-system and CPU-architecture detection
+- download-safety.js — HTTPS release URL validation
+- release-manifest.json — populated only from verified GitHub release assets and SHA-256 sidecars
+- titan-mark.png — Titan brain-to-processor logo, also used as favicon and touch icon
+- social-preview.png — 1200×630 Open Graph / social share image
+- IMAGE-CREDITS.md — source and license for the hero CPU photo
+
+DESKTOP TARGETS CONFIGURED IN SOURCE CI
+- Windows x86 (32-bit), x64 and ARM64 — separate NSIS EXE builds
+- Linux x64 and ARM64 — AppImage and DEB packages
+- macOS Intel x64 and Apple Silicon ARM64 — separate DMG builds
+Linux x86 and ARMHF, Android and iOS are not part of this desktop release. The page explains unsupported targets rather than substituting another architecture's installer.
+
+DEPLOY
+- GitHub Pages: use the full source repository. The site workflow runs prepare-site.mjs and publishes site/. It derives the default Pages URL from GITHUB_REPOSITORY; set SITE_URL for a custom HTTPS domain.
+- Netlify from the full source repository: root netlify.toml prepares metadata and publishes site/. Set SITE_URL for a custom domain.
+- Cloudflare Pages from the full source repository: build command `node site/prepare-site.mjs`; output directory `site`. Set GITHUB_REPOSITORY and SITE_URL in the build environment.
+- Website-only package: run `node prepare-site.mjs` with GITHUB_REPOSITORY and SITE_URL set, then publish the folder root.
+
+RELEASE STATE
+This source archive does not include compiled installers. The website keeps download buttons disabled until each exact OS/CPU package and valid SHA-256 checksum is attached to a GitHub Release and synchronized into release-manifest.json. No made-up CPU, RAM or storage requirements are shown.
+
+APP ICON
+The desktop app uses the same black brain-to-processor mark. Windows gets icon.ico, macOS icon.icns, and Linux gets PNG icons. The OS-visible product and shortcut name is Titan LLM Studio.
+
+IMAGE SOURCES
+The brand mark and app icon are derived from the user-provided Titan logo. The CPU hero photo is sourced from Wikimedia Commons / Pixabay and credited CC0 1.0 in IMAGE-CREDITS.md.
+
+This website-only package excludes native app source, CI workflows, Rust/C++ runtime and compiled desktop installers.

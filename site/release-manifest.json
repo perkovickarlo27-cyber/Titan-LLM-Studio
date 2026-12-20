@@ -1,0 +1,76 @@
+{
+  "version": "3.0.0-alpha.5",
+  "channel": "preview",
+  "releaseApi": "",
+  "assets": {
+    "windows-x86": {
+      "name": "Titan LLM Studio_3.0.0-alpha.5_x86-setup.exe",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "Windows x86 \u00b7 32-bit EXE installer"
+    },
+    "windows-x64": {
+      "name": "Titan LLM Studio_3.0.0-alpha.5_x64-setup.exe",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "Windows x64 \u00b7 EXE installer"
+    },
+    "windows-arm64": {
+      "name": "Titan LLM Studio_3.0.0-alpha.5_arm64-setup.exe",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "Windows ARM64 \u00b7 EXE installer"
+    },
+    "linux-x64": {
+      "name": "titan-llm-studio_3.0.0-alpha.5_amd64.AppImage",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "Linux x64 \u00b7 AppImage"
+    },
+    "linux-arm64": {
+      "name": "titan-llm-studio_3.0.0-alpha.5_aarch64.AppImage",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "Linux ARM64 \u00b7 AppImage"
+    },
+    "macos-x64": {
+      "name": "Titan LLM Studio_3.0.0-alpha.5_x64.dmg",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "macOS Intel \u00b7 DMG installer"
+    },
+    "macos-arm64": {
+      "name": "Titan LLM Studio_3.0.0-alpha.5_aarch64.dmg",
+      "url": "",
+      "sha256": "",
+      "status": "not-published",
+      "format": "macOS Apple Silicon \u00b7 DMG installer"
+    }
+  },
+  "alternates": {
+    "linux-x64": [
+      {
+        "name": "titan-llm-studio_3.0.0-alpha.5_amd64.deb",
+        "url": "",
+        "sha256": "",
+        "status": "not-published",
+        "format": "Debian / Ubuntu x64 \u00b7 DEB package"
+      }
+    ],
+    "linux-arm64": [
+      {
+        "name": "titan-llm-studio_3.0.0-alpha.5_arm64.deb",
+        "url": "",
+        "sha256": "",
+        "status": "not-published",
+        "format": "Debian / Ubuntu ARM64 \u00b7 DEB package"
+      }
+    ]
+  }
+}

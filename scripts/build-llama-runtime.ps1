@@ -1,0 +1,44 @@
+$ErrorActionPreference = 'Stop'
+$Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$Src = Join-Path $Root '.build\llama.cpp'
+$Build = Join-Path $Root '.build\llama-build'
+$Out = Join-Path $Root 'native-app\src-tauri\resources'
+$MachineArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$ExpectedRunnerArch = if ($env:TITAN_EXPECTED_RUNNER_ARCH) { $env:TITAN_EXPECTED_RUNNER_ARCH.ToLowerInvariant() } elseif ($env:TITAN_EXPECTED_ARCH) { $env:TITAN_EXPECTED_ARCH.ToLowerInvariant() } else { '' }
+if ($ExpectedRunnerArch -and $MachineArch -ne $ExpectedRunnerArch) { throw "Runner architecture mismatch: expected $ExpectedRunnerArch, got $MachineArch" }
+$Ref = if ($env:LLAMA_CPP_REF) { $env:LLAMA_CPP_REF } else { 'v1.2.0' }
+New-Item -ItemType Directory -Force -Path (Join-Path $Root '.build'), $Out | Out-Null
+if (!(Test-Path (Join-Path $Src '.git'))) { git clone --depth 1 --branch $Ref https://github.com/ggml-org/llama.cpp.git $Src } else { git -C $Src fetch --depth 1 origin $Ref; git -C $Src checkout --detach FETCH_HEAD }
+$Backend = if ($env:TITAN_BACKEND) { $env:TITAN_BACKEND } else { 'cpu' }
+$CMakeArch = if ($env:TITAN_CMAKE_ARCH) { $env:TITAN_CMAKE_ARCH } elseif ($MachineArch -eq 'arm64') { 'ARM64' } else { 'X64' }
+$ExpectedTargetArch = if ($env:TITAN_EXPECTED_TARGET_ARCH) { $env:TITAN_EXPECTED_TARGET_ARCH.ToLowerInvariant() } else { switch ($CMakeArch) { 'Win32' { 'x86' } 'X64' { 'x64' } 'ARM64' { 'arm64' } default { throw "Unsupported CMake architecture '$CMakeArch'" } } }
+$Args = @('-S',$Src,'-B',$Build,'-A',$CMakeArch,'-DCMAKE_BUILD_TYPE=Release','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_CURL=OFF','-DGGML_NATIVE=OFF','-DGGML_OPENMP=OFF','-DBUILD_SHARED_LIBS=OFF','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
+if ($Backend -eq 'vulkan') { $Args += '-DGGML_VULKAN=ON' } elseif ($Backend -eq 'cpu') { $Args += @('-DGGML_VULKAN=OFF','-DGGML_CUDA=OFF','-DGGML_HIP=OFF') } else { throw "Unsupported Windows backend '$Backend'. This build script supports cpu or vulkan." }
+cmake @Args
+if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
+cmake --build $Build --config Release --target llama-server --parallel
+if ($LASTEXITCODE -ne 0) { throw 'llama-server compilation failed.' }
+$Bin = Join-Path $Build 'bin\Release\llama-server.exe'
+if (!(Test-Path $Bin)) { $Bin = Join-Path $Build 'bin\llama-server.exe' }
+if (!(Test-Path $Bin)) { throw 'llama-server.exe output not found' }
+function Get-PeMachine([string]$Path) {
+  $stream = [System.IO.File]::OpenRead($Path)
+  try {
+    $reader = [System.IO.BinaryReader]::new($stream)
+    if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Not a PE executable: $Path" }
+    $stream.Position = 0x3C
+    $peOffset = $reader.ReadInt32()
+    $stream.Position = $peOffset
+    if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature: $Path" }
+    return [int]$reader.ReadUInt16()
+  } finally { $stream.Dispose() }
+}
+$ExpectedMachine = switch ($ExpectedTargetArch) { 'x86' { 0x014c } 'x64' { 0x8664 } 'arm64' { 0xaa64 } default { throw "Unknown target architecture '$ExpectedTargetArch'" } }
+$ActualMachine = Get-PeMachine $Bin
+if ($ActualMachine -ne $ExpectedMachine) { throw ("llama-server architecture mismatch: expected {0} (0x{1:X4}), got 0x{2:X4}" -f $ExpectedTargetArch,$ExpectedMachine,$ActualMachine) }
+Copy-Item $Bin (Join-Path $Out 'llama-server.exe') -Force
+Copy-Item (Join-Path $Src 'LICENSE') (Join-Path $Out 'llama.cpp-LICENSE.txt') -Force
+& (Join-Path $Out 'llama-server.exe') --version
+if ($LASTEXITCODE -ne 0) { throw 'Bundled llama-server.exe failed its version smoke test.' }
+Get-FileHash (Join-Path $Out 'llama-server.exe') -Algorithm SHA256 | Format-List
+Write-Host "Verified llama-server PE architecture: $ExpectedTargetArch"

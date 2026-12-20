@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
+
+test('download portal exposes Windows, Linux and macOS desktop targets built by CI', async () => {
+  const keys = Object.keys(manifest.assets).sort();
+  assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
+  assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
+  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /windows-latest/);
+  assert.match(workflow, /windows-11-arm/);
+  assert.match(workflow, /ubuntu-22\.04/);
+  assert.match(workflow, /ubuntu-22\.04-arm/);
+  assert.match(workflow, /macos-15-intel/);
+  assert.match(workflow, /macos-15/);
+  assert.match(workflow, /tauri build --bundles dmg/);
+  assert.match(workflow, /tauri build --bundles nsis/);
+  assert.match(workflow, /tauri build --bundles appimage,deb/);
+  assert.doesNotMatch(workflow, /tauri android build --apk/);
+});
+
+test('unpublished alpha assets never have empty fake download links enabled', () => {
+  for (const asset of Object.values(manifest.assets)) {
+    assert.equal(asset.status, 'not-published');
+    assert.equal(asset.url, '');
+    assert.equal(asset.sha256, '');
+  }
+  for (const variants of Object.values(manifest.alternates)) {
+    for (const asset of variants) {
+      assert.equal(asset.status, 'not-published');
+      assert.equal(asset.url, '');
+      assert.equal(asset.sha256, '');
+    }
+  }
+});
+
+test('release sync maps architecture-specific assets and requires checksums for every format', async () => {
+  const script = await readFile(new URL('../scripts/sync-release-manifest.mjs', import.meta.url), 'utf8');
+  for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(script.includes(`'${key}'`));
+  assert.match(script, /_x86-setup/);
+  assert.match(script, /_x64-setup/);
+  assert.match(script, /_arm64-setup/);
+  assert.match(script, /aarch64/);
+  assert.match(script, /\.AppImage/);
+  assert.match(script, /\.deb/);
+  assert.match(script, /Missing SHA-256 sidecar/);
+  assert.match(script, /Required DEB package missing/);
+});
+
+test('app and website versions stay aligned for the native alpha release', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const appPkg = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
+  const tauri = JSON.parse(await readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.version, appPkg.version);
+  assert.equal(pkg.version, tauri.version);
+  assert.equal(pkg.version, manifest.version);
+});

@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const read = async p => readFile(new URL(p, import.meta.url), 'utf8');
+
+test('desktop release builds Windows, Linux and macOS on exact CPU targets', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  for (const runner of [/windows-latest/, /windows-11-arm/, /ubuntu-22\.04/, /ubuntu-22\.04-arm/, /macos-15-intel/, /runs-on: macos-15/]) assert.match(workflow, runner);
+  assert.match(workflow, /needs: \[quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64\]/);
+  assert.doesNotMatch(workflow, /android:|ios:/i);
+});
+
+test('Windows and Linux llama.cpp runtimes are statically linked CPU builds', async () => {
+  const win = await read('../scripts/build-llama-runtime.ps1');
+  const linux = await read('../scripts/build-llama-runtime.sh');
+  for (const source of [win, linux]) {
+    assert.match(source, /BUILD_SHARED_LIBS=OFF/);
+    assert.match(source, /GGML_OPENMP=OFF/);
+    assert.match(source, /LLAMA_BUILD_SERVER=ON/);
+  }
+  assert.match(win, /CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded/);
+  assert.match(linux, /ldd/);
+});
+
+test('desktop app has actual platform icon resources configured', async () => {
+  const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
+  assert.ok(conf.bundle.icon.includes('icons/icon.ico'));
+  assert.ok(conf.bundle.icon.includes('icons/128x128.png'));
+  assert.ok(conf.bundle.icon.includes('icons/icon.icns'));
+  assert.equal(conf.productName, 'Titan LLM Studio');
+  assert.equal(conf.app.windows[0].title, 'Titan LLM Studio');
+  assert.equal(conf.bundle.windows.nsis.installerIcon, 'icons/icon.ico');
+  assert.equal(conf.bundle.windows.nsis.uninstallerIcon, 'icons/icon.ico');
+  assert.equal(conf.bundle.windows.nsis.startMenuFolder, 'Titan LLM Studio');
+});
+
+test('website and release manifest do not publish mobile builds yet', async () => {
+  const manifest = JSON.parse(await read('../site/release-manifest.json'));
+  assert.deepEqual(Object.keys(manifest.assets).sort(), ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
+  assert.equal(manifest.assets['android-arm64'], undefined);
+  const site = await read('../site/index.html');
+  assert.doesNotMatch(site, /data-platform="android-arm64"/);
+});
+
+
+test('Cargo, Tauri and the download manifest share the same alpha version', async () => {
+  const cargo = await read('../native-app/src-tauri/Cargo.toml');
+  const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
+  const appPkg = JSON.parse(await read('../native-app/package.json'));
+  const sitePkg = JSON.parse(await read('../package.json'));
+  const manifest = JSON.parse(await read('../site/release-manifest.json'));
+  assert.match(cargo, /version = \"3\.0\.0-alpha\.5\"/);
+  for (const version of [conf.version, appPkg.version, sitePkg.version, manifest.version]) assert.equal(version, '3.0.0-alpha.5');
+  assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
+});
+
+test('Windows and Linux share resolved npm and Cargo lockfiles and build in locked mode', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.match(workflow, /resolve-lockfiles:/);
+  assert.match(workflow, /cargo generate-lockfile/);
+  assert.match(workflow, /npm install --prefix native-app --package-lock-only/);
+  assert.equal((workflow.match(/name: titan-build-lockfiles/g) || []).length, 8);
+  assert.equal((workflow.match(/npm ci --no-audit --no-fund/g) || []).length, 7);
+  assert.equal((workflow.match(/-- --locked/g) || []).length, 7);
+  assert.match(workflow, /libfuse2/);
+});
+
+
+test('download manifest accepts only absolute HTTPS release assets', async () => {
+  const { safeExternalDownloadUrl } = await import('../site/download-safety.js');
+  assert.equal(safeExternalDownloadUrl('https://github.com/example/titan/releases/download/v1/app.exe'), 'https://github.com/example/titan/releases/download/v1/app.exe');
+  for (const value of ['', null, 'javascript:alert(1)', 'http://example.com/file.exe', '/relative/file.exe', 'file:///etc/passwd']) {
+    assert.equal(safeExternalDownloadUrl(value), '#');
+  }
+});
+
+
+test('release publisher refuses missing installers and missing or invalid SHA-256 sidecars', async () => {
+  const script = await read('../scripts/sync-release-manifest.mjs');
+  assert.match(script, /Required release asset missing/);
+  assert.match(script, /Missing SHA-256 sidecar/);
+  assert.match(script, /Invalid SHA-256 sidecar/);
+});
+
+
+test('CPU-only desktop preview does not advertise an active GPU offload control', async () => {
+  const frontend = await read('../native-app/frontend/src/main.js');
+  const site = await read('../site/index.html');
+  assert.match(frontend, /GPU layers <small>Not available in this CPU-only release<\/small><\/label><input id="gpu-layers"[^>]*disabled/);
+  assert.match(site, /reports which inference backends are available in that build/);
+  assert.doesNotMatch(site, /checks your CPU, RAM, GPU and available storage/i);
+});
+
+test('Windows x86 is a distinct 32-bit Titan and llama.cpp build, not a relabelled x64 package', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const win = await read('../scripts/build-llama-runtime.ps1');
+  assert.match(workflow, /windows-x86:[\s\S]*i686-pc-windows-msvc/);
+  assert.match(workflow, /pattern: titan-studio-\*/);
+  assert.match(workflow, /TITAN_CMAKE_ARCH: Win32/);
+  assert.match(workflow, /TITAN_EXPECTED_TARGET_ARCH: x86/);
+  assert.match(workflow, /_x86-setup\\.exe/);
+  assert.match(workflow, /windows-x86, windows-x64/);
+  assert.match(win, /'Win32' \{ 'x86' \}/);
+  assert.match(win, /0x014c/);
+});
+
+test('macOS desktop targets produce distinct Intel and Apple Silicon DMGs', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.match(workflow, /macos-x64:[\s\S]*runs-on: macos-15-intel/);
+  assert.match(workflow, /macos-arm64:[\s\S]*runs-on: macos-15/);
+  assert.match(workflow, /tauri build --bundles dmg/);
+  assert.match(workflow, /hdiutil verify/);
+  assert.match(workflow, /lipo -archs/);
+});

@@ -1,0 +1,9 @@
+.build/
+node_modules/
+native-app/node_modules/
+native-app/src-tauri/target/
+native-app/src-tauri/gen/
+native-app/src-tauri/resources/llama-server*
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, mkdtemp, copyFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { platformFromHints, platformLabels } from '../site/platform-detect.js';
+
+const read = async path => readFile(new URL(path, import.meta.url), 'utf8');
+
+test('detects native OS and CPU architecture without mapping ARM or 32-bit x86 to x64', () => {
+  assert.equal(platformFromHints({ platform: 'Windows', architecture: 'x86', bitness: '64' }), 'windows-x64');
+  assert.equal(platformFromHints({ platform: 'Windows', architecture: 'arm', bitness: '64' }), 'windows-arm64');
+  assert.equal(platformFromHints({ platform: 'Windows', architecture: 'x86', bitness: '32' }), 'windows-x86');
+  assert.equal(platformFromHints({ platform: 'Linux', architecture: 'arm', bitness: '64' }), 'linux-arm64');
+  assert.equal(platformFromHints({ platform: 'Linux', architecture: 'arm', bitness: '32' }), 'linux-armhf');
+  assert.equal(platformFromHints({ platform: 'Linux', architecture: 'x86', bitness: '32' }), 'linux-x86');
+  assert.equal(platformFromHints({ platform: 'macOS', architecture: 'arm', bitness: '64' }), 'macos-arm64');
+  assert.equal(platformFromHints({ platform: 'macOS', architecture: 'x86', bitness: '64' }), 'macos-x64');
+});
+
+test('recognizes architecture from reliable user-agent fallbacks and stays unknown when ambiguous', () => {
+  assert.equal(platformFromHints({ platform: 'Windows' }, 'Windows NT 10.0; ARM64'), 'windows-arm64');
+  assert.equal(platformFromHints({ platform: 'Linux' }, 'X11; Linux aarch64'), 'linux-arm64');
+  assert.equal(platformFromHints({ platform: 'Linux' }, 'X11; Linux i686'), 'linux-x86');
+  assert.equal(platformFromHints({ platform: 'Windows' }, 'Windows NT 10.0'), 'windows-unknown');
+  assert.equal(platformFromHints({ platform: 'Windows' }, 'Windows NT 10.0; Win32; x86'), 'windows-x86');
+  assert.equal(platformFromHints({ platform: 'Windows' }, 'Windows NT 10.0; Win32'), 'windows-unknown');
+  assert.equal(platformFromHints({ platform: 'Windows' }, 'Windows NT 10.0; WOW64'), 'windows-x64');
+});
+
+test('only actual CI targets are described as release-supported', () => {
+  for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(platformLabels[key]);
+  assert.ok(platformLabels['windows-x86']);
+  assert.ok(platformLabels['linux-x86']);
+  assert.ok(platformLabels['linux-armhf']);
+});
+
+test('release manifest includes Windows, Linux and macOS CPU targets', async () => {
+  const manifest = JSON.parse(await read('../site/release-manifest.json'));
+  assert.deepEqual(Object.keys(manifest.assets).sort(), ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
+  assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
+  for (const asset of Object.values(manifest.assets)) {
+    assert.equal(asset.status, 'not-published');
+    assert.equal(asset.url, '');
+    assert.equal(asset.sha256, '');
+  }
+});
+
+test('CI builds native ARM64 and both macOS architecture installers', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.match(workflow, /windows-arm64:[\s\S]*windows-11-arm/);
+  assert.match(workflow, /linux-arm64:[\s\S]*ubuntu-22\.04-arm/);
+  assert.match(workflow, /tauri build --bundles nsis/);
+  assert.match(workflow, /tauri build --bundles appimage,deb/);
+  assert.match(workflow, /macos-15-intel/);
+  assert.match(workflow, /macos-15/);
+  assert.match(workflow, /tauri build --bundles dmg/);
+  assert.match(workflow, /needs: \[quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64\]/);
+});
+
+test('release sync requires matching ARM64 and x64 installer files and checksum sidecars', async () => {
+  const script = await read('../scripts/sync-release-manifest.mjs');
+  for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(script.includes(`'${key}'`));
+  assert.match(script, /Missing SHA-256 sidecar/);
+  assert.match(script, /Required release asset missing/);
+});
+
+test('site metadata is generated from the real repository and configured production URL', async () => {
+  const script = await read('../site/prepare-site.mjs');
+  assert.match(script, /GITHUB_REPOSITORY/);
+  assert.match(script, /SITE_URL/);
+  assert.match(script, /sitemap\.xml/);
+  assert.match(script, /robots\.txt/);
+  assert.match(script, /rel="canonical"/);
+  const html = await read('../site/index.html');
+  assert.match(html, /property="og:image"/);
+  assert.match(html, /name="twitter:image"/);
+  assert.match(html, /twitter:card" content="summary_large_image/);
+  assert.match(html, /data-repository-link/);
+  assert.match(html, /Changelog/i);
+});
+
+test('website deployment prepares repo links and SEO files before publication', async () => {
+  const workflow = await read('../.github/workflows/site.yml');
+  assert.match(workflow, /node site\/prepare-site\.mjs/);
+  assert.match(workflow, /SITE_URL/);
+});
+
+
+test('site preparation creates canonical, sitemap, robots, social image and real repository links from deployment settings', async () => {
+  const { prepareSite } = await import('../site/prepare-site.mjs');
+  const siteDir = await mkdtemp(path.join(tmpdir(), 'titan-site-seo-'));
+  try {
+    await copyFile(new URL('../site/index.html', import.meta.url), path.join(siteDir, 'index.html'));
+    const config = await prepareSite({
+      GITHUB_REPOSITORY: 'sample-owner/titan-studio',
+      SITE_URL: 'https://studio.example.test/downloads',
+    }, siteDir);
+    const html = await readFile(path.join(siteDir, 'index.html'), 'utf8');
+    const sitemap = await readFile(path.join(siteDir, 'sitemap.xml'), 'utf8');
+    const robots = await readFile(path.join(siteDir, 'robots.txt'), 'utf8');
+    const generatedConfig = JSON.parse(await readFile(path.join(siteDir, 'site-config.json'), 'utf8'));
+    assert.equal(config.repositoryUrl, 'https://github.com/sample-owner/titan-studio');
+    assert.equal(config.releasesUrl, 'https://github.com/sample-owner/titan-studio/releases');
+    assert.equal(config.changelogUrl, 'https://github.com/sample-owner/titan-studio/blob/main/CHANGELOG.md');
+    assert.match(html, /rel="canonical" href="https:\/\/studio\.example\.test\/downloads\//);
+    assert.match(html, /property="og:url" content="https:\/\/studio\.example\.test\/downloads\//);
+    assert.match(html, /property="og:image" content="https:\/\/studio\.example\.test\/downloads\/social-preview\.png"/);
+    assert.match(sitemap, /<loc>https:\/\/studio\.example\.test\/downloads\//);
+    assert.match(robots, /Sitemap: https:\/\/studio\.example\.test\/downloads\/sitemap\.xml/);
+    assert.deepEqual(generatedConfig, config);
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test('GitHub Pages URL is derived safely when no custom domain is configured', async () => {
+  const { resolveSiteUrl } = await import('../site/prepare-site.mjs');
+  assert.equal(resolveSiteUrl({ GITHUB_REPOSITORY: 'sample-owner/titan-studio' }), 'https://sample-owner.github.io/titan-studio/');
+  assert.equal(resolveSiteUrl({ GITHUB_REPOSITORY: 'sample-owner/sample-owner.github.io' }), 'https://sample-owner.github.io/');
+  assert.equal(resolveSiteUrl({ SITE_URL: 'http://not-https.example' }), '');
+});
