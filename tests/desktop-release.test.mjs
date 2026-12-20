@@ -67,6 +67,19 @@ test('desktop first-launch intro matches the public website hero and can enter t
   assert.match(styles, /prefers-reduced-motion/);
 });
 
+test('native_chat releases the runtime mutex before awaiting the local HTTP request', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const start = rust.indexOf('async fn native_chat');
+  const end = rust.indexOf('\n}\n', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const command = rust.slice(start, end);
+  assert.match(command, /let \(token, port\) = \{/);
+  assert.match(command, /\(runtime\.token\.clone\(\), runtime\.port\)/);
+  assert.ok(command.indexOf('let (token, port)') < command.indexOf('.send().await'));
+  assert.doesNotMatch(command, /MutexGuard/);
+});
+
 test('desktop app has actual platform icon resources configured', async () => {
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   assert.ok(conf.bundle.icon.includes('icons/icon.ico'));
