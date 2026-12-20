@@ -499,11 +499,11 @@ fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
 }
 #[tauri::command]
 async fn native_chat(state: State<'_, AppState>, messages: Vec<Value>, tools: Vec<Value>, max_tokens: u32) -> Result<Value, String> {
-    let lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
-    let runtime = lock.as_ref().ok_or("Load a local model first.")?;
-    let token = runtime.token.clone();
-    let port = runtime.port;
-    drop(lock);
+    let (token, port) = {
+        let lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
+        let runtime = lock.as_ref().ok_or("Load a local model first.")?;
+        (runtime.token.clone(), runtime.port)
+    };
     let mut body = serde_json::json!({"model":"local","messages":messages,"stream":false,"temperature":0.25,"max_tokens":max_tokens.clamp(128,8192)});
     if !tools.is_empty() { body["tools"] = Value::Array(tools); body["tool_choice"] = Value::String("auto".into()); }
     let client = Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
