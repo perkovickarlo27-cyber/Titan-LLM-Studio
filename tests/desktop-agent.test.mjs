@@ -18,6 +18,20 @@ test('Hugging Face discovery uses public Hub endpoints and does not require prov
   assert.doesNotMatch(rust, /HUGGINGFACE_TOKEN|HF_API_KEY|hf_.*bearer_auth/i);
 });
 
+
+test('Hugging Face downloads recover their partial state after Titan restarts', () => {
+  assert.match(rust, /fn download_metadata_path/);
+  assert.match(rust, /fn persist_download_metadata/);
+  assert.match(rust, /serde_json::to_vec_pretty\(info\)/);
+  assert.match(rust, /fn list_hf_downloads\(app: AppHandle/);
+  assert.match(rust, /Recovered after Titan restarted/);
+  assert.match(rust, /recovered\.downloaded_bytes = partial_size/);
+  assert.match(rust, /fn resume_hf_download/);
+  assert.match(rust, /let metadata_path = temporary_path\.with_extension\("json"\)/);
+  assert.match(rust, /active_count >= 3/);
+  assert.match(rust, /Resume will restart the download/);
+});
+
 test('GGUF download is streamed to a temporary file and verifies the GGUF header before installation', () => {
   assert.match(rust, /fn download_hf_model_file/);
   assert.match(rust, /Range/);
