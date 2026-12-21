@@ -17,7 +17,7 @@ const TOOL_DEFS = [
   ['project_create_folder','Create a folder inside the opened project.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
   ['hf_search_models','Search public ungated-capable Hugging Face GGUF repositories without an API key. Returns real public metadata only.',{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}],
   ['hf_model_files','List actual GGUF files available in a public Hugging Face repository. Gated/private repositories are not bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
-  ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Pass its public LFS SHA-256 when the repository file listing supplies one; ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'},expected_sha256:{type:'string'}},required:['repo_id','filename'],additionalProperties:false}],
+  ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Pass the actual file size and public LFS SHA-256 from hf_model_files when available; ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'},expected_size_bytes:{type:'integer'},expected_sha256:{type:'string'}},required:['repo_id','filename','expected_size_bytes'],additionalProperties:false}],
   ['system_get_hardware','Get the current machine hardware and detected inference devices.',{type:'object',properties:{},additionalProperties:false}],
   ['memory_save','Remember a useful fact for future chats in this local Titan profile.',{type:'object',properties:{fact:{type:'string'}},required:['fact'],additionalProperties:false}],
   ['memory_list','List facts saved in Titan Memory.',{type:'object',properties:{},additionalProperties:false}]
@@ -253,15 +253,16 @@ function renderHuggingFaceFiles(){
     const fit=fitLabel(file);
     return `<article class="hf-file-row">
       <div class="hf-file-description"><b>${esc(file.path)}</b><small>${estimate} · ${esc(file.quantization||'Quantization unknown')} · ${esc(fit)}</small></div>
-      <button class="button primary" type="button" data-download-hf-file="${esc(file.path)}">Download GGUF</button>
+      <button class="button primary" type="button" data-download-hf-file="${esc(file.path)}" data-download-hf-sha256="${esc(file.sha256||'')}" data-download-hf-size="${Number(file.sizeBytes)||0}" ${file.sizeBytes?'':'disabled'}>Download GGUF</button>
     </article>`;
   }).join('');
-  root.querySelectorAll('[data-download-hf-file]').forEach(button=>button.addEventListener('click',()=>startHuggingFaceDownload(state.hfSelectedRepo,button.dataset.downloadHfFile,button.dataset.downloadHfSha256||'')));
+  root.querySelectorAll('[data-download-hf-file]').forEach(button=>button.addEventListener('click',()=>startHuggingFaceDownload(state.hfSelectedRepo,button.dataset.downloadHfFile,button.dataset.downloadHfSha256||'',Number(button.dataset.downloadHfSize)||0)));
 }
-async function startHuggingFaceDownload(repoId,filename,expectedSha256=''){
+async function startHuggingFaceDownload(repoId,filename,expectedSha256='',expectedSizeBytes=0){
   if(!confirm(`Download this public GGUF model into Titan's local model library?\\n\\nRepository: ${repoId}\\nFile: ${filename}\\n\\nThe download can be several gigabytes and will use disk space on this device.`))return;
   try{
-    await invoke('download_hf_model_file',{repoId,filename,expectedSha256:expectedSha256||null});
+    if(!expectedSizeBytes)throw new Error('Hugging Face did not provide a reliable file size. Titan cannot verify free disk space, so this file cannot be downloaded safely.');
+    await invoke('download_hf_model_file',{repoId,filename,expectedSizeBytes,expectedSha256:expectedSha256||null});
     showModelTab('downloads');
     await refreshModelDownloads();
     toast('Model download started.');
@@ -767,7 +768,9 @@ async function executeTool(name,args){const writes=['project_create_file','proje
    const repo=String(args.repo_id||''),filename=String(args.filename||'');
    if(!repo||!filename)throw new Error('A repository and GGUF filename are required.');
    if(!confirm(`Titan wants to download a public model file:\n\n${repo}\n${filename}\n\nThis may use several gigabytes of disk space. Continue?`))return {status:'cancelled',message:'The user declined the model download.'};
-   const download=await invoke('download_hf_model_file',{repoId:repo,filename,expectedSha256:String(args.expected_sha256||'')||null});
+   const expectedSizeBytes=Number(args.expected_size_bytes)||0;
+   if(!expectedSizeBytes)throw new Error('The model file size was not supplied by the Hugging Face repository listing.');
+   const download=await invoke('download_hf_model_file',{repoId:repo,filename,expectedSizeBytes,expectedSha256:String(args.expected_sha256||'')||null});
    showView('models');showModelTab('downloads');await refreshModelDownloads();
    return download;
  }
