@@ -65,6 +65,14 @@ test('GGUF model file metadata preserves only valid Hugging Face LFS SHA-256 che
   assert.equal(files[2].sha256, null);
 });
 
+
+test('GGUF download metadata includes a real expected byte count for disk-space checks', () => {
+  const files = normalizeGgufFiles([
+    { type: 'file', path: 'Q4_K_M/model.gguf', size: 4_200_000_000, lfs: { size: 4_200_000_000 } },
+  ]);
+  assert.equal(files[0].sizeBytes, 4_200_000_000);
+});
+
 test('memory estimates are explicit approximations and scale with model size and context', () => {
   const base = estimateModelMemory(4_000_000_000, 4096);
   const largerContext = estimateModelMemory(4_000_000_000, 8192);
