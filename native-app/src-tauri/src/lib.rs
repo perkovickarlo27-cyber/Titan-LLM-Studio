@@ -13,7 +13,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use sysinfo::System;
+use sysinfo::{Disks, System};
 use tauri::{AppHandle, Manager, State};
 #[cfg(target_os = "android")]
 use tauri::path::BaseDirectory;
@@ -92,6 +92,7 @@ struct DownloadInfo {
     downloaded_bytes: u64,
     total_bytes: Option<u64>,
     speed_bytes_per_sec: Option<u64>,
+    expected_size_bytes: Option<u64>,
     expected_sha256: Option<String>,
     integrity_status: String,
     error: Option<String>,
@@ -826,6 +827,33 @@ async fn hf_model_files(repo_id: String) -> Result<Vec<Value>, String> {
     }).cloned().collect())
 }
 
+fn available_disk_bytes(path: &Path) -> Result<u64, String> {
+    let target = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let disks = Disks::new_with_refreshed_list();
+    disks.iter()
+        .filter(|disk| target.starts_with(disk.mount_point()))
+        .max_by_key(|disk| disk.mount_point().components().count())
+        .map(|disk| disk.available_space())
+        .ok_or_else(|| "Titan could not determine free space on the selected model volume.".to_string())
+}
+
+fn validate_download_space(models: &Path, expected_size_bytes: u64) -> Result<(), String> {
+    const BASE_BUFFER: u64 = 512 * 1024 * 1024;
+    if expected_size_bytes == 0 || expected_size_bytes > 80 * 1024 * 1024 * 1024 {
+        return Err("The model file size is missing or exceeds Titan's 80 GiB limit.".into());
+    }
+    let buffer = BASE_BUFFER.max(expected_size_bytes / 20);
+    let required = expected_size_bytes.saturating_add(buffer);
+    let available = available_disk_bytes(models)?;
+    if available < required {
+        return Err(format!(
+            "Not enough free disk space. Model: {} bytes; safety buffer: {} bytes; available: {} bytes.",
+            expected_size_bytes, buffer, available
+        ));
+    }
+    Ok(())
+}
+
 fn update_download_record(
     store: &Arc<Mutex<HashMap<String, DownloadInfo>>>,
     id: &str,
@@ -863,6 +891,7 @@ fn start_hf_download_worker(
     final_path: PathBuf,
     downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
     control: DownloadControl,
+    expected_size_bytes: Option<u64>,
     expected_sha256: Option<String>,
 ) -> Result<(), String> {
     let worker_downloads = downloads.clone();
@@ -901,9 +930,15 @@ fn start_hf_download_worker(
             let mut downloaded = if resumed { existing } else { 0 };
             let total = if resumed {
                 content_range_total(response.headers().get(reqwest::header::CONTENT_RANGE))
+                    .or(expected_size_bytes)
             } else {
-                response.content_length()
+                response.content_length().or(expected_size_bytes)
             };
+            if let (Some(expected), Some(actual)) = (expected_size_bytes, total) {
+                if expected != actual {
+                    return Err(format!("Hugging Face metadata says {expected} bytes, but the server reports {actual} bytes. Refusing to install a mismatched model."));
+                }
+            }
             let mut options = fs::OpenOptions::new();
             options.create(true).write(true);
             if resumed {
@@ -984,9 +1019,9 @@ fn start_hf_download_worker(
                 });
                 return Ok(());
             }
-            if let Some(expected) = total {
-                if downloaded < expected {
-                    return Err(format!("Download ended early: {downloaded} of {expected} bytes. The partial file is retained so you can resume."));
+            if let Some(expected) = expected_size_bytes.or(total) {
+                if downloaded != expected {
+                    return Err(format!("Downloaded size mismatch: received {downloaded} of {expected} bytes. The partial file is retained so you can resume."));
                 }
             }
             verify_gguf_magic(&temporary_path)?;
@@ -1038,16 +1073,20 @@ fn download_hf_model_file(
     state: State<'_, AppState>,
     repo_id: String,
     filename: String,
+    expected_size_bytes: Option<u64>,
     expected_sha256: Option<String>,
 ) -> Result<DownloadInfo, String> {
     let _ = hf_resolve_url(&repo_id, &filename)?;
+    let expected_size_bytes = expected_size_bytes.filter(|value| *value > 0);
+    let models = models_dir(&app)?;
+    let expected_size = expected_size_bytes.ok_or("Hugging Face did not provide a file size. Titan cannot safely verify disk capacity for this download.")?;
+    validate_download_space(&models, expected_size)?;
     let expected_sha256 = expected_sha256.filter(|value| !value.trim().is_empty());
     if let Some(hash) = expected_sha256.as_ref() {
         if hash.len() != 64 || !hash.chars().all(|character| character.is_ascii_hexdigit()) {
             return Err("The repository supplied an invalid SHA-256 value; refusing to start an unverifiable download.".into());
         }
     }
-    let models = models_dir(&app)?;
     let repo_prefix = repo_id.replace('/', "--");
     let relative = validate_hf_gguf_path(&filename)?;
     let relative_name = relative.to_string_lossy().replace('/', "--").replace('\\', "--");
@@ -1065,20 +1104,26 @@ fn download_hf_model_file(
         local_name: local_name.clone(),
         status: "queued".into(),
         downloaded_bytes: 0,
-        total_bytes: None,
+        total_bytes: expected_size_bytes,
         speed_bytes_per_sec: None,
+        expected_size_bytes,
         expected_sha256: expected_sha256.clone(),
         integrity_status: "pending".into(),
         error: None,
     };
     let downloads = state.downloads.clone();
+    let active_count = state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
+        .values().filter(|item| item.status == "queued" || item.status == "downloading").count();
+    if active_count >= 3 {
+        return Err("Titan allows up to three simultaneous model downloads. Wait for one to finish or pause it.".into());
+    }
     let control = DownloadControl::new();
     state.download_controls.lock().map_err(|_| "Download control lock failed".to_string())?
         .insert(id.clone(), control.clone());
     state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
         .insert(id.clone(), info.clone());
     start_hf_download_worker(
-        id, repo_id, filename, local_name, temporary_path, final_path, downloads, control, expected_sha256
+        id, repo_id, filename, local_name, temporary_path, final_path, downloads, control, expected_size_bytes, expected_sha256
     )?;
     Ok(info)
 }
@@ -1134,7 +1179,7 @@ fn resume_hf_download(app: AppHandle, id: String, state: State<'_, AppState>) ->
     });
     start_hf_download_worker(
         id, job.repo_id, job.filename, job.local_name, temporary_path, final_path,
-        state.downloads.clone(), control, job.expected_sha256
+        state.downloads.clone(), control, job.expected_size_bytes, job.expected_sha256
     )
 }
 
