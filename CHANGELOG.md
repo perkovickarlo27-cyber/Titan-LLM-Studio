@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.0-alpha.6 — 2026-12-21 (desktop overhaul preview)
+
+- Rebuilt the desktop experience with crisp typography, persistent light/dark themes, a real local dashboard and the TITAN OS → official logo → workspace intro.
+- Added a local-first agent workflow with native project tools, explicit file-change approvals, a code editor, persistent local conversation history and cancellable generation.
+- Added live token streaming from the local llama.cpp server while preserving native tool-call aggregation.
+- Added public Hugging Face GGUF discovery without an API key, real file listings, model metadata and disk-aware resumable downloads with optional LFS SHA-256 verification.
+- Added local GGUF discovery for LM Studio directories, Hugging Face cache folders, Ollama manifests and user-selected model folders; only verified GGUF weights are offered for direct import.
+- Improved CPU/RAM/GPU inventory and added Vulkan/Metal runtime selection only when the bundled runtime enumerates a matching usable GPU; CPU fallback remains available.
+- Added local benchmark measurements and improved model compatibility estimates.
+- Added regression tests and a native Tauri/Rust compile check to the CI pipeline.
+- Release installer matrix is being built and verified separately; this source update is not a published desktop release yet.
+
 ## 3.0.0-alpha.5 — 2026-12-20 (preview source snapshot; not yet published)
 
 - Switched all website logo placements to a self-contained copy of the official Titan brain-to-processor app icon, fixing the black-on-black transparent mark in the header and footer.
