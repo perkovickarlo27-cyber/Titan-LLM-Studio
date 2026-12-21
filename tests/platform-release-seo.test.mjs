@@ -40,9 +40,15 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
   assert.deepEqual(Object.keys(manifest.assets).sort(), ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
   for (const asset of Object.values(manifest.assets)) {
-    assert.equal(asset.status, 'not-published');
-    assert.equal(asset.url, '');
-    assert.equal(asset.sha256, '');
+    if (asset.status === 'published') {
+      assert.match(asset.url, /^https:\/\/github\.com\//);
+      assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
+      assert.ok(asset.name);
+    } else {
+      assert.equal(asset.status, 'not-published');
+      assert.equal(asset.url, '');
+      assert.equal(asset.sha256, '');
+    }
   }
 });
 
