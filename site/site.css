@@ -1259,3 +1259,17 @@ body{font-size:16px;line-height:1.65;background:#fff;color:#111}
  .js-motion .reveal,.js-motion .reveal.is-visible{opacity:1!important;filter:none!important;transform:none!important;transition:none!important;will-change:auto!important}
  .preview-window,.preview-live i,.preview-tool-row:nth-child(n){animation:none!important}
 }
+
+
+/* Website startup — always-on page-load brand sequence, including repeat visits. */
+.intro-screen:not([hidden]){background:#050505;color:#fff}
+.intro-screen.is-leaving{opacity:0;visibility:hidden;transition:opacity .68s cubic-bezier(.2,.7,.2,1),visibility .68s}
+.intro-wordmark{font-weight:650;letter-spacing:-.065em}
+.intro-icon-card{border:1px solid #333;background:#fff;box-shadow:0 24px 90px rgba(255,255,255,.12)}
+.intro-icon-card img{object-fit:contain}
+.intro-caption{font-size:10px;letter-spacing:.22em}
+@media(prefers-reduced-motion:reduce){
+ .intro-screen:not([hidden]){display:flex!important;opacity:1!important;transition:none!important}
+ .intro-wordmark,.intro-icon-card,.intro-caption{animation:none!important;opacity:1!important;transform:none!important}
+ .intro-screen.is-leaving{opacity:0!important;visibility:hidden!important}
+}

@@ -6,7 +6,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -71,7 +71,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>17</span></button><label class="effort-control" for="agent-effort" title="Controls the local agent's token budget and number of tool passes. Model reasoning capability varies."><span>Effort</span><select id="agent-effort" aria-label="Agent task effort"><option value="auto">Auto</option><option value="balanced" selected>Balanced</option><option value="deep">Deep</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>17</span></button><label class="effort-control" for="agent-effort" title="Choose how many local model passes and native tool steps Titan may use. ULTRA CODE enables the dedicated coding-agent workflow."><span>Mode</span><select id="agent-effort" aria-label="Agent task effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option><option value="ultra-code">ULTRA CODE · Coding agent</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -153,7 +153,7 @@ function renderShell(){
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('home');});
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
   const savedEffort=localStorage.getItem('titan-agent-effort');
-  if(['auto','balanced','deep'].includes(savedEffort))state.effort=savedEffort;
+  if(['low','medium','high','extreme','rampage','ultra','ultra-code'].includes(savedEffort))state.effort=savedEffort;
   $('agent-effort').value=state.effort;
   $('agent-effort').addEventListener('change',()=>{state.effort=$('agent-effort').value;localStorage.setItem('titan-agent-effort',state.effort);toast(`Task effort set to ${state.effort}.`);});
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',startNewConversation);$('conversation-history-toggle').addEventListener('click',toggleConversationHistory);$('close-conversation-history').addEventListener('click',()=>setConversationHistoryOpen(false));
@@ -178,22 +178,17 @@ function renderShell(){
 }
 function playDesktopBrandIntro(replay=false){
   let splash=$('os-intro');
-  const seen=localStorage.getItem('titan-intro-seen')==='true';
-  if(seen&&!replay){splash?.remove();return;}
+  // Always play on a fresh app launch; the stored flag is retained only for settings/history compatibility.
   if(!splash){
     splash=document.createElement('section');
     splash.className='os-intro';
     splash.id='os-intro';
     splash.setAttribute('aria-label','Titan OS startup');
-    splash.innerHTML='<div class="os-intro-title" id="os-intro-title">TITAN OS</div><div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div><div class="os-intro-caption" id="os-intro-caption">LOCAL AI · YOUR DESKTOP</div><button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>';
+    splash.innerHTML='<div class="os-intro-kicker">LOCAL INTELLIGENCE · PRIVATE BY DESIGN</div><div class="os-intro-title" id="os-intro-title">TITAN LLM STUDIO</div><div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div><div class="os-intro-caption" id="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</div><div class="os-intro-progress" aria-hidden="true"><i></i></div><button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>';
     document.body.append(splash);
     $('intro-skip')?.addEventListener('click',()=>dismissIntro('chat'));
   }
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    localStorage.setItem('titan-intro-seen','true');
-    splash.remove();
-    return;
-  }
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   splash.classList.remove('is-leaving');
   document.body.classList.add('titan-intro-playing');
   window.setTimeout(()=>{
@@ -202,8 +197,8 @@ function playDesktopBrandIntro(replay=false){
       splash.remove();
       document.body.classList.remove('titan-intro-playing');
       localStorage.setItem('titan-intro-seen','true');
-    },520);
-  },3200);
+    },reducedMotion?180:620);
+  },reducedMotion?850:3900);
 }
 function dismissIntro(destination='home'){
   const intro=$('os-intro');
@@ -1115,12 +1110,17 @@ async function runAgentLoop(userText){
     updateAgentStep(projectStep,'complete',projectContext?'Project tree and relevant files are ready.':'No project preflight was needed.');
     updateAgentStep(requestStep,'complete','Task scope prepared.');
     const effortProfiles={
-      auto:{passes:6,maxTokens:2048,instruction:'Use the shortest reliable path. Call tools only when they materially improve the answer.'},
-      balanced:{passes:10,maxTokens:3072,instruction:'Inspect relevant context, use the necessary native tools and verify meaningful changes before answering.'},
-      deep:{passes:16,maxTokens:4096,instruction:'Prioritize correctness over speed. Use additional relevant native tools, cross-check results and validate important changes before answering.'}
+      low:{passes:3,maxTokens:1024,instruction:'Use a fast, lightweight path. Read only essential context and make the smallest reliable number of tool calls.'},
+      medium:{passes:6,maxTokens:2048,instruction:'Inspect relevant context, use the necessary native tools and verify important results.'},
+      high:{passes:10,maxTokens:3072,instruction:'Work carefully. Inspect relevant files, use tools where useful, check assumptions and verify each meaningful change.'},
+      extreme:{passes:15,maxTokens:4096,instruction:'Prioritize correctness. Inspect related files, plan a coherent solution, use native tools in multiple stages and verify the result.'},
+      rampage:{passes:22,maxTokens:6144,instruction:'Use an intensive multi-step workflow. Inspect broadly but stay within the selected project, make coherent changes, check edge cases and re-read changed files.'},
+      ultra:{passes:28,maxTokens:8192,instruction:'Use the maximum configured local-agent budget. Perform thorough inspection, staged implementation and repeated verification. Stop when the task is complete; do not make unnecessary changes.'},
+      'ultra-code':{passes:32,maxTokens:8192,instruction:'ULTRA CODE CODING-AGENT MODE: Act as a senior autonomous coding agent within the selected project. First inspect the full project tree and relevant architecture; search for the exact symbols; read every file before editing; make a concise implementation plan; split work into small safe changes; use project tools to create/edit/rename files only inside the selected folder; request user approval for every write; inspect the resulting files and project tree after edits; add or update tests when relevant; analyze errors from actual output only; never invent test results. Prefer fixing root causes over workarounds. Do not claim to execute a shell, terminal, build or test command because this app currently exposes project-file, search, hardware and model tools but no arbitrary terminal executor. If execution is unavailable, clearly state what could not be run and provide exact next verification steps.'}
     };
-    const effortProfile=effortProfiles[state.effort]||effortProfiles.balanced;
-    const effortPrompt=`Task effort profile: ${state.effort}. ${effortProfile.instruction} Do not reveal private chain-of-thought; provide concise summaries of actions and verified outcomes.`;
+    const effortProfile=effortProfiles[state.effort]||effortProfiles.medium;
+    const codingMode=state.effort==='ultra-code';
+    const effortPrompt=`Task mode: ${codingMode?'ULTRA CODE — dedicated coding-agent workflow':state.effort.toUpperCase()}. ${effortProfile.instruction} Use native tools when they materially help. Never claim an operation succeeded unless its tool returned success. Do not reveal private chain-of-thought; provide concise action summaries and verified outcomes.`;
     const messages=[{role:'system',content:systemPrompt()+effortPrompt+projectContext},...state.messages.slice(-20).map(m=>({role:m.role,content:m.content}))];
     let lastText='';
     for(let step=0;step<effortProfile.passes;step++){
