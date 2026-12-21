@@ -136,12 +136,12 @@ test('Windows x64 Vulkan build does not assume the loader lives in the SDK Bin f
 
 test('all Linux and macOS llama runtime builds invoke the shell script through bash', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  const directInvocations = workflow.split('\\n').filter(line =>
+  const directInvocations = workflow.split(String.fromCharCode(10)).filter(line =>
     line.includes('./scripts/build-llama-runtime.sh') && !line.includes('bash ./scripts/build-llama-runtime.sh')
   );
   assert.deepEqual(directInvocations, []);
-  assert.match(workflow, /Build bundled llama\\.cpp ARM64 CPU runtime[\\s\\S]*?run: bash \.\\/scripts\\/build-llama-runtime\\.sh/);
-  assert.match(workflow, /TITAN_BACKEND=metal .* bash \.\\/scripts\\/build-llama-runtime\\.sh/);
+  assert.ok(workflow.includes('run: bash ./scripts/build-llama-runtime.sh'));
+  assert.ok(workflow.includes('TITAN_BACKEND=metal TITAN_RUNTIME_FILENAME=llama-server-metal LLAMA_CPP_BUILD=.build/llama-metal-build bash ./scripts/build-llama-runtime.sh'));
 });
 
 test('Linux x64 Vulkan build uses Khronos headers that match the pinned SDK', async () => {
