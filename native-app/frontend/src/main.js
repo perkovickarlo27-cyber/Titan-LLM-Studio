@@ -544,7 +544,11 @@ async function runBenchmark(){
 
 function showView(view){
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${view}`));
-  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  document.querySelectorAll('[data-view]').forEach(button=>{
+    const tab=button.dataset.modelTabNav;
+    const active=view==='models'?tab===state.activeModelTab:!tab&&button.dataset.view===view;
+    button.classList.toggle('active',active);
+  });
   $('page-title').textContent=({home:'Home',chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'AI Tools',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Home';
 }
 function applyTheme(theme){
@@ -568,6 +572,7 @@ function showModelTab(tab){
     const panel=$(`model-tab-${name}`);
     if(panel){panel.hidden=name!==tab;panel.classList.toggle('active',name===tab);}
   });
+  document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.classList.toggle('active',button.dataset.modelTabNav===tab&&$('view-models').classList.contains('active')));
   if(tab==='installed'){refreshModels().catch(error=>toast(String(error)));if(!state.localScanned)scanLocalModels().catch(error=>toast(String(error)));discoverLocalRuntimes().catch(error=>toast(String(error)));}
   if(tab==='downloads')refreshModelDownloads().catch(error=>toast(String(error)));
   if(tab==='discover'&&state.hfModels.length===0)searchHuggingFace('',true).catch(error=>toast(String(error)));

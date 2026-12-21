@@ -287,3 +287,12 @@ test('sidebar exposes separate installed-model and downloads workspaces', () => 
   assert.match(frontend, /data-model-tab-nav="downloads"/);
   assert.match(frontend, /id="top-model-chip"/);
 });
+
+
+test('model subnavigation activates only the selected Discover, Installed or Downloads item', () => {
+  assert.match(frontend, /view==='models'\?tab===state\.activeModelTab/);
+  assert.match(frontend, /button\.dataset\.modelTabNav===tab/);
+  assert.match(frontend, /data-model-tab-nav="discover"/);
+  assert.match(frontend, /data-model-tab-nav="installed"/);
+  assert.match(frontend, /data-model-tab-nav="downloads"/);
+});
