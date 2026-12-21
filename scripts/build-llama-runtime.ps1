@@ -1,7 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Src = Join-Path $Root '.build\llama.cpp'
-$Build = Join-Path $Root '.build\llama-build'
+$BuildSetting = if ($env:LLAMA_CPP_BUILD) { $env:LLAMA_CPP_BUILD } else { '.build\llama-build' }
+$Build = if ([System.IO.Path]::IsPathRooted($BuildSetting)) { $BuildSetting } else { Join-Path $Root $BuildSetting }
 $Out = Join-Path $Root 'native-app\src-tauri\resources'
 $MachineArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 $ExpectedRunnerArch = if ($env:TITAN_EXPECTED_RUNNER_ARCH) { $env:TITAN_EXPECTED_RUNNER_ARCH.ToLowerInvariant() } elseif ($env:TITAN_EXPECTED_ARCH) { $env:TITAN_EXPECTED_ARCH.ToLowerInvariant() } else { '' }
@@ -9,14 +10,16 @@ if ($ExpectedRunnerArch -and $MachineArch -ne $ExpectedRunnerArch) { throw "Runn
 $Ref = if ($env:LLAMA_CPP_REF) { $env:LLAMA_CPP_REF } else { 'v1.2.0' }
 New-Item -ItemType Directory -Force -Path (Join-Path $Root '.build'), $Out | Out-Null
 if (!(Test-Path (Join-Path $Src '.git'))) { git clone --depth 1 --branch $Ref https://github.com/ggml-org/llama.cpp.git $Src } else { git -C $Src fetch --depth 1 origin $Ref; git -C $Src checkout --detach FETCH_HEAD }
-$Backend = if ($env:TITAN_BACKEND) { $env:TITAN_BACKEND } else { 'cpu' }
+$Backend = if ($env:TITAN_BACKEND) { $env:TITAN_BACKEND.ToLowerInvariant() } else { 'cpu' }
+$RuntimeFile = if ($env:TITAN_RUNTIME_FILENAME) { $env:TITAN_RUNTIME_FILENAME } else { 'llama-server.exe' }
+if ([System.IO.Path]::GetFileName($RuntimeFile) -ne $RuntimeFile -or !$RuntimeFile.EndsWith('.exe')) { throw "Invalid Windows runtime output filename '$RuntimeFile'." }
 $CMakeArch = if ($env:TITAN_CMAKE_ARCH) { $env:TITAN_CMAKE_ARCH } elseif ($MachineArch -eq 'arm64') { 'ARM64' } else { 'X64' }
 $ExpectedTargetArch = if ($env:TITAN_EXPECTED_TARGET_ARCH) { $env:TITAN_EXPECTED_TARGET_ARCH.ToLowerInvariant() } else { switch ($CMakeArch) { 'Win32' { 'x86' } 'X64' { 'x64' } 'ARM64' { 'arm64' } default { throw "Unsupported CMake architecture '$CMakeArch'" } } }
 $GgmlNative = if ($MachineArch -eq 'arm64') { 'ON' } else { 'OFF' }
 $Args = @('-S',$Src,'-B',$Build,'-A',$CMakeArch,'-DCMAKE_BUILD_TYPE=Release','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_CURL=OFF',"-DGGML_NATIVE=$GgmlNative",'-DGGML_OPENMP=OFF','-DBUILD_SHARED_LIBS=OFF','-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded')
 # MSVC x86 does not provide the 64-bit BMI2 PDEP intrinsic used by one llama.cpp kernel.
 if ($CMakeArch -eq 'Win32') { $Args += '-DGGML_BMI2=OFF' }
-if ($Backend -eq 'vulkan') { $Args += '-DGGML_VULKAN=ON' } elseif ($Backend -eq 'cpu') { $Args += @('-DGGML_VULKAN=OFF','-DGGML_CUDA=OFF','-DGGML_HIP=OFF') } else { throw "Unsupported Windows backend '$Backend'. This build script supports cpu or vulkan." }
+if ($Backend -eq 'vulkan') { if (!$env:VULKAN_SDK -or !(Test-Path $env:VULKAN_SDK)) { throw 'Vulkan backend selected, but VULKAN_SDK is not installed.' }; $Args += '-DGGML_VULKAN=ON' } elseif ($Backend -eq 'cpu') { $Args += @('-DGGML_VULKAN=OFF','-DGGML_CUDA=OFF','-DGGML_HIP=OFF') } else { throw "Unsupported Windows backend '$Backend'. This build script supports cpu or vulkan." }
 cmake @Args
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 cmake --build $Build --config Release --target llama-server --parallel
@@ -39,9 +42,17 @@ function Get-PeMachine([string]$Path) {
 $ExpectedMachine = switch ($ExpectedTargetArch) { 'x86' { 0x014c } 'x64' { 0x8664 } 'arm64' { 0xaa64 } default { throw "Unknown target architecture '$ExpectedTargetArch'" } }
 $ActualMachine = Get-PeMachine $Bin
 if ($ActualMachine -ne $ExpectedMachine) { throw ("llama-server architecture mismatch: expected {0} (0x{1:X4}), got 0x{2:X4}" -f $ExpectedTargetArch,$ExpectedMachine,$ActualMachine) }
-Copy-Item $Bin (Join-Path $Out 'llama-server.exe') -Force
+$Destination = Join-Path $Out $RuntimeFile
+Copy-Item $Bin $Destination -Force
+if ($Backend -eq 'vulkan') {
+  $Loader = Get-ChildItem -Path (Join-Path $env:VULKAN_SDK 'Bin') -Filter 'vulkan-1.dll' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (!$Loader) { $Loader = Get-ChildItem -Path (Join-Path $env:VULKAN_SDK 'Bin') -Filter 'Vulkan-1.dll' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+  if (!$Loader) { throw 'Vulkan SDK loader (vulkan-1.dll) was not found; refusing to ship an unusable GPU runtime.' }
+  Copy-Item $Loader.FullName (Join-Path $Out 'vulkan-1.dll') -Force
+}
 Copy-Item (Join-Path $Src 'LICENSE') (Join-Path $Out 'llama.cpp-LICENSE.txt') -Force
-& (Join-Path $Out 'llama-server.exe') --version
-if ($LASTEXITCODE -ne 0) { throw 'Bundled llama-server.exe failed its version smoke test.' }
-Get-FileHash (Join-Path $Out 'llama-server.exe') -Algorithm SHA256 | Format-List
-Write-Host "Verified llama-server PE architecture: $ExpectedTargetArch"
+& $Destination --version
+if ($LASTEXITCODE -ne 0) { throw "$RuntimeFile failed its version smoke test." }
+if ($Backend -eq 'vulkan') { & $Destination --list-devices; if ($LASTEXITCODE -ne 0) { throw 'Vulkan runtime device enumeration failed.' } }
+Get-FileHash $Destination -Algorithm SHA256 | Format-List
+Write-Host "Verified llama.cpp $Backend runtime: $Destination ($ExpectedTargetArch)"
