@@ -51,13 +51,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the production desktop frontend
         working-directory: native-app
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
           npm run build
       - name: Compile the native Tauri backend on Linux
         run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
