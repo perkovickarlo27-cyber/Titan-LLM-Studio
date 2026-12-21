@@ -258,9 +258,13 @@ test('website uses the monochrome release refresh and verified release links', a
 });
 
 
-test('release matrix can be triggered safely from a dedicated release branch', async () => {
+test('desktop preview builds every platform without publishing a release', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  assert.match(workflow, /branches: \[main, 'release\/\*\*'\]/);
-  assert.match(workflow, /startsWith\(github\.ref, 'refs\/heads\/release\/'\)/);
+  assert.match(workflow, /branches: \[main, 'release\/\*\*', 'preview\/\*\*'\]/);
+  assert.match(workflow, /startsWith\(github\.ref, 'refs\/heads\/preview\/'\)/);
+  assert.match(workflow, /publish_release:[\s\S]*default: false[\s\S]*type: boolean/);
+  const publish = workflow.slice(workflow.indexOf('  publish:'));
+  assert.doesNotMatch(publish, /refs\/heads\/preview/);
+  assert.match(publish, /inputs\.publish_release == true/);
   assert.match(workflow, /tag_name: \$\{\{ inputs\.release_tag \|\| .*'v3\.0\.0-alpha\.6'/);
 });
