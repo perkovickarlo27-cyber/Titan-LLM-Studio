@@ -4,6 +4,7 @@ const QUANTIZATION_PATTERN = /\b(IQ[1-4]_[A-Z0-9_]+|Q[2-8](?:_[KJ])?(?:_[SML])?|
 const SAFE_MODEL_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w./ -]+\.gguf$/i;
 
 function asFiniteNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
