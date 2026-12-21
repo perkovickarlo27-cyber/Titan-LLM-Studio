@@ -47,6 +47,7 @@
       <a href="#capabilities">Capabilities</a>
       <a href="#workflow">How it works</a>
       <a href="#compatibility">Compatibility</a>
+      <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
     </nav>
     <a class="header-cta" href="#platforms">Get the app <span aria-hidden="true">↗</span></a>
@@ -58,12 +59,14 @@
     <a href="#capabilities">Capabilities</a>
     <a href="#workflow">How it works</a>
     <a href="#compatibility">Compatibility</a>
+    <a href="#privacy">Privacy</a>
     <a href="#faq">FAQ</a>
   </nav>
 
   <main id="main">
     <section class="hero wrap" id="top">
       <div class="hero-copy reveal">
+        <div class="hero-kicker"><span class="hero-kicker-line"></span><span>THE LOCAL AI DESKTOP WORKSPACE</span><span class="hero-kicker-tag">TITAN 3.0</span></div>
         <h1>Local AI.<br><span>Real work.</span></h1>
         <p class="hero-description">Run GGUF models on your own computer. Open the folders you choose, give the agent focused tools, and review file changes before they happen — all inside one desktop app.</p>
         <div class="hero-actions">
@@ -75,7 +78,7 @@
           <span><i aria-hidden="true">✓</i> Works in chosen folders</span>
           <span><i aria-hidden="true">✓</i> You approve file changes</span>
         </div>
-        <p class="hero-note"><span aria-hidden="true">ⓘ</span> This page matches your OS and CPU architecture. The AI model runs locally inside the installed app; downloads appear only after a release is verified.</p>
+        <p class="hero-note"><span aria-hidden="true">ⓘ</span> This page matches your OS and CPU architecture. The model runs locally in the desktop app; a download appears only after the exact installer and its checksum are published.</p>
       </div>
 
       <div class="product-stage reveal">
@@ -88,6 +91,29 @@
           <div><small>MEET YOUR LOCAL AI WORKSPACE</small><strong>Models, projects<br>and tools. Together.</strong></div>
         </div>
       </div>
+    </section>
+
+    <section class="principles-band wrap reveal" aria-label="Titan product principles">
+      <article class="principle-item">
+        <span class="principle-index">01 / LOCAL RUNTIME</span>
+        <strong>Your machine does the work.</strong>
+        <p>Run supported GGUF models with the bundled local CPU runtime.</p>
+      </article>
+      <article class="principle-item">
+        <span class="principle-index">02 / PROJECT CONTROL</span>
+        <strong>Choose the workspace.</strong>
+        <p>Open the folders you want Titan to work with and review file actions.</p>
+      </article>
+      <article class="principle-item">
+        <span class="principle-index">03 / REAL DESKTOP BUILDS</span>
+        <strong>Made for your platform.</strong>
+        <p>Separate installers for Windows, Linux and macOS architectures.</p>
+      </article>
+      <article class="principle-item">
+        <span class="principle-index">04 / DOWNLOAD INTEGRITY</span>
+        <strong>Check before you install.</strong>
+        <p>Published installers include SHA-256 checksums for verification.</p>
+      </article>
     </section>
 
     <section class="platform-section" id="platforms">
@@ -135,7 +161,12 @@
             <div><small>SHA-256 CHECKSUM</small><code id="checksum-value"></code></div>
             <button type="button" id="copy-checksum-button">Copy</button>
           </div>
-          <div class="download-foot"><span>✓ Checksums shown with published builds</span><span>✓ Models are imported separately</span></div>
+          <div class="download-foot"><span>✓ SHA-256 checksums on published builds</span><span>✓ Models are imported separately</span></div>
+          <div class="download-resource-links">
+            <a data-release-link hidden target="_blank" rel="noopener noreferrer">Release notes <span aria-hidden="true">↗</span></a>
+            <a data-changelog-link hidden target="_blank" rel="noopener noreferrer">What changed <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="release-version-row"><span id="release-version">VERSION 3.0.0-ALPHA.5</span><span id="release-channel">PREVIEW CHANNEL</span></div>
           <p class="package-note">The selector matches the exact operating system and CPU architecture. It never falls back from ARM64 to x64 or from 32-bit to 64-bit. Only checksum-verified published files can download.</p>
         </div>
       </div>
@@ -308,7 +339,7 @@
 
   <footer class="site-footer wrap">
     <a class="brand" href="#top" aria-label="Titan LLM Studio home"><span class="brand-symbol"><img src="titan-mark.png" alt="" width="40" height="40"></span><span class="brand-name">TITAN<span>LLM STUDIO</span></span></a>
-    <span>© 2026 Titan LLM Studio · Local AI desktop workspace</span>
+    <span>© 2026 Titan LLM Studio · Built for local AI work</span>
     <nav aria-label="Footer navigation">
       <a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#platforms">Downloads</a>
       <a data-repository-link hidden target="_blank" rel="noopener noreferrer">GitHub</a>
