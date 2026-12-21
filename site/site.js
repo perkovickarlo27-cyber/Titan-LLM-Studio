@@ -296,6 +296,7 @@ function enableRevealMotion() {
     }
   }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' });
   items.forEach((item, index) => {
+    item.style.setProperty('--reveal-delay', String(Math.min(index % 6, 5) * 55) + 'ms');
     if (index === 0) item.classList.add('is-visible');
     else observer.observe(item);
   });

@@ -6,7 +6,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, activeRuntimeKind: '', externalRuntimes: [], agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -23,7 +23,6 @@ const TOOL_DEFS = [
   ['hf_model_card','Read the public README.md model card for a selected Hugging Face repository. The card is fetched as public documentation; gated/private content is never bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
   ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Pass the actual file size and public LFS SHA-256 from hf_model_files when available; ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'},expected_size_bytes:{type:'integer'},expected_sha256:{type:'string'}},required:['repo_id','filename','expected_size_bytes'],additionalProperties:false}],
   ['system_get_hardware','Get the current machine hardware and detected inference devices.',{type:'object',properties:{},additionalProperties:false}],
-  ['local_runtime_discover','Detect models exposed by local Ollama and LM Studio API servers on this device. Only standard loopback endpoints are queried.',{type:'object',properties:{},additionalProperties:false}],
   ['memory_save','Remember a useful fact for future chats in this local Titan profile.',{type:'object',properties:{fact:{type:'string'}},required:['fact'],additionalProperties:false}],
   ['memory_list','List facts saved in Titan Memory.',{type:'object',properties:{},additionalProperties:false}]
 ].map(([name,description,parameters])=>({type:'function',function:{name,description,parameters}}));
@@ -72,7 +71,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>18</span></button><label class="effort-control" for="agent-effort" title="Controls the local agent's token budget and number of tool passes. Model reasoning capability varies."><span>Effort</span><select id="agent-effort" aria-label="Agent task effort"><option value="auto">Auto</option><option value="balanced" selected>Balanced</option><option value="deep">Deep</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>17</span></button><label class="effort-control" for="agent-effort" title="Controls the local agent's token budget and number of tool passes. Model reasoning capability varies."><span>Effort</span><select id="agent-effort" aria-label="Agent task effort"><option value="auto">Auto</option><option value="balanced" selected>Balanced</option><option value="deep">Deep</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -95,19 +94,11 @@ function renderShell(){
       </section>
     </section>
     <section class="model-tab-panel" id="model-tab-installed" hidden>
-      <div class="installed-toolbar"><div><h2>Installed models</h2><p>Titan models already installed, plus local models found in LM Studio, Ollama and Hugging Face caches.</p></div><div class="installed-actions"><button class="button secondary" id="scan-local-models" type="button">Scan local AI</button><button class="button secondary" id="add-model-folder" type="button">Add folder</button><button class="button secondary" id="import-model" type="button">Import GGUF</button></div></div>
+      <div class="installed-toolbar"><div><h2>Installed models</h2><p>Titan models already installed, plus GGUF models found in folders you choose.</p></div><div class="installed-actions"><button class="button secondary" id="scan-local-models" type="button">Scan local AI</button><button class="button secondary" id="add-model-folder" type="button">Add folder</button><button class="button secondary" id="import-model" type="button">Import GGUF</button></div></div>
       <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Choose Scan local AI to look in known model directories. Titan never scans the whole disk.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
-      <section class="external-runtime-section">
-        <div class="external-runtime-head">
-          <div><h3>Existing local runtimes</h3><p>Connect to models already installed in Ollama or LM Studio. Titan uses their local APIs directly — no model copy and no cloud account.</p></div>
-          <button class="button secondary" id="refresh-local-runtimes" type="button">Detect local servers</button>
-        </div>
-        <div id="external-runtime-status" class="external-runtime-status">Local server discovery has not run yet.</div>
-        <div id="external-runtime-list" class="external-runtime-list"><div class="empty-line">Detect local servers to find your existing Ollama and LM Studio models.</div></div>
-      </section>
-      <div class="installed-model-layout">
+<div class="installed-model-layout">
         <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
-        <div class="panel model-settings"><span class="eyebrow">LOCAL INFERENCE</span><h2>Runtime settings</h2>
+        <div class="panel model-settings"><span class="eyebrow">TITAN LOCAL ENGINE</span><h2>Runtime settings</h2>
           <div class="field"><label for="ctx-size">Context length</label><select id="ctx-size"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option></select></div>
           <div class="field"><label for="threads">CPU threads</label><input id="threads" type="number" min="1" max="128" value="4"></div>
           <div class="field"><label for="gpu-offload">Inference backend</label><select id="gpu-offload"><option value="auto" selected>Auto · use a supported GPU when available</option><option value="cpu">CPU only · maximum compatibility</option><option value="gpu">GPU · offload all supported layers</option></select></div>
@@ -179,7 +170,6 @@ function renderShell(){
   $('hf-readme-open').addEventListener('click',readHuggingFaceModelCard);
   $('hf-card-close').addEventListener('click',()=>{$('hf-card-view').hidden=true;});
   $('refresh-downloads').addEventListener('click',refreshModelDownloads);
-  $('refresh-local-runtimes').addEventListener('click',discoverLocalRuntimes);
   $('run-benchmark').addEventListener('click',runBenchmark);
   document.querySelectorAll('[data-model-tab]').forEach(button=>button.addEventListener('click',()=>showModelTab(button.dataset.modelTab)));
 
@@ -311,69 +301,6 @@ async function importDiscoveredLocalModel(id){
     await scanLocalModels();
     toast(`Imported ${imported.displayName} into Titan.`);
   }catch(error){toast(String(error));}
-}
-
-function renderExternalRuntimes(){
-  const root=$('external-runtime-list');
-  if(!root)return;
-  if(!state.externalRuntimes.length){
-    root.innerHTML='<div class="empty-line">No local runtime information is available yet.</div>';
-    return;
-  }
-  root.innerHTML=state.externalRuntimes.map(runtime=>{
-    const models=runtime.models.length?runtime.models.map(model=>`<div class="external-runtime-model"><div><b>${esc(model.modelId)}</b><small>${model.sizeBytes?bytes(model.sizeBytes):'Model listed by local server'}</small></div><button class="button secondary" type="button" data-connect-runtime="${esc(runtime.provider)}" data-runtime-model="${esc(model.modelId)}" ${state.loaded?'disabled':''}>Use in Titan</button></div>`).join(''):'<div class="empty-line">No models were listed by this server.</div>';
-    return `<article class="external-runtime-card">
-      <div class="external-runtime-card-head"><div><h4>${esc(runtime.displayName)}</h4><small>${esc(runtime.baseUrl)}</small></div><span class="external-runtime-pill ${runtime.available?'is-online':'is-offline'}">${runtime.available?'CONNECTED':'NOT RUNNING'}</span></div>
-      <p>${esc(runtime.status)}</p>
-      <div class="external-runtime-models">${models}</div>
-    </article>`;
-  }).join('');
-  root.querySelectorAll('[data-connect-runtime]').forEach(button=>button.addEventListener('click',()=>connectExternalRuntime(button.dataset.connectRuntime,button.dataset.runtimeModel).catch(error=>toast(String(error)))));
-}
-async function discoverLocalRuntimes(){
-  const button=$('refresh-local-runtimes');
-  if(button)button.disabled=true;
-  if($('external-runtime-status'))$('external-runtime-status').textContent='Checking the two standard loopback API addresses…';
-  try{
-    state.externalRuntimes=await invoke('discover_local_runtimes');
-    renderExternalRuntimes();
-    const connected=state.externalRuntimes.filter(item=>item.available).length;
-    $('external-runtime-status').textContent=connected?`${connected} local runtime server(s) detected. Choose a listed model to connect.`:'No local Ollama or LM Studio API server is running on its default local port.';
-  }catch(error){
-    $('external-runtime-status').textContent=`Local runtime discovery failed: ${error.message||error}`;
-    state.externalRuntimes=[];
-    renderExternalRuntimes();
-  }finally{if(button)button.disabled=false;}
-}
-async function connectExternalRuntime(provider,modelId){
-  if(state.loaded)throw new Error('Unload or disconnect the active model before switching runtimes.');
-  const runtime=state.externalRuntimes.find(item=>item.provider===provider);
-  if(!runtime?.available)throw new Error('That local server is not available. Detect local servers again.');
-  try{
-    $('runtime-status').textContent=`Connecting to ${runtime.displayName} and checking ${modelId}…`;
-    const result=await invoke('start_external_runtime',{provider,modelId});
-    state.loaded=true;
-    state.activeRuntimeKind=provider;
-    state.selectedModel='';
-    $('runtime-status').textContent=`${result.modelName} connected · ${result.backend} · ${result.startupMs} ms`;
-    $('side-dot').classList.add('live');
-    $('side-runtime').textContent=`${runtime.displayName} connected`;
-    $('composer-model').textContent=`${result.modelName} · ${runtime.displayName}`;
-    $('top-model-chip').textContent=result.modelName;
-    $('chat-subtitle').textContent=`${result.modelName} · connected through the existing local ${runtime.displayName} server`;
-    $('stop-runtime').disabled=false;
-    $('stop-runtime').textContent='Disconnect';
-    $('run-benchmark').disabled=false;
-    $('load-model').disabled=true;
-    renderExternalRuntimes();
-    showView('chat');
-    renderDashboard();
-    toast(`Connected to ${runtime.displayName}. Prompts stay on this device.`);
-    return result;
-  }catch(error){
-    $('runtime-status').textContent=String(error);
-    throw error;
-  }
 }
 
 function setModelDiscoveryStatus(message,error=false){
@@ -603,7 +530,7 @@ function showModelTab(tab){
     if(panel){panel.hidden=name!==tab;panel.classList.toggle('active',name===tab);}
   });
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.classList.toggle('active',button.dataset.modelTabNav===tab&&$('view-models').classList.contains('active')));
-  if(tab==='installed'){refreshModels().catch(error=>toast(String(error)));if(!state.localScanned)scanLocalModels().catch(error=>toast(String(error)));discoverLocalRuntimes().catch(error=>toast(String(error)));}
+  if(tab==='installed'){refreshModels().catch(error=>toast(String(error)));if(!state.localScanned)scanLocalModels().catch(error=>toast(String(error)));}
   if(tab==='downloads')refreshModelDownloads().catch(error=>toast(String(error)));
   if(tab==='discover'&&state.hfModels.length===0)searchHuggingFace('',true).catch(error=>toast(String(error)));
 }
@@ -741,7 +668,7 @@ async function loadModel(automatic=false){
       threads:Number($('threads').value)
     });
     state.loaded=true;
-    state.activeRuntimeKind='titan';
+    
     localStorage.setItem('titan-last-model',state.selectedModel);
     $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms`;
     $('side-dot').classList.add('live');
@@ -752,7 +679,7 @@ async function loadModel(automatic=false){
     $('stop-runtime').disabled=false;
     $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=false;
-    renderExternalRuntimes();
+    
     renderDashboard();
     toast('Local model loaded and runtime health-checked.');
   }catch(error){
@@ -762,23 +689,22 @@ async function loadModel(automatic=false){
 }
 async function stopRuntime(){
   try{
-    const disconnectedExternal=state.activeRuntimeKind&&state.activeRuntimeKind!=='titan';
     await invoke('stop_runtime');
     state.loaded=false;
-    state.activeRuntimeKind='';
-    $('runtime-status').textContent=disconnectedExternal?'Disconnected from the existing local runtime.':'Runtime stopped.';
+    
+    $('runtime-status').textContent='Runtime stopped.';
     $('side-dot').classList.remove('live');
     $('side-runtime').textContent='Runtime stopped';
     $('composer-model').textContent='No model loaded';
     $('top-model-chip').textContent='No model loaded';
-    $('chat-subtitle').textContent='Load a local GGUF model or connect to Ollama / LM Studio to start a private AI session.';
+    $('chat-subtitle').textContent='Load a local GGUF model to start your private AI session.';
     $('stop-runtime').disabled=true;
     $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=true;
     $('load-model').disabled=!state.selectedModel;
-    renderExternalRuntimes();
+    
     renderDashboard();
-    toast(disconnectedExternal?'Disconnected from the local server.':'Model unloaded.');
+    toast('Model unloaded.');
   }catch(error){toast(String(error));}
 }
 async function openProject(){
@@ -1089,7 +1015,7 @@ async function sendMessage(event){
 function systemPrompt(){
   return `You are Titan, a capable local AI software and research agent inside Titan LLM Studio. Your job is to complete real tasks on the user's device, not merely describe how to do them.
 
-You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, discovering existing local models from LM Studio, Ollama and Hugging Face caches, detecting active local Ollama and LM Studio API servers, and browsing public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
+You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, discovering existing local models from LM Studio, Ollama and Hugging Face caches, and browsing public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
 
 AGENT WORKFLOW:
 1. Understand the requested outcome and inspect the available project context.
@@ -1102,7 +1028,6 @@ AGENT WORKFLOW:
 
 LOCAL MODEL RESEARCH:
 - Use local_model_discover to scan known LM Studio folders, Ollama model manifests, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. An Ollama adapter layer is not silently discarded.
-- Use local_runtime_discover to report the real locally reachable Ollama / LM Studio model lists. The native command queries only their default loopback addresses; do not claim a server is running if discovery reports it offline.
 - Use local_model_import only for a model returned by the latest local_model_discover call, and ask the user to confirm copying it into Titan storage.
 - Use hf_search_models to search actual public Hugging Face GGUF repositories.
 - Use hf_model_files to list real GGUF files in a selected repository.
@@ -1169,7 +1094,6 @@ function agentToolLabel(name,args){
     project_create_folder:'Create project folder',
     local_model_discover:'Scan installed models',
     local_model_import:'Import local GGUF model',
-    local_runtime_discover:'Detect Ollama / LM Studio',
     hf_search_models:'Search Hugging Face',
     hf_model_files:'Inspect model files',
     hf_model_card:'Read public model card',
@@ -1261,7 +1185,6 @@ async function runAgentLoop(userText){
 }
 async function executeTool(name,args){const writes=['project_create_file','project_edit_file','project_rename_file','project_delete_file','project_create_folder'];if(writes.includes(name)){const summary=({ 'project_create_file':`Create ${args.path}?`,'project_edit_file':`Replace the contents of ${args.path}?`,'project_rename_file':`Rename ${args.from} → ${args.to}?`,'project_delete_file':`Move ${args.path} to Titan backup (not permanently delete)?`,'project_create_folder':`Create folder ${args.path}?`})[name];if(!state.projectOpen)throw new Error('Open a project folder first.');if(!confirm(`Titan wants to change your project:\n\n${summary}\n\nContinue?`))return {status:'cancelled',message:'The user declined this file operation.'};}
  switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':case 'project_edit_file':return await invoke('project_write_file',{path:args.path,content:args.content});case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'local_model_discover':return await scanLocalModels();
- case 'local_runtime_discover':{state.externalRuntimes=await invoke('discover_local_runtimes');renderExternalRuntimes();return state.externalRuntimes;}
  case 'local_model_import':{
    const id=String(args.discovery_id||'');
    const model=state.localModels.find(item=>item.id===id);
@@ -1301,7 +1224,7 @@ async function init(){
   loadConversationState();
   renderMemory();
   renderMessages();
-  await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads(),discoverLocalRuntimes()]);
+  await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.total_memory_bytes||0)>=16*1024*1024*1024;
   $('warm-start').checked=saved===null?safeDefault:saved==='true';

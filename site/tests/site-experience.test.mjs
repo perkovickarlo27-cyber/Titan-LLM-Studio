@@ -61,3 +61,21 @@ test('the website keeps strict static-site security headers', () => {
   assert.match(html, /<script type="module" src="site\.js"><\/script>/);
   assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/i);
 });
+
+
+test('the website uses credited web-sourced photography rather than generated hero artwork', async () => {
+  assert.match(html, /images\.unsplash\.com\/photo-1603025832572-c5ba1fb6be8b/);
+  assert.match(html, /unsplash\.com\/license/);
+  assert.match(html, /commons\.wikimedia\.org\/wiki\/File\/Cpu_1\.jpg/);
+  assert.match(await read('../IMAGE-CREDITS.md'), /Unsplash License/);
+});
+
+test('the website has multiple purposeful image, hover and staggered motion interactions', () => {
+  assert.match(css, /@keyframes titan-photo-float/);
+  assert.match(css, /@keyframes titan-meter-grow/);
+  assert.match(css, /@keyframes titan-capability-in/);
+  assert.match(css, /\.capability-grid > \.capability:hover/);
+  assert.match(css, /--reveal-delay/);
+  assert.match(js, /item\.style\.setProperty\('--reveal-delay'/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+});

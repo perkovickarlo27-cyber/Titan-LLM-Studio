@@ -2098,6 +2098,8 @@ async fn start_runtime(
         .arg("--ctx-size").arg(safe_context.to_string())
         .arg("--n-gpu-layers").arg(requested_gpu_layers.to_string())
         .arg("--threads").arg(safe_threads.to_string())
+        .arg("--threads-batch").arg(safe_threads.to_string())
+        .arg("--cache-prompt")
         .arg("--parallel").arg("1")
         .stdin(Stdio::null()).stdout(Stdio::from(stdout_log)).stderr(Stdio::from(log_file));
     #[cfg(target_os = "linux")]
@@ -2134,11 +2136,11 @@ async fn start_runtime(
             token: Some(token),
             base_url: format!("http://127.0.0.1:{port}"),
             model_id: "local".into(),
-            backend: format!("llama.cpp {backend}"),
+            backend: format!("Titan Local Engine · llama.cpp {backend}"),
         });
     Ok(RuntimeInfo {
         model_name,
-        backend: format!("llama.cpp {backend}"),
+        backend: format!("Titan Local Engine · llama.cpp {backend}"),
         startup_ms: started.elapsed().as_millis(),
     })
 }
@@ -2348,7 +2350,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
-            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, discover_local_runtimes, start_external_runtime, start_runtime, stop_runtime, native_chat, cancel_native_chat
+            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");

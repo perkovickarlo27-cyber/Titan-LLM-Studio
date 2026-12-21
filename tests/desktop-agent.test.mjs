@@ -227,18 +227,15 @@ test('desktop uses persistent light/dark themes and the Titan OS intro sequence'
 });
 
 
-test('Titan connects to existing Ollama and LM Studio local servers without copying models', () => {
-  assert.match(rust, /fn discover_local_runtimes/);
-  assert.match(rust, /fn start_external_runtime/);
-  assert.match(rust, /127\.0\.0\.1:11434\/api\/tags/);
-  assert.match(rust, /127\.0\.0\.1:1234\/v1\/models/);
-  assert.match(rust, /child: Option<Child>/);
-  assert.match(rust, /base_url: String/);
-  assert.match(rust, /runtime\.model_id\.clone\(\)/);
-  assert.match(frontend, /id="external-runtime-list"/);
-  assert.match(frontend, /invoke\('discover_local_runtimes'/);
-  assert.match(frontend, /invoke\('start_external_runtime'/);
-  assert.match(frontend, /Prompts stay on this device/);
+test('Titan desktop presents its managed local inference engine without external server controls', () => {
+  assert.match(rust, /fn start_runtime/);
+  assert.match(rust, /\.arg\("--host"\)\.arg\("127\.0\.0\.1"\)/);
+  assert.match(rust, /\.arg\("--api-key"\)\.arg\(&token\)/);
+  assert.match(rust, /base_url: format!\("http:\/\/127\.0\.0\.1:\{port\}"\)/);
+  assert.match(frontend, /TITAN LOCAL ENGINE/);
+  assert.doesNotMatch(frontend, /Existing local runtimes/);
+  assert.doesNotMatch(frontend, /connectExternalRuntime\(/);
+  assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
 });
 
 test('external runtime API hosts are fixed to loopback and never supplied by the model', () => {
@@ -275,11 +272,11 @@ test('Titan Agent exposes real task progress and records native tool execution o
   assert.match(frontend, /agentToolLabel/);
 });
 
-test('the agent can discover already-running local Ollama and LM Studio servers', () => {
-  assert.match(frontend, /local_runtime_discover/);
-  assert.match(frontend, /invoke\('discover_local_runtimes'/);
-  assert.match(frontend, /Detect Ollama \/ LM Studio/);
-  assert.match(frontend, /id="refresh-local-runtimes"/);
+test('the agent task loop uses the Titan-managed local runtime and native tools', () => {
+  assert.match(frontend, /async function runAgentLoop/);
+  assert.match(frontend, /native_chat/);
+  assert.match(frontend, /executeTool\(name,args\)/);
+  assert.doesNotMatch(frontend, /local_runtime_discover/);
 });
 
 test('sidebar exposes separate installed-model and downloads workspaces', () => {
@@ -312,8 +309,8 @@ test('public Hugging Face model cards are read through a real anonymous README e
 test('Titan exposes the exact number of native agent tools including Hugging Face model cards', () => {
   const toolsBlock = frontend.match(/const TOOL_DEFS = \[([\s\S]*?)\]\.map/);
   assert.ok(toolsBlock);
-  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 18);
-  assert.match(frontend, /⌘ Tools <span>18<\/span>/);
+  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 17);
+  assert.match(frontend, /⌘ Tools <span>17<\/span>/);
 });
 
 

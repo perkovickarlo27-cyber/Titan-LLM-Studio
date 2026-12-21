@@ -989,3 +989,70 @@ body { font-size: 16px; line-height: 1.6; }
     animation: none !important;
   }
 }
+
+
+/* TITAN website visual pass — real photography, layered depth and purposeful motion. */
+.product-stage { position:relative; isolation:isolate; }
+.js-motion .reveal { transition-delay:var(--reveal-delay,0ms); }
+.hardware-photo {
+  overflow:hidden;
+  transform:perspective(1200px) rotateY(-2deg) rotateX(1deg);
+  box-shadow:0 24px 66px rgba(17,22,34,.16);
+  transition:transform .65s cubic-bezier(.2,.75,.2,1),box-shadow .65s ease;
+}
+.product-stage:hover .hardware-photo { transform:perspective(1200px) rotateY(0) rotateX(0) translateY(-4px); box-shadow:0 32px 76px rgba(17,22,34,.18); }
+.hardware-photo img { display:block; width:100%; height:100%; object-fit:cover; }
+.hardware-photo-secondary {
+  position:absolute; z-index:4; top:12%; right:-2%; width:39%; margin:0; overflow:hidden;
+  border:5px solid rgba(255,255,255,.96); border-radius:13px; background:#fff;
+  box-shadow:0 17px 42px rgba(18,25,42,.18); transform:rotate(3deg);
+  animation:titan-photo-float 7s ease-in-out infinite;
+  transition:transform .45s cubic-bezier(.2,.75,.2,1),box-shadow .45s ease;
+}
+.hardware-photo-secondary img { display:block; width:100%; aspect-ratio:1.55; object-fit:cover; }
+.hardware-photo-secondary figcaption {
+  display:flex; align-items:center; justify-content:space-between; gap:7px; padding:7px 8px;
+  color:#686b70; background:#fff; font:7px var(--font-mono); letter-spacing:.04em;
+}
+.hardware-photo-secondary figcaption a { color:#8a8d92; text-decoration:underline; text-underline-offset:2px; white-space:nowrap; }
+.product-stage:hover .hardware-photo-secondary { transform:rotate(0) translateY(-4px); box-shadow:0 22px 48px rgba(18,25,42,.2); }
+.hero-brand-specimen { backdrop-filter:blur(14px); }
+.capability-grid>.capability {
+  transform:translateY(0);
+  transition:transform .35s cubic-bezier(.2,.75,.2,1),box-shadow .35s ease,border-color .25s ease,background .25s ease;
+}
+.capability-grid>.capability:hover { transform:translateY(-5px); box-shadow:0 20px 48px rgba(16,22,34,.09); }
+.capability-icon { transition:transform .35s cubic-bezier(.2,.75,.2,1),background .25s ease,box-shadow .25s ease; }
+.capability:hover .capability-icon { transform:translateY(-4px) rotate(-6deg) scale(1.04); box-shadow:0 7px 16px rgba(16,22,34,.08); }
+.capability h3 { transition:letter-spacing .3s ease; }
+.capability:hover h3 { letter-spacing:-.045em; }
+.runtime-diagram span,.runtime-diagram b,.runtime-diagram i { transition:transform .28s ease,color .28s ease,background .28s ease; }
+.capability:hover .runtime-diagram i { transform:translateX(3px); }
+.resource-meter>i span { transform-origin:left; animation:titan-meter-grow 1.4s cubic-bezier(.2,.7,.2,1) both; }
+.download-card { transition:transform .35s cubic-bezier(.2,.75,.2,1),box-shadow .35s ease,border-color .25s ease; }
+.download-card:hover { transform:translateY(-4px); box-shadow:0 24px 58px rgba(19,27,45,.1); border-color:#d4d7dc; }
+.build-platform-icon { transition:transform .3s ease,background .3s ease; }
+.build-choice:hover .build-platform-icon { transform:translateY(-2px) scale(1.04); background:#eceff5; }
+.workflow-step .workflow-icon { transition:transform .32s cubic-bezier(.2,.75,.2,1),box-shadow .32s ease; }
+.workflow-step:hover .workflow-icon { transform:translateY(-3px) rotate(-4deg); box-shadow:0 7px 16px rgba(20,27,40,.09); }
+.privacy-detail { transition:transform .25s ease,border-color .25s ease; }
+.privacy-detail:hover { transform:translateX(4px); border-color:#d5d8df; }
+.faq-list details { transition:border-color .25s ease,background .25s ease; }
+.faq-list details[open] { background:linear-gradient(90deg,rgba(22,25,31,.025),transparent); }
+.scroll-progress { transform-origin:left center; will-change:transform; }
+@keyframes titan-photo-float { 0%,100% { transform:translateY(0) rotate(3deg); } 50% { transform:translateY(-9px) rotate(1.5deg); } }
+@keyframes titan-meter-grow { from { transform:scaleX(.1); opacity:.5; } to { transform:scaleX(1); opacity:1; } }
+@keyframes titan-capability-in { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+@keyframes titan-feature-glow { 0%,100% { box-shadow:0 0 0 0 rgba(40,118,93,0); } 50% { box-shadow:0 0 0 7px rgba(40,118,93,.08); } }
+@media(max-width:980px) { .hardware-photo-secondary { right:0; width:34%; top:7%; } }
+@media(max-width:700px) {
+  .hardware-photo-secondary { width:46%; top:1%; right:-3%; border-width:3px; border-radius:9px; }
+  .hardware-photo-secondary figcaption { padding:5px 6px; font-size:6px; }
+  .product-stage { overflow:visible; }
+  .hardware-photo { width:95%; }
+  .hero-brand-specimen { max-width:78%; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .hardware-photo-secondary,.resource-meter>i span { animation:none !important; }
+  .hardware-photo,.hardware-photo-secondary,.capability-grid>.capability,.capability-icon,.download-card,.build-platform-icon,.workflow-step .workflow-icon,.privacy-detail,.faq-list details { transition:none !important; transform:none !important; }
+}
