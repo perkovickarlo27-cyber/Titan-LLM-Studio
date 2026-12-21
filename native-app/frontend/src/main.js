@@ -63,7 +63,8 @@ function renderShell(){
         <div class="panel model-settings"><span class="eyebrow">LOCAL INFERENCE</span><h2>Runtime settings</h2>
           <div class="field"><label for="ctx-size">Context length</label><select id="ctx-size"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option></select></div>
           <div class="field"><label for="threads">CPU threads</label><input id="threads" type="number" min="1" max="128" value="4"></div>
-          <div class="runtime-backend-note">CPU inference build · detected GPUs are not used for inference in this release.</div>
+          <div class="field"><label for="gpu-offload">Inference backend</label><select id="gpu-offload"><option value="auto" selected>Auto · use a supported GPU when available</option><option value="cpu">CPU only · maximum compatibility</option><option value="gpu">GPU · offload all supported layers</option></select></div>
+          <div class="runtime-backend-note" id="runtime-backend-note">Detecting supported inference backends…</div>
           <button class="button primary wide" id="load-model" disabled>Load selected model</button>
           <button class="button secondary wide" id="stop-runtime" disabled>Unload model</button>
           <div class="runtime-status" id="runtime-status">Runtime is stopped.</div>
@@ -116,7 +117,7 @@ function renderShell(){
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);
   $('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
-  $('rescan').addEventListener('click',loadHardware);$('memory-form').addEventListener('submit',saveMemory);
+  $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
   $('theme-toggle').addEventListener('click',toggleTheme);$('settings-theme-toggle').addEventListener('click',toggleTheme);
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
@@ -406,7 +407,16 @@ async function loadHardware(){
       $('open-project').disabled=true;
       $('open-project-quick').textContent='＋ New Titan project';
     }
-    state.gpuLayers=0;
+    const supportedGpus=(h.gpu_devices||[]).filter(device=>device.inferenceSupported);
+    const backendNote=$('runtime-backend-note');
+    if(backendNote)backendNote.textContent=h.gpu_backend_status||'Backend status unavailable.';
+    const gpuChoice=$('gpu-offload');
+    if(gpuChoice){
+      const gpuOption=gpuChoice.querySelector('option[value="gpu"]');
+      if(gpuOption)gpuOption.disabled=supportedGpus.length===0;
+      if(supportedGpus.length===0&&gpuChoice.value==='gpu')gpuChoice.value='auto';
+    }
+    state.gpuLayers=supportedGpus.length?999:0;
   }catch(error){
     $('hardware-chip').textContent='Hardware scan unavailable';
     if($('hardware-details'))$('hardware-details').innerHTML=`<div class="empty-line">${esc(error.message||error)}</div>`;
@@ -487,7 +497,12 @@ async function loadModel(automatic=false){
     const result=await invoke('start_runtime',{
       modelFile:state.selectedModel,
       contextSize:context,
-      gpuLayers:0,
+      gpuLayers:(()=>{
+        const choice=$('gpu-offload')?.value||'auto';
+        const available=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);
+        if(choice==='gpu'&&!available)throw new Error('No usable Vulkan or Metal GPU backend was enumerated. Choose Auto for CPU fallback or CPU only.');
+        return choice==='cpu'?0:(available?999:0);
+      })(),
       threads:Number($('threads').value)
     });
     state.loaded=true;
