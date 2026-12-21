@@ -893,3 +893,99 @@ body { font-size: 16px; line-height: 1.6; }
   }
   .mobile-nav:not([hidden]), .hero-brand-specimen { animation: none !important; }
 }
+
+
+/* Motion refinement · crisp reveals and quiet interaction feedback. */
+@media (min-width: 701px) {
+  .js-motion .reveal {
+    filter: blur(5px);
+    transform: translate3d(0, 22px, 0) scale(.992);
+    transition:
+      opacity .72s cubic-bezier(.2,.72,.2,1),
+      transform .78s cubic-bezier(.2,.72,.2,1),
+      filter .72s ease;
+    will-change: opacity, transform, filter;
+  }
+  .js-motion .reveal.is-visible {
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  .hero-copy.reveal { transition-delay: 70ms; }
+  .product-stage.reveal { transition-delay: 160ms; }
+  .platform-layout .platform-intro.reveal { transition-delay: 50ms; }
+  .platform-layout .download-card.reveal { transition-delay: 130ms; }
+  .capability-grid > .capability.reveal:nth-child(1) { transition-delay: 40ms; }
+  .capability-grid > .capability.reveal:nth-child(2) { transition-delay: 100ms; }
+  .capability-grid > .capability.reveal:nth-child(3) { transition-delay: 160ms; }
+  .capability-grid > .capability.reveal:nth-child(4) { transition-delay: 220ms; }
+  .workflow-list > .workflow-step.reveal:nth-child(1) { transition-delay: 40ms; }
+  .workflow-list > .workflow-step.reveal:nth-child(2) { transition-delay: 100ms; }
+  .workflow-list > .workflow-step.reveal:nth-child(3) { transition-delay: 160ms; }
+  .workflow-list > .workflow-step.reveal:nth-child(4) { transition-delay: 220ms; }
+}
+
+.button-primary,
+.download-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.button-primary::before,
+.download-button::before {
+  position: absolute;
+  z-index: 0;
+  top: -45%;
+  bottom: -45%;
+  left: -42%;
+  width: 28%;
+  content: "";
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.24), transparent);
+  transform: translateX(-170%) skewX(-20deg);
+  transition: transform .8s cubic-bezier(.2,.7,.2,1);
+  pointer-events: none;
+}
+.button-primary:hover::before,
+.download-button:not(:disabled):hover::before {
+  transform: translateX(620%) skewX(-20deg);
+}
+.button-primary > *,
+.download-button > * {
+  position: relative;
+  z-index: 1;
+}
+.button-primary:active,
+.download-button:not(:disabled):active {
+  transform: translateY(0) scale(.985);
+}
+.header-cta:active { transform: translateY(0) scale(.985); }
+.stage-note { transition: box-shadow .3s ease, border-color .3s ease; }
+.stage-note:hover {
+  border-color: #c9c9c2;
+  box-shadow: 0 17px 38px rgba(27, 32, 42, .13);
+}
+.hero-brand-specimen { transition: border-color .3s ease, box-shadow .3s ease; }
+.hero-brand-specimen:hover {
+  border-color: #c7c7c0;
+  box-shadow: 0 20px 50px rgba(0,0,0,.09);
+}
+.faq-list details[open] summary::after { transform: rotate(45deg); }
+.faq-list summary::after { transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .js-motion .reveal,
+  .js-motion .reveal.is-visible {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+  .button-primary::before,
+  .download-button::before,
+  .stage-note,
+  .hero-brand-specimen,
+  .faq-list summary::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
