@@ -244,3 +244,11 @@ test('website uses the monochrome release refresh and verified release links', a
   assert.match(script, /releaseVersion\.textContent/);
   assert.match(script, /isVerifiedAsset/);
 });
+
+
+test('release matrix can be triggered safely from a dedicated release branch', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.match(workflow, /^  create: \{\}$/m);
+  assert.match(workflow, /github\.event_name == 'create' && github\.event\.ref_type == 'branch' && startsWith\(github\.event\.ref, 'release\/'\)/);
+  assert.match(workflow, /tag_name: \$\{\{ inputs\.release_tag \|\| .*'v3\.0\.0-alpha\.6'/);
+});
