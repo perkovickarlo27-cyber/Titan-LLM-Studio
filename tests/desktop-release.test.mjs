@@ -191,3 +191,28 @@ test('desktop first launch plays the website-matched black wordmark and Titan ic
   assert.match(websiteStyles, /titan-intro-icon \.85s[^;]*1\.2s/);
   assert.match(websiteStyles, /titan-intro-caption \.55s[^;]*1\.65s/);
 });
+
+
+test('Linux release checksum jobs use safe shell globs for Tauri package names', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const sync = await read('../scripts/sync-release-manifest.mjs');
+  assert.equal((workflow.match(/files=\(native-app\/src-tauri\/target\/release\/bundle\/appimage\/\*\.AppImage/g) || []).length, 2);
+  assert.match(workflow, /for file in "\$\{files\[@\]\}"; do sha256sum "\$file" > "\$file\.sha256"; done/);
+  assert.ok(sync.includes('test: name => /_(?:amd64|x86_64)\\.AppImage$/i'));
+  assert.ok(sync.includes('test: name => /_(?:aarch64|arm64)\\.AppImage$/i'));
+  assert.ok(sync.includes('test: name => /_(?:amd64|x86_64)\\.deb$/i'));
+  assert.ok(sync.includes('test: name => /_(?:arm64|aarch64)\\.deb$/i'));
+});
+
+test('website uses the monochrome release refresh and verified release links', async () => {
+  const site = await read('../site/index.html');
+  const styles = await read('../site/site.css');
+  const script = await read('../site/site.js');
+  assert.match(site, /class="principles-band wrap reveal"/);
+  assert.match(site, /data-release-link hidden/);
+  assert.match(site, /id="release-version"/);
+  assert.match(styles, /--brand: #111/);
+  assert.match(styles, /\.principles-band/);
+  assert.match(script, /releaseVersion\.textContent/);
+  assert.match(script, /isVerifiedAsset/);
+});
