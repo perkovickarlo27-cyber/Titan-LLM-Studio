@@ -1798,8 +1798,76 @@ fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
     if let Some(runtime) = lock.take() { drop(runtime); }
     Ok(())
 }
+
+fn process_chat_sse_line(
+    line: &str,
+    app: &AppHandle,
+    generation_id: &str,
+    output_text: &mut String,
+    tool_calls: &mut HashMap<usize, Value>,
+    usage: &mut Option<Value>,
+) -> Result<bool, String> {
+    let data = match line.trim().strip_prefix("data:") {
+        Some(value) => value.trim(),
+        None => return Ok(false),
+    };
+    if data == "[DONE]" { return Ok(true); }
+    if data.is_empty() { return Ok(false); }
+    let chunk: Value = serde_json::from_str(data)
+        .map_err(|error| format!("Invalid local streaming response: {error}"))?;
+    if let Some(value) = chunk.get("usage") { *usage = Some(value.clone()); }
+    let choices = match chunk.get("choices").and_then(Value::as_array) {
+        Some(value) => value,
+        None => return Ok(false),
+    };
+    for choice in choices {
+        let delta = match choice.get("delta") {
+            Some(value) => value,
+            None => continue,
+        };
+        if let Some(content) = delta.get("content").and_then(Value::as_str) {
+            if !content.is_empty() {
+                output_text.push_str(content);
+                let _ = app.emit("titan-generation-chunk", serde_json::json!({
+                    "generationId": generation_id,
+                    "content": content
+                }));
+            }
+        }
+        if let Some(fragments) = delta.get("tool_calls").and_then(Value::as_array) {
+            for fragment in fragments {
+                let index = fragment.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                if index >= 32 { return Err("Local model returned too many parallel tool calls.".into()); }
+                let record = tool_calls.entry(index).or_insert_with(|| serde_json::json!({
+                    "id": "",
+                    "type": "function",
+                    "function": { "name": "", "arguments": "" }
+                }));
+                if let Some(id) = fragment.get("id").and_then(Value::as_str) {
+                    record["id"] = Value::String(id.to_string());
+                }
+                if let Some(kind) = fragment.get("type").and_then(Value::as_str) {
+                    record["type"] = Value::String(kind.to_string());
+                }
+                if let Some(function) = fragment.get("function") {
+                    if let Some(name) = function.get("name").and_then(Value::as_str) {
+                        let current = record["function"]["name"].as_str().unwrap_or("").to_string();
+                        record["function"]["name"] = Value::String(format!("{current}{name}"));
+                    }
+                    if let Some(arguments) = function.get("arguments").and_then(Value::as_str) {
+                        let current = record["function"]["arguments"].as_str().unwrap_or("").to_string();
+                        record["function"]["arguments"] = Value::String(format!("{current}{arguments}"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
 #[tauri::command]
 async fn native_chat(
+    app: AppHandle,
     state: State<'_, AppState>,
     messages: Vec<Value>,
     tools: Vec<Value>,
@@ -1820,7 +1888,8 @@ async fn native_chat(
     let mut body = serde_json::json!({
         "model":"local",
         "messages":messages,
-        "stream":false,
+        "stream":true,
+        "stream_options":{"include_usage":true},
         "temperature":0.25,
         "max_tokens":max_tokens.clamp(128,8192)
     });
@@ -1828,7 +1897,7 @@ async fn native_chat(
         body["tools"] = Value::Array(tools);
         body["tool_choice"] = Value::String("auto".into());
     }
-    let client = Client::builder().timeout(Duration::from_secs(180))
+    let client = Client::builder().timeout(Duration::from_secs(3600))
         .build().map_err(|error| error.to_string())?;
     let request = async {
         let response = client
@@ -1839,12 +1908,48 @@ async fn native_chat(
             .await
             .map_err(|error| format!("Native inference request failed: {error}"))?;
         let status = response.status();
-        let text = response.text().await.map_err(|error| error.to_string())?;
         if !status.is_success() {
-            return Err(format!("llama.cpp returned HTTP {status}: {}", text.chars().take(1200).collect::<String>()));
+            let error_body = response.text().await.unwrap_or_default();
+            return Err(format!("llama.cpp returned HTTP {status}: {}", error_body.chars().take(1200).collect::<String>()));
         }
-        serde_json::from_str(&text)
-            .map_err(|error| format!("Invalid response from local runtime: {error}"))
+
+        let mut stream = response.bytes_stream();
+        let mut pending = Vec::<u8>::new();
+        let mut content = String::new();
+        let mut tool_calls = HashMap::<usize, Value>::new();
+        let mut usage: Option<Value> = None;
+        let mut done = false;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|error| format!("Local inference stream failed: {error}"))?;
+            pending.extend_from_slice(&chunk);
+            while let Some(position) = pending.iter().position(|byte| *byte == b'\n') {
+                let mut line = pending.drain(..=position).collect::<Vec<_>>();
+                if line.last() == Some(&b'\n') { line.pop(); }
+                if line.last() == Some(&b'\r') { line.pop(); }
+                let line = String::from_utf8_lossy(&line);
+                if process_chat_sse_line(&line, &app, &id, &mut content, &mut tool_calls, &mut usage)? {
+                    done = true;
+                    break;
+                }
+            }
+            if done { break; }
+        }
+        if !done && !pending.is_empty() {
+            let line = String::from_utf8_lossy(&pending);
+            let _ = process_chat_sse_line(&line, &app, &id, &mut content, &mut tool_calls, &mut usage)?;
+        }
+        let mut message = serde_json::json!({
+            "role":"assistant",
+            "content": if content.is_empty() { Value::Null } else { Value::String(content) }
+        });
+        if !tool_calls.is_empty() {
+            let mut ordered = tool_calls.into_iter().collect::<Vec<_>>();
+            ordered.sort_by_key(|(index, _)| *index);
+            message["tool_calls"] = Value::Array(ordered.into_iter().map(|(_, call)| call).collect());
+        }
+        let mut result = serde_json::json!({"choices":[{"message":message}]});
+        if let Some(usage) = usage { result["usage"] = usage; }
+        Ok(result)
     };
     let result = tokio::select! {
         value = request => value,
