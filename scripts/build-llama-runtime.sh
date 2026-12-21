@@ -38,9 +38,9 @@ BIN="$BUILD/bin/llama-server"
 [ -x "$BIN" ] || { echo "llama-server output not found" >&2; exit 3; }
 install -m 755 "$BIN" "$OUT/$RUNTIME_FILE"
 install -m 644 "$SRC/LICENSE" "$OUT/llama.cpp-LICENSE.txt"
-"$OUT/llama-server" --version
+"$OUT/$RUNTIME_FILE" --version
 if [ "$BACKEND" = "vulkan" ]; then
-  LOADER="$(ldconfig -p 2>/dev/null | awk '/libvulkan\\.so\\.1/{print $NF; exit}')"
+  LOADER="$(ldconfig -p 2>/dev/null | awk '/libvulkan\.so\.1/{print $NF; exit}')"
   if [ -z "$LOADER" ] || [ ! -f "$LOADER" ]; then echo "Vulkan loader libvulkan.so.1 was not found." >&2; exit 9; fi
   cp -L "$LOADER" "$OUT/libvulkan.so.1"
   LD_LIBRARY_PATH="$OUT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$OUT/$RUNTIME_FILE" --version
@@ -49,7 +49,7 @@ else
   "$OUT/$RUNTIME_FILE" --version
 fi
 if command -v ldd >/dev/null 2>&1; then
-  if ldd "$OUT/llama-server" 2>&1 | grep -q "not found"; then echo "llama-server has unresolved shared-library dependencies." >&2; exit 4; fi
+  if ldd "$OUT/$RUNTIME_FILE" 2>&1 | grep -q "not found"; then echo "$RUNTIME_FILE has unresolved shared-library dependencies." >&2; exit 4; fi
 fi
 if command -v sha256sum >/dev/null 2>&1; then sha256sum "$OUT/$RUNTIME_FILE" | tee "$OUT/$RUNTIME_FILE.sha256"; else shasum -a 256 "$OUT/$RUNTIME_FILE" | tee "$OUT/$RUNTIME_FILE.sha256"; fi
 echo "Bundled llama.cpp $BACKEND server: $OUT/$RUNTIME_FILE"
