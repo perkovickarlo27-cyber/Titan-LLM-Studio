@@ -108,6 +108,12 @@ test('startup intro reveals the real local dashboard instead of an empty chat pa
   assert.match(frontend, /showView\('home'\)/);
 });
 
+
+test('native-check generates the official application icons before cargo check', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.match(workflow, /Build the production desktop frontend[\s\S]*npx tauri icon frontend\/public\/assets\/titan-icon-512\.png[\s\S]*cargo check --manifest-path/);
+});
+
 test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
   assert.match(frontend, /function toggleTheme/);
   assert.match(frontend, /localStorage\.setItem\('titan-theme'/);
