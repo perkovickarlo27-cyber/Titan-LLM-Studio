@@ -34,8 +34,40 @@ function renderShell(){
       <div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div>
       <div class="os-intro-caption" id="os-intro-caption">LOCAL AI · YOUR DESKTOP</div>
       <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
-    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models">${icon('models')}<span>Model Library</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
-  <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Agent Chat</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>14</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="home"><span class="nav-glyph">⌂</span><span>Home</span></button><button class="nav" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models">${icon('models')}<span>Model Library</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
+  <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Home</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-home">
+    <div class="page-heading dashboard-heading"><span class="eyebrow">TITAN LOCAL AI STUDIO</span><h1>Good to see you.</h1><p>Your models, projects, hardware and agent tools — all running from this computer.</p></div>
+    <div class="dashboard-grid">
+      <article class="dashboard-card dashboard-primary">
+        <span class="eyebrow">LOCAL AGENT</span><h2>Make something real.</h2><p>Let Titan inspect a project, plan changes, use approved native tools and verify the work.</p>
+        <div class="dashboard-actions"><button class="button primary" type="button" data-dashboard-action="chat">Open Agent Chat</button><button class="button secondary" type="button" data-dashboard-action="project">Open a project</button></div>
+      </article>
+      <article class="dashboard-card dashboard-models">
+        <div class="dashboard-card-head"><div><span class="eyebrow">YOUR MODEL LIBRARY</span><h2 id="dashboard-model-count">0 installed models</h2></div><span class="dashboard-card-icon">⬡</span></div>
+        <p id="dashboard-model-summary">Browse public GGUF models from Hugging Face or import one from this device.</p>
+        <div id="dashboard-model-list" class="dashboard-model-list"><span>No local model installed yet.</span></div>
+        <button class="button secondary" type="button" data-dashboard-action="models">Open Model Library</button>
+      </article>
+      <article class="dashboard-card">
+        <span class="eyebrow">DEVICE STATUS</span><h2>Your hardware</h2>
+        <div class="dashboard-stats">
+          <div><span>CPU</span><b id="dashboard-cpu">Detecting…</b></div>
+          <div><span>Memory</span><b id="dashboard-memory">Detecting…</b></div>
+          <div><span>GPU inference</span><b id="dashboard-gpu">Checking…</b></div>
+          <div><span>Local runtime</span><b id="dashboard-runtime">Stopped</b></div>
+        </div>
+        <button class="button secondary" type="button" data-dashboard-action="settings">Hardware details</button>
+      </article>
+      <article class="dashboard-card">
+        <span class="eyebrow">WORKSPACE</span><h2>Keep building.</h2><p>Open a real folder, edit source files and review Titan's changes before saving.</p>
+        <div class="dashboard-actions"><button class="button secondary" type="button" data-dashboard-action="project">Projects & Files</button><button class="button secondary" type="button" data-dashboard-action="tools">Agent Tools</button></div>
+      </article>
+      <article class="dashboard-card">
+        <span class="eyebrow">MODEL DISCOVERY</span><h2>Explore public models.</h2><p>Search Hugging Face GGUF repositories anonymously. No API key or cloud inference account needed.</p>
+        <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
+      </article>
+    </div>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>14</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -119,7 +151,7 @@ function renderShell(){
   $('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
-  $('theme-toggle').addEventListener('click',toggleTheme);$('settings-theme-toggle').addEventListener('click',toggleTheme);
+  $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));$('settings-theme-toggle').addEventListener('click',toggleTheme);
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
   $('tools-toggle').addEventListener('click',()=>showView('tools'));
   $('hf-search-form').addEventListener('submit',searchHuggingFace);
@@ -171,6 +203,19 @@ function dismissIntro(destination='chat'){
   showView(destination);
 }
 
+function renderDashboard(){
+  if(!$('dashboard-model-count'))return;
+  const count=state.models.length;
+  $('dashboard-model-count').textContent=count===1?'1 installed model':`${count} installed models`;
+  $('dashboard-model-summary').textContent=count?'Your local GGUF models are ready to select and load.':'Browse public GGUF models from Hugging Face or import a model already on this device.';
+  $('dashboard-model-list').innerHTML=count?state.models.slice(0,3).map(model=>`<div><b>${esc(model.display_name)}</b><span>${bytes(model.size_bytes)}</span></div>`).join(''):'<span>No local model installed yet.</span>';
+  const hardware=state.hardware;
+  $('dashboard-cpu').textContent=hardware?.cpu_name||'Not available';
+  $('dashboard-memory').textContent=hardware? `${bytes(hardware.available_memory_bytes)} free / ${bytes(hardware.total_memory_bytes)}`:'Not available';
+  const supported=(hardware?.gpu_devices||[]).filter(device=>device.inferenceSupported);
+  $('dashboard-gpu').textContent=supported.length?supported.map(device=>device.name).join(', '):'CPU fallback';
+  $('dashboard-runtime').textContent=state.loaded?$('composer-model').textContent:'Stopped';
+}
 function setModelDiscoveryStatus(message,error=false){
   const node=$('hf-search-status');
   if(node){node.textContent=message;node.classList.toggle('is-error',error);}
@@ -350,7 +395,7 @@ async function runBenchmark(){
 function showView(view){
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${view}`));
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  $('page-title').textContent=({chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'AI Tools',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Agent Chat';
+  $('page-title').textContent=({home:'Home',chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'AI Tools',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Home';
 }
 function applyTheme(theme){
   state.theme=theme==='dark'?'dark':'light';
@@ -418,13 +463,14 @@ async function loadHardware(){
       if(supportedGpus.length===0&&gpuChoice.value==='gpu')gpuChoice.value='auto';
     }
     state.gpuLayers=supportedGpus.length?999:0;
+    renderDashboard();
   }catch(error){
     $('hardware-chip').textContent='Hardware scan unavailable';
     if($('hardware-details'))$('hardware-details').innerHTML=`<div class="empty-line">${esc(error.message||error)}</div>`;
     toast(String(error));
   }
 }
-async function refreshModels(){state.models=await invoke('list_models');renderModels();}
+async function refreshModels(){state.models=await invoke('list_models');renderModels();renderDashboard();}
 function renderModels(){
   const list=$('model-list');
   if(!list)return;
@@ -515,6 +561,7 @@ async function loadModel(automatic=false){
     $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
     $('stop-runtime').disabled=false;
     $('run-benchmark').disabled=false;
+    renderDashboard();
     toast('Local model loaded and runtime health-checked.');
   }catch(error){
     $('runtime-status').textContent=String(error);
@@ -532,6 +579,7 @@ async function stopRuntime(){
     $('chat-subtitle').textContent='Load a local GGUF model to start a private AI session.';
     $('stop-runtime').disabled=true;
     $('run-benchmark').disabled=true;
+    renderDashboard();
     toast('Model unloaded.');
   }catch(error){toast(String(error));}
 }
