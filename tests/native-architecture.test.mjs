@@ -59,6 +59,13 @@ test('llama.cpp build scripts use the pinned stable tag by default', async () =>
   assert.doesNotMatch(shell + windows + android, /else[^\n]*master/);
 });
 
+
+test('Linux runtime dependency verification includes the bundled Vulkan loader directory', async () => {
+  const shell = await read('../scripts/build-llama-runtime.sh');
+  assert.match(shell, /LD_LIBRARY_PATH="\$OUT\$\{LD_LIBRARY_PATH:\+:\$LD_LIBRARY_PATH\}" ldd "\$OUT\/\$RUNTIME_FILE"/);
+  assert.match(shell, /cp -L "\$LOADER" "\$OUT\/libvulkan\.so\.1"/);
+});
+
 test('build scripts preserve the upstream llama.cpp license in installer resources', async () => {
   const shell = await read('../scripts/build-llama-runtime.sh');
   const windows = await read('../scripts/build-llama-runtime.ps1');
