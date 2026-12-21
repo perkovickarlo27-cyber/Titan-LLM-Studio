@@ -5,7 +5,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -69,7 +69,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>16</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>16</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -149,7 +149,7 @@ function renderShell(){
   $('intro-skip')?.addEventListener('click',()=>dismissIntro('home'));
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('home');});
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
-  $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});
+  $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',startNewConversation);$('conversation-history-toggle').addEventListener('click',toggleConversationHistory);$('close-conversation-history').addEventListener('click',()=>setConversationHistoryOpen(false));
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);
   $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
@@ -789,6 +789,106 @@ async function createProjectFolder(){
     toast('Project folder created.');
   }catch(error){toast(String(error));}
 }
+
+function persistConversations(){
+  if(!state.messages.length||!state.activeConversationId)return;
+  const firstUser=state.messages.find(message=>message.role==='user');
+  const title=String(firstUser?.content||'New conversation').replace(/\s+/g,' ').trim().slice(0,64)||'New conversation';
+  const current=state.conversations.find(item=>item.id===state.activeConversationId);
+  const record={
+    id:state.activeConversationId,
+    title,
+    updatedAt:new Date().toISOString(),
+    messages:state.messages.slice(-100).map(message=>({role:message.role==='assistant'?'assistant':'user',content:String(message.content||'').slice(0,100000)}))
+  };
+  if(current)Object.assign(current,record);else state.conversations.push(record);
+  state.conversations.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  state.conversations=state.conversations.slice(0,50);
+  try{
+    localStorage.setItem('titan-conversations',JSON.stringify(state.conversations));
+    localStorage.setItem('titan-active-conversation',state.activeConversationId);
+  }catch(error){
+    toast('Conversation could not be saved locally. Browser storage may be full.');
+  }
+}
+function loadConversationState(){
+  try{
+    const saved=JSON.parse(localStorage.getItem('titan-conversations')||'[]');
+    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages)).slice(0,50):[];
+  }catch{state.conversations=[];}
+  const active=localStorage.getItem('titan-active-conversation')||'';
+  const record=state.conversations.find(item=>item.id===active);
+  if(record){
+    state.activeConversationId=record.id;
+    state.messages=record.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').slice(-100);
+  }else{
+    state.activeConversationId='';
+    state.messages=[];
+  }
+}
+function renderConversationHistory(){
+  const root=$('conversation-history-list');
+  if(!root)return;
+  if(!state.conversations.length){
+    root.innerHTML='<div class="empty-line">No saved conversations yet. Send a message to create your first one.</div>';
+    return;
+  }
+  root.innerHTML=state.conversations.map(item=>{
+    const date=new Date(item.updatedAt);
+    const timestamp=Number.isNaN(date.getTime())?'':date.toLocaleString();
+    const active=item.id===state.activeConversationId;
+    return \`<article class="conversation-history-item \${active?'active':''}">
+      <button type="button" data-open-conversation="\${esc(item.id)}"><b>\${esc(item.title)}</b><small>\${esc(timestamp)} · \${item.messages.length} messages</small></button>
+      <button type="button" class="conversation-delete" data-delete-conversation="\${esc(item.id)}" aria-label="Delete conversation">Delete</button>
+    </article>\`;
+  }).join('');
+  root.querySelectorAll('[data-open-conversation]').forEach(button=>button.addEventListener('click',()=>openConversation(button.dataset.openConversation)));
+  root.querySelectorAll('[data-delete-conversation]').forEach(button=>button.addEventListener('click',()=>deleteConversation(button.dataset.deleteConversation)));
+}
+function setConversationHistoryOpen(open){
+  state.historyOpen=Boolean(open);
+  const panel=$('conversation-history');
+  const button=$('conversation-history-toggle');
+  if(panel)panel.hidden=!state.historyOpen;
+  if(button)button.setAttribute('aria-expanded',String(state.historyOpen));
+  if(state.historyOpen)renderConversationHistory();
+}
+function toggleConversationHistory(){setConversationHistoryOpen(!state.historyOpen);}
+function startNewConversation(){
+  persistConversations();
+  state.activeConversationId='';
+  state.messages=[];
+  renderMessages();
+  setConversationHistoryOpen(false);
+  $('prompt').focus();
+}
+function openConversation(id){
+  persistConversations();
+  const conversation=state.conversations.find(item=>item.id===id);
+  if(!conversation)return;
+  state.activeConversationId=conversation.id;
+  state.messages=conversation.messages.slice(-100);
+  localStorage.setItem('titan-active-conversation',state.activeConversationId);
+  renderMessages();
+  setConversationHistoryOpen(false);
+}
+function deleteConversation(id){
+  const conversation=state.conversations.find(item=>item.id===id);
+  if(!conversation)return;
+  if(!confirm(\`Delete the local conversation "\${conversation.title}"? This does not delete project files or models.\`))return;
+  state.conversations=state.conversations.filter(item=>item.id!==id);
+  if(state.activeConversationId===id){
+    state.activeConversationId='';
+    state.messages=[];
+    renderMessages();
+  }
+  try{localStorage.setItem('titan-conversations',JSON.stringify(state.conversations));}
+  catch(error){toast('Could not update local conversation storage.');}
+  if(state.activeConversationId)localStorage.setItem('titan-active-conversation',state.activeConversationId);
+  else localStorage.removeItem('titan-active-conversation');
+  renderConversationHistory();
+}
+
 function renderMessages(){const log=$('chat-log');if(!state.messages.length){log.innerHTML=`<div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div>`;log.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));return;}log.innerHTML=state.messages.map(m=>`<article class="message ${m.role}"><div class="message-avatar">${m.role==='assistant'?'<img src="/assets/titan-icon-192.png" alt="">':'YOU'}</div><div class="message-body"><b>${m.role==='assistant'?'Titan':'You'}</b><div class="message-text">${renderText(m.content||'')}</div></div></article>`).join('');log.scrollTop=log.scrollHeight;}
 function renderText(text){return esc(text).replace(/```([\s\S]*?)```/g,'<pre><code>$1</code></pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');}
 function setBusy(value){
@@ -813,7 +913,9 @@ async function sendMessage(event){
   if(!content||state.busy)return;
   if(!state.loaded){toast('Load a local GGUF model first.');showView('models');showModelTab('installed');return;}
   $('prompt').value='';
+  if(!state.activeConversationId)state.activeConversationId=crypto.randomUUID();
   state.messages.push({role:'user',content});
+  persistConversations();
   renderMessages();
   state.currentGenerationId=crypto.randomUUID();
   state.cancelRequested=false;
@@ -823,12 +925,15 @@ async function sendMessage(event){
     const answer=await runAgentLoop(content);
     if(answer)state.messages.push({role:'assistant',content:answer});
     else if(!state.cancelRequested)state.messages.push({role:'assistant',content:'The local model returned no text.'});
+    persistConversations();
     renderMessages();
   }catch(error){
     if(state.cancelRequested||String(error).toLowerCase().includes('stopped by the user')){
       state.messages.push({role:'assistant',content:'Generation stopped. No unapproved project changes were applied.'});
+      persistConversations();
     }else{
       state.messages.push({role:'assistant',content:'I hit a local runtime error: '+String(error)});
+      persistConversations();
     }
     renderMessages();
   }finally{
@@ -919,7 +1024,9 @@ async function init(){
   renderShell();
   applyTheme(localStorage.getItem('titan-theme')||'light');
   state.memory=JSON.parse(localStorage.getItem('titan-memory')||'[]');
+  loadConversationState();
   renderMemory();
+  renderMessages();
   await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.total_memory_bytes||0)>=16*1024*1024*1024;
