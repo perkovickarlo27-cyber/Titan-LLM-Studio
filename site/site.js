@@ -146,7 +146,8 @@ function configureRepositoryLinks(config = {}) {
     changelog: validRepo ? `https://github.com/${repo}/blob/main/CHANGELOG.md` : '',
   };
   for (const [kind, href] of Object.entries(links)) {
-    document.querySelectorAll(`[data-${kind}-link]`).forEach(link => {
+    const selector = kind === 'releases' ? '[data-release-link], [data-releases-link]' : `[data-${kind}-link]`;
+    document.querySelectorAll(selector).forEach(link => {
       if (href) {
         link.href = href;
         link.hidden = false;
