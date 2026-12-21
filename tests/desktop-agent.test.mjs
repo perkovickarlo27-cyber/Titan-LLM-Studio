@@ -28,6 +28,13 @@ test('custom model folders cannot target an entire drive or home directory', () 
   assert.match(rust, /up to 12 additional local model search folders/);
 });
 
+
+test('Ollama discovery displays the manifest model name rather than the opaque blob hash', () => {
+  assert.match(rust, /model\.display_name = label\.clone\(\)/);
+  assert.match(rust, /format!\("Ollama · \{label\}"\)/);
+  assert.match(rust, /name\.starts_with\("\.local-"\)/);
+});
+
 test('local model discovery covers LM Studio folders, Hugging Face cache and Ollama GGUF blobs', () => {
   assert.match(rust, /fn scan_local_models/);
   assert.match(rust, /\.lmstudio\/models/);
