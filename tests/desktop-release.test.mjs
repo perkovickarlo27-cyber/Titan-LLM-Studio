@@ -171,3 +171,23 @@ test('macOS desktop targets produce distinct Intel and Apple Silicon DMGs', asyn
   assert.match(workflow, /hdiutil verify/);
   assert.match(workflow, /lipo -archs/);
 });
+
+test('desktop first launch plays the website-matched black wordmark and Titan icon splash', async () => {
+  const frontend = await read('../native-app/frontend/src/main.js');
+  const styles = await read('../native-app/frontend/src/style.css');
+  const websiteStyles = await read('../site/site.css');
+  assert.match(frontend, /id="desktop-brand-intro"/);
+  assert.match(frontend, /desktop-brand-intro-wordmark">Titan LLM Studio/);
+  assert.match(frontend, /desktop-brand-intro-icon-card"><img src="\/assets\/titan-icon-512\.png"/);
+  assert.match(frontend, /LOCAL AI · YOUR DESKTOP/);
+  assert.match(frontend, /function playDesktopBrandIntro/);
+  assert.match(frontend, /\},2350\)/);
+  assert.match(styles, /\.desktop-brand-intro\{[^}]*background:#050505/);
+  assert.match(styles, /titan-desktop-intro-title 1\.25s[^;]*\.12s/);
+  assert.match(styles, /titan-desktop-intro-icon \.85s[^;]*1\.2s/);
+  assert.match(styles, /titan-desktop-intro-caption \.55s[^;]*1\.65s/);
+  assert.match(styles, /prefers-reduced-motion:reduce\)\{[^}]*desktop-brand-intro/);
+  assert.match(websiteStyles, /titan-intro-title 1\.25s[^;]*\.12s/);
+  assert.match(websiteStyles, /titan-intro-icon \.85s[^;]*1\.2s/);
+  assert.match(websiteStyles, /titan-intro-caption \.55s[^;]*1\.65s/);
+});

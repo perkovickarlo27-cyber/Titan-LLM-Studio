@@ -26,6 +26,11 @@ function toast(message){const t=$('toast');t.textContent=message;t.classList.add
 function renderShell(){
   $('app').innerHTML=`${localStorage.getItem('titan-intro-seen') === 'true' ? '' : `
     <section class="intro-screen" id="intro-screen" role="dialog" aria-modal="true" aria-labelledby="intro-title">
+      <div class="desktop-brand-intro" id="desktop-brand-intro" aria-hidden="true">
+        <div class="desktop-brand-intro-wordmark">Titan LLM Studio</div>
+        <div class="desktop-brand-intro-icon-card"><img src="/assets/titan-icon-512.png" alt=""></div>
+        <div class="desktop-brand-intro-caption">LOCAL AI · YOUR DESKTOP</div>
+      </div>
       <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
       <div class="intro-copy">
         <a class="intro-brand" href="#" aria-label="Titan LLM Studio">
@@ -70,6 +75,16 @@ function renderShell(){
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
   $('chat-form').addEventListener('submit',sendMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});$('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);$('rescan').addEventListener('click',loadHardware);$('memory-form').addEventListener('submit',saveMemory);$('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));$('tools-toggle').addEventListener('click',()=>toast('Native tools are passed to the local model on each agent request.'));
+  playDesktopBrandIntro();
+}
+function playDesktopBrandIntro(){
+  const splash=$('desktop-brand-intro');
+  if(!splash)return;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){splash.remove();return;}
+  window.setTimeout(()=>{
+    splash.classList.add('is-leaving');
+    window.setTimeout(()=>splash.remove(),680);
+  },2350);
 }
 function dismissIntro(destination='chat'){
   const intro=$('intro-screen');
