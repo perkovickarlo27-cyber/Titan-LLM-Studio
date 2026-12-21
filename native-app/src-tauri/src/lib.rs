@@ -1,5 +1,5 @@
 use reqwest::{blocking::Client as BlockingClient, Client};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -525,7 +525,7 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "CPU information restricted".into());
     let logical_cpu_threads = system.cpus().len();
-    let physical_cpu_cores = System::physical_core_count();
+    let physical_cpu_cores = system.physical_core_count();
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
     let mut gpu_devices = detect_gpu_devices();
@@ -1168,7 +1168,7 @@ fn resume_hf_download(app: AppHandle, id: String, state: State<'_, AppState>) ->
         return Err("Only paused or failed downloads can be resumed.".into());
     }
     let models = models_dir(&app)?;
-    let relative = validate_hf_gguf_path(&job.filename)?;
+    let _relative = validate_hf_gguf_path(&job.filename)?;
     let temporary_path = models.join(format!(".hf-{id}.part"));
     let final_path = models.join(&job.local_name);
     let control = DownloadControl::new();
