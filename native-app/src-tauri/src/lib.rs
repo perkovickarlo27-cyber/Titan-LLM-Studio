@@ -1454,6 +1454,7 @@ fn scan_ollama_manifests(
             let manifest_name = path.strip_prefix(manifests).unwrap_or(&path).to_string_lossy().to_string();
             let label = manifest_name.strip_prefix("registry.ollama.ai/").unwrap_or(&manifest_name)
                 .replace("/latest", ":latest").replace('/', "-");
+            let previous_len = output.len();
             add_local_model_result(
                 &blob,
                 &format!("Ollama · {label}"),
@@ -1462,6 +1463,11 @@ fn scan_ollama_manifests(
                 seen,
                 output,
             );
+            if output.len() > previous_len {
+                if let Some(model) = output.last_mut() {
+                    model.display_name = label.clone();
+                }
+            }
         }
     }
 }
@@ -1872,7 +1878,7 @@ pub fn run() {
                 if let Ok(entries) = fs::read_dir(model_dir) {
                     for entry in entries.flatten() {
                         let name = entry.file_name().to_string_lossy().to_string();
-                        if name.starts_with(".import-") && name.ends_with(".part") {
+                        if (name.starts_with(".import-") || name.starts_with(".local-")) && name.ends_with(".part") {
                             let _ = fs::remove_file(entry.path());
                         }
                     }
