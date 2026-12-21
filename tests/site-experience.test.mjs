@@ -79,7 +79,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /Minimum hardware requirements/);
   assert.match(html, /property="og:image"/);
-  assert.match(html, /content="social-preview\.png"/);
+  assert.match(html, /content="https:\/\/titan-llm-studio\.pages\.dev\/social-preview\.png"/);
   assert.match(html, /data-repository-link/);
   assert.match(html, /data-release-link/);
   assert.match(html, /data-changelog-link/);
