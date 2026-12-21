@@ -141,14 +141,22 @@ test('release publisher refuses missing installers and missing or invalid SHA-25
 });
 
 
-test('CPU-only desktop preview never presents a fake GPU layer control', async () => {
+test('GPU offload is exposed only through a real enumerated Vulkan or Metal backend, with CPU fallback', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
-  const site = await read('../site/index.html');
-  assert.doesNotMatch(frontend, /id="gpu-layers"/);
-  assert.match(frontend, /gpuLayers:0/);
-  assert.match(frontend, /GPU devices are detected for inventory but are not used for inference/);
-  assert.match(site, /reports which inference backends are available in that build/);
-  assert.doesNotMatch(site, /checks your CPU, RAM, GPU and available storage/i);
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const workflow = await read('../.github/workflows/release.yml');
+  const scripts = await read('../scripts/build-llama-runtime.sh');
+  assert.match(frontend, /id="gpu-offload"/);
+  assert.match(frontend, /gpuLayers:/);
+  assert.match(frontend, /No usable GPU backend was enumerated/);
+  assert.match(rust, /fn gpu_runtime_binary/);
+  assert.match(rust, /fn list_runtime_devices/);
+  assert.match(rust, /device\.inference_supported/);
+  assert.match(rust, /CPU fallback is active/);
+  assert.match(workflow, /llama-server-vulkan/);
+  assert.match(workflow, /llama-server-metal/);
+  assert.match(scripts, /GGML_VULKAN=ON/);
+  assert.match(scripts, /GGML_METAL=ON/);
 });
 
 test('Windows x86 is a distinct 32-bit Titan and llama.cpp build, not a relabelled x64 package', async () => {
