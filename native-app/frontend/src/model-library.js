@@ -64,10 +64,14 @@ export function normalizeGgufFiles(rows = []) {
     if (row?.type && row.type !== 'file') return [];
     if (!SAFE_MODEL_PATH.test(path)) return [];
     const sizeBytes = asFiniteNumber(row?.size ?? row?.lfs?.size);
+    const lfsOid = typeof row?.lfs?.oid === 'string' ? row.lfs.oid : '';
+    const rawSha = typeof row?.lfs?.sha256 === 'string' ? row.lfs.sha256 : (lfsOid.startsWith('sha256:') ? lfsOid.slice(7) : '');
+    const sha256 = /^[a-f0-9]{64}$/i.test(rawSha) ? rawSha.toLowerCase() : null;
     return [{
       path,
       sizeBytes,
       quantization: parseQuantization(path),
+      sha256,
       downloadUrl: null,
     }];
   }).sort((a, b) => {
