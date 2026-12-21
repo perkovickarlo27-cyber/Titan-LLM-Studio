@@ -10,6 +10,14 @@ const [rust, frontend, css] = await Promise.all([
 ]);
 
 
+
+test('custom model folders cannot target an entire drive or home directory', () => {
+  assert.match(rust, /is_filesystem_root/);
+  assert.match(rust, /is_home_root/);
+  assert.match(rust, /Choose a model-specific folder/);
+  assert.match(rust, /up to 12 additional local model search folders/);
+});
+
 test('local model discovery covers LM Studio folders, Hugging Face cache and Ollama GGUF blobs', () => {
   assert.match(rust, /fn scan_local_models/);
   assert.match(rust, /\.lmstudio\/models/);
