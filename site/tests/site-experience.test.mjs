@@ -39,6 +39,16 @@ test('the new motion has reduced-motion support', () => {
   assert.match(js, /prefers-reduced-motion/);
 });
 
+
+test('section navigation tracks the visible area and includes accessible current-state styling', () => {
+  assert.match(js, /function setupSectionNavigation\(\)/);
+  assert.match(js, /new IntersectionObserver\(entries =>/);
+  assert.match(js, /setAttribute\('aria-current', 'location'\)/);
+  assert.match(js, /setupSectionNavigation\(\);/);
+  assert.match(css, /\.main-nav a\[aria-current="location"\]/);
+  assert.match(css, /\.mobile-nav a\[aria-current="location"\]/);
+});
+
 test('public installers still require a safe HTTPS URL and SHA-256 checksum', () => {
   assert.match(js, /function isVerifiedAsset\(asset\)/);
   assert.match(js, /asset\?\.status === 'published'[\s\S]*SHA256_PATTERN\.test/);
