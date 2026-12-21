@@ -1313,10 +1313,23 @@ fn save_model_search_folders(app: &AppHandle, folders: &[PathBuf]) -> Result<(),
     let values = folders.iter().map(|folder| folder.to_string_lossy().to_string()).collect::<Vec<_>>();
     let encoded = serde_json::to_vec_pretty(&values).map_err(|error| error.to_string())?;
     fs::write(&temporary, encoded).map_err(|error| format!("Could not save model search folders: {error}"))?;
-    fs::rename(&temporary, &path).map_err(|error| {
-        let _ = fs::remove_file(&temporary);
-        format!("Could not update model search folders: {error}")
-    })
+    let backup = path.with_extension("json.previous");
+    if backup.exists() { fs::remove_file(&backup).map_err(|error| format!("Could not clean previous model folder settings: {error}"))?; }
+    let had_previous = path.exists();
+    if had_previous {
+        fs::rename(&path, &backup).map_err(|error| format!("Could not prepare model folder settings update: {error}"))?;
+    }
+    match fs::rename(&temporary, &path) {
+        Ok(()) => {
+            if had_previous { let _ = fs::remove_file(&backup); }
+            Ok(())
+        }
+        Err(error) => {
+            if had_previous { let _ = fs::rename(&backup, &path); }
+            let _ = fs::remove_file(&temporary);
+            Err(format!("Could not update model search folders: {error}"))
+        }
+    }
 }
 
 fn add_local_model_result(
@@ -1467,7 +1480,7 @@ fn add_model_search_folder(app: AppHandle) -> Result<Vec<String>, String> {
         let picked = app.dialog().file().blocking_pick_folder().ok_or_else(|| "Folder selection cancelled.".to_string())?;
         let path = picked.into_path().map_err(|error| error.to_string())?.canonicalize().map_err(|error| error.to_string())?;
         if !path.is_dir() { return Err("The selected model search path is not a folder.".into()); }
-        let is_filesystem_root = path.parent().map(|parent| parent.as_os_str().is_empty()).unwrap_or(true);
+        let is_filesystem_root = path.file_name().is_none();
         let is_home_root = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
             .and_then(|home| PathBuf::from(home).canonicalize().ok())
             .map(|home| home == path).unwrap_or(false);
