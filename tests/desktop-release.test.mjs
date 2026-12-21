@@ -73,9 +73,9 @@ test('native_chat releases the runtime mutex before awaiting the local HTTP requ
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const command = rust.slice(start, end);
-  assert.match(command, /let \(token, base_url, model_id, backend\) = \{/);
-  assert.match(command, /runtime\.token\.clone\(\), runtime\.base_url\.clone\(\), runtime\.model_id\.clone\(\), runtime\.backend\.clone\(\)/);
-  assert.ok(command.indexOf('let (token, base_url, model_id, backend)') < command.indexOf('.send()'));
+  assert.match(command, /let \(token, base_url, model_id, backend, log_path\) = \{/);
+  assert.match(command, /runtime\.token\.clone\(\), runtime\.base_url\.clone\(\), runtime\.model_id\.clone\(\), runtime\.backend\.clone\(\), runtime\.log_path\.clone\(\)/);
+  assert.ok(command.indexOf('let (token, base_url, model_id, backend, log_path)') < command.indexOf('.send()'));
   assert.doesNotMatch(command, /MutexGuard/);
 });
 

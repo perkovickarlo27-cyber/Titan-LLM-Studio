@@ -118,3 +118,10 @@ test('the bundled Titan engine runs without the upstream chat web interface', ()
   assert.match(start, /read_runtime_log_tail/);
   assert.match(frontend, /Titan Engine/);
 });
+
+test('engine status polling cannot race with a model startup', () => {
+  assert.match(frontend, /engineStarting: false/);
+  assert.match(frontend, /state\.engineStarting=true/);
+  assert.match(frontend, /state\.engineStarting=false/);
+  assert.match(frontend, /!state\.busy&&!state\.engineStarting/);
+});

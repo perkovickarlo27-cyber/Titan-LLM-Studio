@@ -1123,7 +1123,8 @@ body { font-size:14px; color:var(--ink); background:var(--bg); }
 .dashboard-grid { gap:13px; }
 .dashboard-card { border-color:#e4e4e0; border-radius:10px; box-shadow:none; animation:none; }
 .dashboard-card:hover { transform:none!important; box-shadow:none!important; border-color:#c9c9c3; }
-.dashboard-primary { background:#111!important; border-color:#111; color:#fff; min-height:220px; }
+ .dashboard-primary { background:#111!important; border-color:#111; color:#fff; min-height:220px; }
+.dashboard-primary:after { content:none!important; animation:none!important; }
 .dashboard-primary h2 { color:#fff; font-size:34px; }
 .dashboard-primary p,.dashboard-primary .eyebrow { color:#d0d0d0; }
 .dashboard-primary .button.primary { background:#fff; color:#111; box-shadow:none; }

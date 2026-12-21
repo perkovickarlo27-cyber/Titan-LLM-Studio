@@ -6,7 +6,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, engineRunning: false, engineStatus: null, agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, engineRunning: false, engineStarting: false, engineStatus: null, agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -646,7 +646,7 @@ async function importModel(){
   }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'Runtime ready':'Titan Engine is stopped.';}
 }
 async function loadModel(automatic=false){
-  if(!state.selectedModel)return;
+  if(!state.selectedModel||state.engineStarting)return;
   try{
     const selected=state.models.find(model=>model.file_name===state.selectedModel);
     const context=Number($('ctx-size').value);
@@ -658,6 +658,7 @@ async function loadModel(automatic=false){
       if(!confirm(warning))return;
     }
     if(state.engineRunning)throw new Error('Titan Engine is already running. Stop the current model before loading another one.');
+    state.engineStarting=true;
     $('runtime-status').textContent='Starting Titan Engine and loading the local model…';
     $('load-model').disabled=true;
     const result=await invoke('start_runtime',{
@@ -693,7 +694,7 @@ async function loadModel(automatic=false){
     $('engine-diagnostics-log').textContent=message;
     $('engine-diagnostics-log').hidden=false;
     toast(message);
-  }finally{$('load-model').disabled=!state.selectedModel||state.engineRunning;}
+  }finally{state.engineStarting=false;$('load-model').disabled=!state.selectedModel||state.engineRunning;}
 }
 async function stopRuntime(){
   try{
@@ -725,7 +726,7 @@ async function refreshRuntimeStatus({silent=true}={}) {
     $('side-dot').classList.toggle('live',state.loaded);
     $('side-runtime').textContent=state.loaded?'Titan Engine ready':(info.loaded?'Titan Engine needs attention':'Titan Engine stopped');
     $('stop-runtime').disabled=!info.loaded;
-    $('load-model').disabled=!state.selectedModel||Boolean(info.loaded);
+    $('load-model').disabled=!state.selectedModel||Boolean(info.loaded)||state.engineStarting;
     $('run-benchmark').disabled=!state.loaded;
     if(state.loaded){
       $('composer-model').textContent=label;
@@ -1277,7 +1278,7 @@ async function init(){
   renderMessages();
   await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
   await refreshRuntimeStatus({silent:true});
-  setInterval(()=>{if(!state.busy)refreshRuntimeStatus({silent:true});},5000);
+  setInterval(()=>{if(!state.busy&&!state.engineStarting)refreshRuntimeStatus({silent:true});},5000);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.total_memory_bytes||0)>=16*1024*1024*1024;
   $('warm-start').checked=saved===null?safeDefault:saved==='true';
