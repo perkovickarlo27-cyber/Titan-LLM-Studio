@@ -1286,6 +1286,243 @@ fn delete_local_model(app: AppHandle, file_name: String) -> Result<(), String> {
     fs::remove_file(path).map_err(|error| format!("Could not delete model: {error}"))
 }
 
+
+fn model_search_folders_file(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_data(app)?.join("model-search-folders.json"))
+}
+
+fn load_model_search_folders(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
+    let path = model_search_folders_file(app)?;
+    if !path.is_file() { return Ok(Vec::new()); }
+    let bytes = fs::read(path).map_err(|error| format!("Could not read model search folders: {error}"))?;
+    let saved: Vec<String> = serde_json::from_slice(&bytes).unwrap_or_default();
+    let mut folders = Vec::new();
+    for value in saved {
+        if let Ok(canonical) = PathBuf::from(value).canonicalize() {
+            if canonical.is_dir() && !folders.contains(&canonical) && folders.len() < 12 {
+                folders.push(canonical);
+            }
+        }
+    }
+    Ok(folders)
+}
+
+fn save_model_search_folders(app: &AppHandle, folders: &[PathBuf]) -> Result<(), String> {
+    let path = model_search_folders_file(app)?;
+    let temporary = path.with_extension("json.tmp");
+    let values = folders.iter().map(|folder| folder.to_string_lossy().to_string()).collect::<Vec<_>>();
+    let encoded = serde_json::to_vec_pretty(&values).map_err(|error| error.to_string())?;
+    fs::write(&temporary, encoded).map_err(|error| format!("Could not save model search folders: {error}"))?;
+    fs::rename(&temporary, &path).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("Could not update model search folders: {error}")
+    })
+}
+
+fn add_local_model_result(
+    path: &Path,
+    source: &str,
+    importable: bool,
+    reason: Option<String>,
+    seen: &mut HashSet<PathBuf>,
+    output: &mut Vec<LocalModelDiscovery>,
+) {
+    if output.len() >= 300 { return; }
+    let canonical = match path.canonicalize() { Ok(value) => value, Err(_) => return };
+    if !seen.insert(canonical.clone()) { return; }
+    let metadata = match fs::metadata(&canonical) { Ok(value) => value, Err(_) => return };
+    if !metadata.is_file() || metadata.len() < 1024 * 1024 || metadata.len() > 80 * 1024 * 1024 * 1024 { return; }
+    if verify_gguf_magic(&canonical).is_err() { return; }
+    let display_name = canonical.file_name().and_then(|value| value.to_str())
+        .unwrap_or("Local GGUF model").trim_end_matches(".gguf").to_string();
+    output.push(LocalModelDiscovery {
+        id: Uuid::new_v4().to_string(),
+        display_name,
+        size_bytes: metadata.len(),
+        source: source.to_string(),
+        path: canonical.to_string_lossy().to_string(),
+        importable,
+        reason,
+    });
+}
+
+fn scan_gguf_directory(
+    root: &Path,
+    folder: &Path,
+    source: &str,
+    depth: usize,
+    visited: &mut usize,
+    seen: &mut HashSet<PathBuf>,
+    output: &mut Vec<LocalModelDiscovery>,
+) {
+    if depth > 8 || *visited >= 5000 || output.len() >= 300 { return; }
+    let entries = match fs::read_dir(folder) { Ok(value) => value, Err(_) => return };
+    for entry in entries.flatten() {
+        *visited += 1;
+        if *visited >= 5000 || output.len() >= 300 { break; }
+        let path = entry.path();
+        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
+        if file_type.is_symlink() {
+            let target = match path.canonicalize() { Ok(value) => value, Err(_) => continue };
+            if !target.starts_with(root) || !target.is_file() { continue; }
+            if target.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("gguf")).unwrap_or(false) {
+                add_local_model_result(&target, source, true, None, seen, output);
+            }
+            continue;
+        }
+        if file_type.is_dir() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if matches!(name.as_str(), "node_modules" | "target" | "build" | "dist" | ".git" | ".venv" | "venv" | "__pycache__" | "coverage") {
+                continue;
+            }
+            scan_gguf_directory(root, &path, source, depth + 1, visited, seen, output);
+        } else if file_type.is_file() && path.extension().and_then(|value| value.to_str())
+            .map(|value| value.eq_ignore_ascii_case("gguf")).unwrap_or(false) {
+            add_local_model_result(&path, source, true, None, seen, output);
+        }
+    }
+}
+
+fn scan_ollama_manifests(
+    manifests: &Path,
+    folder: &Path,
+    blobs: &Path,
+    depth: usize,
+    visited: &mut usize,
+    seen: &mut HashSet<PathBuf>,
+    output: &mut Vec<LocalModelDiscovery>,
+) {
+    if depth > 8 || *visited >= 2000 || output.len() >= 300 { return; }
+    let entries = match fs::read_dir(folder) { Ok(value) => value, Err(_) => return };
+    for entry in entries.flatten() {
+        *visited += 1;
+        if *visited >= 2000 || output.len() >= 300 { break; }
+        let path = entry.path();
+        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
+        if file_type.is_symlink() { continue; }
+        if file_type.is_dir() {
+            scan_ollama_manifests(manifests, &path, blobs, depth + 1, visited, seen, output);
+            continue;
+        }
+        if !file_type.is_file() { continue; }
+        let manifest_value: Value = match fs::metadata(&path) {
+            Ok(metadata) if metadata.len() <= 2 * 1024 * 1024 => match fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
+                Some(value) => value,
+                None => continue,
+            },
+            _ => continue,
+        };
+        let layers = match manifest_value.get("layers").and_then(Value::as_array) {
+            Some(value) => value,
+            None => continue,
+        };
+        let has_adapter = layers.iter().any(|layer| {
+            layer.get("mediaType").and_then(Value::as_str)
+                .map(|value| value.contains("image.adapter")).unwrap_or(false)
+        });
+        for layer in layers.iter().filter(|layer| {
+            layer.get("mediaType").and_then(Value::as_str)
+                .map(|value| value.starts_with("application/vnd.ollama.image.model"))
+                .unwrap_or(false)
+        }) {
+            let digest = match layer.get("digest").and_then(Value::as_str).and_then(|value| value.strip_prefix("sha256:")) {
+                Some(value) if value.len() == 64 && value.chars().all(|character| character.is_ascii_hexdigit()) => value,
+                _ => continue,
+            };
+            let blob = blobs.join(format!("sha256-{digest}"));
+            if !blob.is_file() { continue; }
+            let manifest_name = path.strip_prefix(manifests).unwrap_or(&path).to_string_lossy().to_string();
+            let label = manifest_name.strip_prefix("registry.ollama.ai/").unwrap_or(&manifest_name)
+                .replace("/latest", ":latest").replace('/', "-");
+            add_local_model_result(
+                &blob,
+                &format!("Ollama · {label}"),
+                !has_adapter,
+                if has_adapter { Some("This Ollama model includes a separate adapter layer. Titan can only import the base GGUF weights, not the complete adapter configuration.".into()) } else { None },
+                seen,
+                output,
+            );
+        }
+    }
+}
+
+#[tauri::command]
+fn list_model_search_folders(app: AppHandle) -> Result<Vec<String>, String> {
+    Ok(load_model_search_folders(&app)?.iter().map(|folder| folder.to_string_lossy().to_string()).collect())
+}
+
+#[tauri::command]
+fn add_model_search_folder(app: AppHandle) -> Result<Vec<String>, String> {
+    #[cfg(target_os = "android")]
+    { let _ = app; return Err("Adding model search folders is not supported on Android in this build.".into()); }
+    #[cfg(not(target_os = "android"))]
+    {
+        let picked = app.dialog().file().blocking_pick_folder().ok_or_else(|| "Folder selection cancelled.".to_string())?;
+        let path = picked.into_path().map_err(|error| error.to_string())?.canonicalize().map_err(|error| error.to_string())?;
+        if !path.is_dir() { return Err("The selected model search path is not a folder.".into()); }
+        let mut folders = load_model_search_folders(&app)?;
+        if !folders.contains(&path) {
+            if folders.len() >= 12 { return Err("Titan supports up to 12 additional local model search folders.".into()); }
+            folders.push(path);
+            save_model_search_folders(&app, &folders)?;
+        }
+        Ok(folders.iter().map(|folder| folder.to_string_lossy().to_string()).collect())
+    }
+}
+
+#[tauri::command]
+fn remove_model_search_folder(app: AppHandle, path: String) -> Result<Vec<String>, String> {
+    let target = PathBuf::from(path).canonicalize().map_err(|error| error.to_string())?;
+    let mut folders = load_model_search_folders(&app)?;
+    folders.retain(|folder| folder != &target);
+    save_model_search_folders(&app, &folders)?;
+    Ok(folders.iter().map(|folder| folder.to_string_lossy().to_string()).collect())
+}
+
+#[tauri::command]
+fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<LocalModelDiscovery>, String> {
+    let mut roots: Vec<(PathBuf, String)> = Vec::new();
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
+    if let Some(home) = home {
+        for (relative, label) in [
+            (".lmstudio/models", "LM Studio"),
+            (".cache/lm-studio/models", "LM Studio"),
+            (".cache/huggingface/hub", "Hugging Face cache"),
+        ] {
+            let path = home.join(relative);
+            if path.is_dir() { roots.push((path, label.to_string())); }
+        }
+        let ollama_manifests = home.join(".ollama/models/manifests");
+        if ollama_manifests.is_dir() {
+            roots.push((ollama_manifests, "Ollama".into()));
+        }
+    }
+    for folder in load_model_search_folders(&app)? {
+        roots.push((folder, "Selected folder".into()));
+    }
+
+    let mut discovered = Vec::new();
+    let mut seen = HashSet::new();
+    for (root, source) in roots.iter().filter(|(root, _)| root.is_dir()) {
+        if source == "Ollama" {
+            if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
+                let blobs = home.join(".ollama/models/blobs");
+                if blobs.is_dir() {
+                    let mut visited = 0;
+                    scan_ollama_manifests(root, root, &blobs, 0, &mut visited, &mut seen, &mut discovered);
+                }
+            }
+        } else if let Ok(canonical) = root.canonicalize() {
+            let mut visited = 0;
+            scan_gguf_directory(&canonical, &canonical, source, 0, &mut visited, &mut seen, &mut discovered);
+        }
+    }
+    let mut registry = state.local_discovered_models.lock().map_err(|_| "Local model scan lock failed".to_string())?;
+    registry.clear();
+    for model in &discovered { registry.insert(model.id.clone(), model.clone()); }
+    Ok(discovered)
+}
+
 #[tauri::command]
 fn list_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
     let root = models_dir(&app)?; let mut models = Vec::new();
