@@ -30,6 +30,18 @@ test('GGUF download is streamed to a temporary file and verifies the GGUF header
   assert.match(rust, /fn cancel_hf_download/);
 });
 
+
+test('Hugging Face downloads require a real file size, verify disk headroom and cap concurrency', () => {
+  assert.match(rust, /fn available_disk_bytes/);
+  assert.match(rust, /fn validate_download_space/);
+  assert.match(rust, /saturating_add\(buffer\)/);
+  assert.match(rust, /active_count >= 3/);
+  assert.match(rust, /expected_size_bytes/);
+  assert.match(frontend, /data-download-hf-size=/);
+  assert.match(frontend, /expectedSizeBytes/);
+  assert.match(frontend, /cannot be downloaded safely/);
+});
+
 test('hardware inventory distinguishes detected GPUs from actual inference support', () => {
   assert.match(rust, /fn detect_gpu_devices/);
   assert.match(rust, /physical_cpu_cores/);
