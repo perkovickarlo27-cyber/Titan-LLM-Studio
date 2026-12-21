@@ -24,7 +24,7 @@ export function formatModelParameters(tags = [], config = {}) {
 }
 
 export function parseQuantization(filename = '') {
-  const name = String(filename).split('/').pop() || '';
+  const name = String(filename).toUpperCase();
   const matches = [...name.toUpperCase().matchAll(/(?:^|[^A-Z0-9])(IQ[1-4]_[A-Z0-9_]+|Q[2-8](?:_[KJ])?(?:_[SML])?|F(?:16|32)|BF16)(?=$|[^A-Z0-9])/g)];
   return matches.length ? matches[matches.length - 1][1] : null;
 }
