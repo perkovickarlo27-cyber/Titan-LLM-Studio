@@ -839,10 +839,10 @@ function renderConversationHistory(){
     const date=new Date(item.updatedAt);
     const timestamp=Number.isNaN(date.getTime())?'':date.toLocaleString();
     const active=item.id===state.activeConversationId;
-    return \`<article class="conversation-history-item \${active?'active':''}">
-      <button type="button" data-open-conversation="\${esc(item.id)}"><b>\${esc(item.title)}</b><small>\${esc(timestamp)} · \${item.messages.length} messages</small></button>
-      <button type="button" class="conversation-delete" data-delete-conversation="\${esc(item.id)}" aria-label="Delete conversation">Delete</button>
-    </article>\`;
+    return `<article class="conversation-history-item ${active?'active':''}">
+      <button type="button" data-open-conversation="${esc(item.id)}"><b>${esc(item.title)}</b><small>${esc(timestamp)} · ${item.messages.length} messages</small></button>
+      <button type="button" class="conversation-delete" data-delete-conversation="${esc(item.id)}" aria-label="Delete conversation">Delete</button>
+    </article>`;
   }).join('');
   root.querySelectorAll('[data-open-conversation]').forEach(button=>button.addEventListener('click',()=>openConversation(button.dataset.openConversation)));
   root.querySelectorAll('[data-delete-conversation]').forEach(button=>button.addEventListener('click',()=>deleteConversation(button.dataset.deleteConversation)));
@@ -878,7 +878,7 @@ function openConversation(id){
 function deleteConversation(id){
   const conversation=state.conversations.find(item=>item.id===id);
   if(!conversation)return;
-  if(!confirm(\`Delete the local conversation "\${conversation.title}"? This does not delete project files or models.\`))return;
+  if(!confirm(`Delete the local conversation "${conversation.title}"? This does not delete project files or models.`))return;
   state.conversations=state.conversations.filter(item=>item.id!==id);
   if(state.activeConversationId===id){
     state.activeConversationId='';
