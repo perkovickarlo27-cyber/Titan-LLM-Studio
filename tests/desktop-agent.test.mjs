@@ -196,7 +196,7 @@ test('Titan stores multiple conversation sessions locally and can resume or dele
   assert.match(frontend, /data-delete-conversation/);
   assert.match(frontend, /slice\(0,20\)/);
   assert.match(frontend, /slice\(0,4000\)/);
-  assert.match(frontend, /Project files or models/);
+  assert.match(frontend, /does not delete project files or models/);
 });
 
 test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
