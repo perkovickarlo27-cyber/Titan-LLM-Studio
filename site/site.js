@@ -181,6 +181,10 @@ async function init() {
   }
 
   $('download-state').dataset.version = manifest.version || '';
+  const releaseVersion = $('release-version');
+  const releaseChannel = $('release-channel');
+  if (releaseVersion) releaseVersion.textContent = `VERSION ${String(manifest.version || 'UNRELEASED').toUpperCase()}`;
+  if (releaseChannel) releaseChannel.textContent = String(manifest.channel || 'preview').toUpperCase() + ' CHANNEL';
   setBuild(device, manifest, device.key, manifestUnavailable);
 
   $('all-builds-button').addEventListener('click', () => {
