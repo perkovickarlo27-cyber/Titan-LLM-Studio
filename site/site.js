@@ -273,5 +273,26 @@ function enableRevealMotion() {
   });
 }
 
+function setupScrollProgress() {
+  const progress = $('scroll-progress');
+  if (!progress) return;
+  let scheduled = false;
+  const update = () => {
+    const scrollable = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const ratio = scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
+    progress.style.transform = `scaleX(${ratio})`;
+    scheduled = false;
+  };
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    window.requestAnimationFrame(update);
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  update();
+}
+
 enableRevealMotion();
+setupScrollProgress();
 // The website never uploads hardware telemetry or caches model weights/installers.
