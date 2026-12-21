@@ -91,6 +91,8 @@ struct DownloadInfo {
     downloaded_bytes: u64,
     total_bytes: Option<u64>,
     speed_bytes_per_sec: Option<u64>,
+    expected_sha256: Option<String>,
+    integrity_status: String,
     error: Option<String>,
 }
 
@@ -742,6 +744,7 @@ fn start_hf_download_worker(
     final_path: PathBuf,
     downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
     control: DownloadControl,
+    expected_sha256: Option<String>,
 ) -> Result<(), String> {
     let worker_downloads = downloads.clone();
     let worker_control = control.clone();
@@ -791,6 +794,18 @@ fn start_hf_download_worker(
             }
             let mut file = options.open(&temporary_path)
                 .map_err(|error| format!("Could not open temporary model file: {error}"))?;
+            let mut hasher = Sha256::new();
+            if resumed {
+                let mut partial = fs::File::open(&temporary_path)
+                    .map_err(|error| format!("Could not read partial model for checksum: {error}"))?;
+                let mut checksum_buffer = vec![0u8; 1024 * 1024];
+                loop {
+                    let count = partial.read(&mut checksum_buffer)
+                        .map_err(|error| format!("Could not hash partial model: {error}"))?;
+                    if count == 0 { break; }
+                    hasher.update(&checksum_buffer[..count]);
+                }
+            }
             let mut last_sample = Instant::now();
             let mut last_bytes = downloaded;
             let mut buffer = vec![0u8; 1024 * 1024];
@@ -813,6 +828,7 @@ fn start_hf_download_worker(
                 }
                 file.write_all(&buffer[..count])
                     .map_err(|error| format!("Could not write model data to disk: {error}"))?;
+                hasher.update(&buffer[..count]);
                 downloaded = downloaded.saturating_add(count as u64);
                 if last_sample.elapsed() >= Duration::from_millis(500) {
                     let elapsed = last_sample.elapsed().as_secs_f64();
@@ -855,6 +871,12 @@ fn start_hf_download_worker(
                 }
             }
             verify_gguf_magic(&temporary_path)?;
+            if let Some(expected) = expected_sha256.as_ref() {
+                let actual = format!("{:x}", hasher.finalize());
+                if !actual.eq_ignore_ascii_case(expected) {
+                    return Err(format!("SHA-256 mismatch for downloaded model. Expected {expected}, received {actual}. The partial file was retained only for diagnostics and will not be installed."));
+                }
+            }
             if final_path.exists() {
                 return Err("A model with this local filename is already installed.".into());
             }
@@ -865,6 +887,7 @@ fn start_hf_download_worker(
                 record.downloaded_bytes = downloaded;
                 record.total_bytes = total.or(Some(downloaded));
                 record.speed_bytes_per_sec = Some(0);
+                record.integrity_status = if record.expected_sha256.is_some() { "verified-sha256".into() } else { "gguf-header-only".into() };
                 record.error = None;
             });
             let _ = local_name;
@@ -896,8 +919,15 @@ fn download_hf_model_file(
     state: State<'_, AppState>,
     repo_id: String,
     filename: String,
+    expected_sha256: Option<String>,
 ) -> Result<DownloadInfo, String> {
     let _ = hf_resolve_url(&repo_id, &filename)?;
+    let expected_sha256 = expected_sha256.filter(|value| !value.trim().is_empty());
+    if let Some(hash) = expected_sha256.as_ref() {
+        if hash.len() != 64 || !hash.chars().all(|character| character.is_ascii_hexdigit()) {
+            return Err("The repository supplied an invalid SHA-256 value; refusing to start an unverifiable download.".into());
+        }
+    }
     let models = models_dir(&app)?;
     let repo_prefix = repo_id.replace('/', "--");
     let relative = validate_hf_gguf_path(&filename)?;
@@ -918,6 +948,8 @@ fn download_hf_model_file(
         downloaded_bytes: 0,
         total_bytes: None,
         speed_bytes_per_sec: None,
+        expected_sha256: expected_sha256.clone(),
+        integrity_status: "pending".into(),
         error: None,
     };
     let downloads = state.downloads.clone();
@@ -927,7 +959,7 @@ fn download_hf_model_file(
     state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
         .insert(id.clone(), info.clone());
     start_hf_download_worker(
-        id, repo_id, filename, local_name, temporary_path, final_path, downloads, control
+        id, repo_id, filename, local_name, temporary_path, final_path, downloads, control, expected_sha256
     )?;
     Ok(info)
 }
@@ -983,7 +1015,7 @@ fn resume_hf_download(app: AppHandle, id: String, state: State<'_, AppState>) ->
     });
     start_hf_download_worker(
         id, job.repo_id, job.filename, job.local_name, temporary_path, final_path,
-        state.downloads.clone(), control
+        state.downloads.clone(), control, job.expected_sha256
     )
 }
 
