@@ -5,7 +5,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -75,7 +75,7 @@ function renderShell(){
       <div class="download-list" id="download-list"><div class="empty-line">No downloads yet. Discover a GGUF repository and choose a file.</div></div>
     </section>
   </section>
-  <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><b id="preview-name">File preview</b><span>READ ONLY</span></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre></div></div></section>
+  <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><button class="button secondary" id="create-project-file" disabled>New file</button><button class="button secondary" id="create-project-folder" disabled>New folder</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><div class="preview-file-title"><b id="preview-name">File preview</b><span id="preview-mode">READ ONLY</span></div><div class="project-file-actions"><button class="button secondary" id="edit-project-file" type="button" disabled>Edit</button><button class="button primary" id="save-project-file" type="button" hidden>Save</button><button class="button secondary" id="rename-project-file" type="button" disabled>Rename</button><button class="button secondary" id="delete-project-file" type="button" disabled>Delete</button></div></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre><textarea id="preview-editor" spellcheck="false" aria-label="Edit project file" hidden></textarea></div></div></section>
   <section class="view" id="view-memory"><div class="page-heading"><span class="eyebrow">LOCAL PERSONALIZATION</span><h1>Titan Memory.</h1><p>Facts you explicitly ask Titan to remember stay in this app profile.</p></div><div class="panel memory-panel"><form id="memory-form"><input id="memory-input" placeholder="Remember that I prefer…"><button class="button primary" type="submit">Save memory</button></form><div id="memory-list"></div></div></section>
   <section class="view" id="view-settings"><div class="page-heading"><span class="eyebrow">DEVICE & PREFERENCES</span><h1>Settings.</h1><p>Choose how Titan looks and inspect the actual capabilities reported by the native runtime.</p></div>
     <div class="panel settings-panel">
@@ -114,7 +114,7 @@ function renderShell(){
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});
-  $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);
+  $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);
   $('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   $('rescan').addEventListener('click',loadHardware);$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
@@ -519,7 +519,7 @@ async function openProject(){
     await createWorkspaceProject();
     return;
   }
-  try{const result=await invoke('pick_project_folder');state.projectOpen=true;state.projectRoot=result.path;$('project-path').textContent=result.path;$('refresh-project').disabled=false;await refreshProject();showView('project');toast('Project folder opened.');}
+  try{const result=await invoke('pick_project_folder');state.projectOpen=true;state.projectRoot=result.path;$('project-path').textContent=result.path;$('refresh-project').disabled=false;$('create-project-file').disabled=false;$('create-project-folder').disabled=false;await refreshProject();showView('project');toast('Project folder opened.');}
   catch(e){if(!String(e).toLowerCase().includes('cancel'))toast(String(e));}
 }
 async function createWorkspaceProject(){
@@ -529,7 +529,120 @@ async function createWorkspaceProject(){
 }
 async function refreshProject(){if(!state.projectOpen)return;try{const result=await invoke('project_tree');state.tree=result.entries||[];renderTree();}catch(e){toast(String(e));}}
 function renderTree(){const tree=$('project-tree');if(!state.tree.length){tree.innerHTML='<div class="empty-line">No visible files or folders in this project.</div>';return;}const byParent=new Map();for(const row of state.tree){const p=row.path.includes('/')?row.path.slice(0,row.path.lastIndexOf('/')):'';if(!byParent.has(p))byParent.set(p,[]);byParent.get(p).push(row);}for(const items of byParent.values())items.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name):a.kind==='directory'?-1:1);function renderLevel(parent=''){return (byParent.get(parent)||[]).map(item=>item.kind==='directory'?`<details class="tree-folder" open><summary>▸ ${esc(item.name)}</summary><div class="tree-nest">${renderLevel(item.path)}</div></details>`:`<button class="tree-file" data-path="${esc(item.path)}">▤ ${esc(item.name)} <small>${bytes(item.size)}</small></button>`).join('');}tree.innerHTML=renderLevel();tree.querySelectorAll('[data-path]').forEach(b=>b.addEventListener('click',()=>previewFile(b.dataset.path)));}
-async function previewFile(path){try{const result=await invoke('project_read_file',{path});$('preview-name').textContent=path;$('preview-content').textContent=result.content;}catch(e){$('preview-content').textContent=String(e);}}
+async function previewFile(path){
+  try{
+    const result=await invoke('project_read_file',{path});
+    state.selectedProjectFile=path;
+    state.selectedProjectContent=result.content;
+    state.projectFileEditing=false;
+    $('preview-name').textContent=path;
+    $('preview-mode').textContent='READ ONLY';
+    $('preview-content').textContent=result.content;
+    $('preview-content').hidden=false;
+    $('preview-editor').hidden=true;
+    $('preview-editor').value=result.content;
+    $('edit-project-file').disabled=false;
+    $('rename-project-file').disabled=false;
+    $('delete-project-file').disabled=false;
+    $('save-project-file').hidden=true;
+    $('edit-project-file').hidden=false;
+  }catch(error){
+    $('preview-content').textContent=String(error);
+    $('preview-name').textContent=path;
+  }
+}
+function editProjectFile(){
+  if(!state.selectedProjectFile)return;
+  state.projectFileEditing=true;
+  $('preview-editor').value=state.selectedProjectContent;
+  $('preview-editor').hidden=false;
+  $('preview-content').hidden=true;
+  $('preview-mode').textContent='EDITING';
+  $('edit-project-file').hidden=true;
+  $('save-project-file').hidden=false;
+  $('preview-editor').focus();
+}
+async function saveProjectFile(){
+  if(!state.selectedProjectFile||!state.projectFileEditing)return;
+  const path=state.selectedProjectFile;
+  const content=$('preview-editor').value;
+  if(!confirm('Save the edited contents to '+path+'? Titan keeps a backup of the previous file.'))return;
+  try{
+    await invoke('project_write_file',{path,content});
+    state.selectedProjectContent=content;
+    state.projectFileEditing=false;
+    $('preview-content').textContent=content;
+    $('preview-content').hidden=false;
+    $('preview-editor').hidden=true;
+    $('preview-mode').textContent='SAVED';
+    $('edit-project-file').hidden=false;
+    $('save-project-file').hidden=true;
+    await refreshProject();
+    toast('Project file saved with a backup of the previous version.');
+  }catch(error){toast(String(error));}
+}
+async function renameProjectFile(){
+  if(!state.selectedProjectFile)return;
+  const oldPath=state.selectedProjectFile;
+  const newPath=prompt('Rename or move this project file to a relative path:',oldPath);
+  if(!newPath||newPath===oldPath)return;
+  if(!confirm('Rename '+oldPath+' to '+newPath+'?'))return;
+  try{
+    await invoke('project_rename_file',{from:oldPath,to:newPath});
+    state.selectedProjectFile='';
+    $('preview-name').textContent='File preview';
+    $('preview-content').textContent='File renamed. Select it in the project tree.';
+    $('preview-content').hidden=false;
+    $('preview-editor').hidden=true;
+    $('edit-project-file').disabled=true;
+    $('rename-project-file').disabled=true;
+    $('delete-project-file').disabled=true;
+    await refreshProject();
+    toast('Project file renamed.');
+  }catch(error){toast(String(error));}
+}
+async function deleteProjectFile(){
+  if(!state.selectedProjectFile)return;
+  const path=state.selectedProjectFile;
+  if(!confirm('Move '+path+' to Titan backup? The original will be removed from the project tree but retained in the app backup folder.'))return;
+  try{
+    await invoke('project_delete_file',{path});
+    state.selectedProjectFile='';
+    $('preview-name').textContent='File preview';
+    $('preview-content').textContent='File moved to backup.';
+    $('preview-editor').hidden=true;
+    $('preview-content').hidden=false;
+    $('edit-project-file').disabled=true;
+    $('rename-project-file').disabled=true;
+    $('delete-project-file').disabled=true;
+    await refreshProject();
+    toast('File moved to Titan backup.');
+  }catch(error){toast(String(error));}
+}
+async function createProjectFile(){
+  if(!state.projectOpen)return;
+  const path=prompt('New file path relative to the opened project:', 'src/new-file.ts');
+  if(!path)return;
+  if(!confirm('Create '+path+' in the selected project?'))return;
+  try{
+    await invoke('project_write_file',{path,content:''});
+    await refreshProject();
+    await previewFile(path);
+    editProjectFile();
+    toast('New file created. Add its contents and press Save.');
+  }catch(error){toast(String(error));}
+}
+async function createProjectFolder(){
+  if(!state.projectOpen)return;
+  const path=prompt('New folder path relative to the opened project:', 'assets');
+  if(!path)return;
+  if(!confirm('Create folder '+path+'?'))return;
+  try{
+    await invoke('project_create_folder',{path});
+    await refreshProject();
+    toast('Project folder created.');
+  }catch(error){toast(String(error));}
+}
 function renderMessages(){const log=$('chat-log');if(!state.messages.length){log.innerHTML=`<div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div>`;log.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));return;}log.innerHTML=state.messages.map(m=>`<article class="message ${m.role}"><div class="message-avatar">${m.role==='assistant'?'<img src="/assets/titan-icon-192.png" alt="">':'YOU'}</div><div class="message-body"><b>${m.role==='assistant'?'Titan':'You'}</b><div class="message-text">${renderText(m.content||'')}</div></div></article>`).join('');log.scrollTop=log.scrollHeight;}
 function renderText(text){return esc(text).replace(/```([\s\S]*?)```/g,'<pre><code>$1</code></pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');}
 function setBusy(value){
