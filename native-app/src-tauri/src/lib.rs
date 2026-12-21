@@ -31,6 +31,7 @@ struct AppState {
     model_transfer: Mutex<Option<ModelTransfer>>,
     downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
     download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
+    generations: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>>,
 }
 struct RuntimeProcess {
     child: Child,
@@ -1154,19 +1155,74 @@ fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
-async fn native_chat(state: State<'_, AppState>, messages: Vec<Value>, tools: Vec<Value>, max_tokens: u32) -> Result<Value, String> {
+#[tauri::command]
+async fn native_chat(
+    state: State<'_, AppState>,
+    messages: Vec<Value>,
+    tools: Vec<Value>,
+    max_tokens: u32,
+    generation_id: Option<String>,
+) -> Result<Value, String> {
     let (token, port) = {
         let lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
         let runtime = lock.as_ref().ok_or("Load a local model first.")?;
         (runtime.token.clone(), runtime.port)
     };
-    let mut body = serde_json::json!({"model":"local","messages":messages,"stream":false,"temperature":0.25,"max_tokens":max_tokens.clamp(128,8192)});
-    if !tools.is_empty() { body["tools"] = Value::Array(tools); body["tool_choice"] = Value::String("auto".into()); }
-    let client = Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?;
-    let response = client.post(format!("http://127.0.0.1:{port}/v1/chat/completions")).bearer_auth(token).json(&body).send().await.map_err(|e| format!("Native inference request failed: {e}"))?;
-    let status = response.status(); let text = response.text().await.map_err(|e|e.to_string())?;
-    if !status.is_success() { return Err(format!("llama.cpp returned HTTP {status}: {}", text.chars().take(1200).collect::<String>())); }
-    serde_json::from_str(&text).map_err(|e| format!("Invalid response from local runtime: {e}"))
+    let id = generation_id.filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let (cancel_sender, mut cancel_receiver) = tokio::sync::watch::channel(false);
+    state.generations.lock().map_err(|_| "Generation state lock failed".to_string())?
+        .insert(id.clone(), cancel_sender);
+
+    let mut body = serde_json::json!({
+        "model":"local",
+        "messages":messages,
+        "stream":false,
+        "temperature":0.25,
+        "max_tokens":max_tokens.clamp(128,8192)
+    });
+    if !tools.is_empty() {
+        body["tools"] = Value::Array(tools);
+        body["tool_choice"] = Value::String("auto".into());
+    }
+    let client = Client::builder().timeout(Duration::from_secs(180))
+        .build().map_err(|error| error.to_string())?;
+    let request = async {
+        let response = client
+            .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|error| format!("Native inference request failed: {error}"))?;
+        let status = response.status();
+        let text = response.text().await.map_err(|error| error.to_string())?;
+        if !status.is_success() {
+            return Err(format!("llama.cpp returned HTTP {status}: {}", text.chars().take(1200).collect::<String>()));
+        }
+        serde_json::from_str(&text)
+            .map_err(|error| format!("Invalid response from local runtime: {error}"))
+    };
+    let result = tokio::select! {
+        value = request => value,
+        _ = cancel_receiver.changed() => Err("Generation stopped by the user.".to_string()),
+    };
+    if let Ok(mut generations) = state.generations.lock() {
+        generations.remove(&id);
+    }
+    result
+}
+
+#[tauri::command]
+fn cancel_native_chat(generation_id: String, state: State<'_, AppState>) -> Result<bool, String> {
+    let generations = state.generations.lock()
+        .map_err(|_| "Generation state lock failed".to_string())?;
+    if let Some(sender) = generations.get(&generation_id) {
+        let _ = sender.send(true);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1193,7 +1249,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
-            list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat
+            list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");
