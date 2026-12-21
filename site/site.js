@@ -255,6 +255,34 @@ init().catch(error => {
   $('scan-state').textContent = 'MANUAL';
 });
 
+
+function setupSectionNavigation() {
+  const links = [...document.querySelectorAll('.main-nav a[href^="#"], .mobile-nav a[href^="#"]')];
+  if (!links.length || !('IntersectionObserver' in window)) return;
+
+  const targets = [...new Set(links.map(link => {
+    const id = link.getAttribute('href')?.slice(1);
+    return id ? document.getElementById(id) : null;
+  }).filter(Boolean))];
+  if (!targets.length) return;
+
+  const setCurrent = id => {
+    links.forEach(link => {
+      if (link.getAttribute('href') === `#${id}`) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  };
+
+  const observer = new IntersectionObserver(entries => {
+    const visible = entries
+      .filter(entry => entry.isIntersecting)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if (visible.length) setCurrent(visible[0].target.id);
+  }, { rootMargin: '-18% 0px -68% 0px', threshold: [0, 0.15, 0.35] });
+
+  targets.forEach(target => observer.observe(target));
+}
+
 function enableRevealMotion() {
   const items = [...document.querySelectorAll('.reveal')];
   if (!items.length || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -295,4 +323,5 @@ function setupScrollProgress() {
 
 enableRevealMotion();
 setupScrollProgress();
+setupSectionNavigation();
 // The website never uploads hardware telemetry or caches model weights/installers.
