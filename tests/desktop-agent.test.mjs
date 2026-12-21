@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const [rust, frontend, css] = await Promise.all([
+  read('../native-app/src-tauri/src/lib.rs'),
+  read('../native-app/frontend/src/main.js'),
+  read('../native-app/frontend/src/style.css'),
+]);
+
+test('Hugging Face discovery uses public Hub endpoints and does not require provider keys', () => {
+  assert.match(rust, /fn hf_search_models/);
+  assert.match(rust, /https:\/\/huggingface\.co\/api\/models/);
+  assert.match(rust, /fn hf_model_files/);
+  assert.match(rust, /https:\/\/huggingface\.co\/api\/models\/\{owner\}\/\{model\}\/tree\/main/);
+  assert.match(rust, /This Hugging Face repository is private or gated/);
+  assert.doesNotMatch(rust, /HUGGINGFACE_TOKEN|HF_API_KEY|hf_.*bearer_auth/i);
+});
+
+test('GGUF download is streamed to a temporary file and verifies the GGUF header before installation', () => {
+  assert.match(rust, /fn download_hf_model_file/);
+  assert.match(rust, /Range/);
+  assert.match(rust, /fn verify_gguf_magic/);
+  assert.match(rust, /b"GGUF"/);
+  assert.match(rust, /\.hf-\{id\}\.part/);
+  assert.match(rust, /fs::rename\(&temporary_path, &final_path\)/);
+  assert.match(rust, /fn pause_hf_download/);
+  assert.match(rust, /fn resume_hf_download/);
+  assert.match(rust, /fn cancel_hf_download/);
+});
+
+test('hardware inventory distinguishes detected GPUs from actual inference support', () => {
+  assert.match(rust, /fn detect_gpu_devices/);
+  assert.match(rust, /physical_cpu_cores/);
+  assert.match(rust, /logical_cpu_threads/);
+  assert.match(rust, /used_memory_bytes/);
+  assert.match(rust, /gpu_backend_status/);
+  assert.match(rust, /inference_supported: false/);
+  assert.match(frontend, /Detected only · no GPU inference in this build/);
+  assert.doesNotMatch(frontend, /\/vulkan\|cuda\|rocm\|metal\|opencl\|gpu\|adreno\//);
+});
+
+test('the local inference request can be cancelled by a dedicated native command', () => {
+  assert.match(rust, /async fn native_chat\([\s\S]*generation_id: Option<String>/);
+  assert.match(rust, /tokio::select!/);
+  assert.match(rust, /fn cancel_native_chat/);
+  assert.match(frontend, /id="stop-generation"/);
+  assert.match(frontend, /invoke\('cancel_native_chat'/);
+  assert.match(frontend, /generationId:state\.currentGenerationId/);
+});
+
+test('the model library exposes Discover, Installed and Downloads with real native commands', () => {
+  for (const tab of ['discover', 'installed', 'downloads']) {
+    assert.match(frontend, new RegExp('data-model-tab="' + tab + '"'));
+    assert.match(frontend, new RegExp('id="model-tab-' + tab + '"'));
+  }
+  assert.match(frontend, /invoke\('hf_search_models'/);
+  assert.match(frontend, /invoke\('hf_model_files'/);
+  assert.match(frontend, /invoke\('download_hf_model_file'/);
+  assert.match(frontend, /invoke\('list_hf_downloads'/);
+  assert.match(frontend, /data-pause-download/);
+  assert.match(frontend, /data-resume-download/);
+  assert.match(frontend, /data-cancel-download/);
+});
+
+test('project file editor writes through native project permissions and confirmations', () => {
+  assert.match(frontend, /id="preview-editor"/);
+  assert.match(frontend, /async function saveProjectFile/);
+  assert.match(frontend, /invoke\('project_write_file'/);
+  assert.match(frontend, /Save the edited contents/);
+  assert.match(frontend, /async function renameProjectFile/);
+  assert.match(frontend, /async function deleteProjectFile/);
+  assert.match(frontend, /async function createProjectFolder/);
+  assert.match(rust, /fn safe_relative/);
+});
+
+test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
+  assert.match(frontend, /function toggleTheme/);
+  assert.match(frontend, /localStorage\.setItem\('titan-theme'/);
+  assert.match(frontend, /TITAN OS/);
+  assert.match(frontend, /function playDesktopBrandIntro/);
+  assert.match(css, /body\[data-theme="dark"\]/);
+  assert.match(css, /@keyframes titan-os-title/);
+  assert.match(css, /@keyframes titan-os-logo/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /\.topbar\s*\{[^}]*backdrop-filter:\s*none/s);
+});
