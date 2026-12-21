@@ -151,278 +151,105 @@ fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
     fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     Ok(path)
 }
-fn runtime_binary(app: &AppHandle) -> Result<PathBuf, String> {
-    let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+fn runtime_binary_named(app: &AppHandle, requested_name: &str) -> Result<PathBuf, String> {
+    if Path::new(requested_name).file_name().and_then(|value| value.to_str()) != Some(requested_name) {
+        return Err("Invalid inference runtime name.".into());
+    }
     let mut candidates = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
-        candidates.push(resources.join("resources").join(name));
-        candidates.push(resources.join(name));
+        candidates.push(resources.join("resources").join(requested_name));
+        candidates.push(resources.join(requested_name));
     }
     #[cfg(target_os = "android")]
     {
-        // Android bundles resources inside the APK. Read through Tauri's FS plugin,
-        // then stage the executable in app-private storage before spawning it.
-        let target = app_data(app)?.join(name);
+        if requested_name != "llama-server" {
+            return Err("GPU runtimes are not bundled for Android. Use the CPU runtime.".into());
+        }
+        let target = app_data(app)?.join(requested_name);
         if !target.is_file() {
             let resource = app.path().resolve("resources/llama-server", BaseDirectory::Resource)
-                .map_err(|e| format!("Android runtime resource path is unavailable: {e}"))?;
+                .map_err(|error| format!("Android runtime resource path is unavailable: {error}"))?;
             let bytes = app.fs().read(&resource)
-                .map_err(|e| format!("Could not read bundled Android inference runtime: {e}"))?;
-            fs::write(&target, bytes).map_err(|e| format!("Could not stage Android inference runtime: {e}"))?;
+                .map_err(|error| format!("Could not read bundled Android inference runtime: {error}"))?;
+            fs::write(&target, bytes).map_err(|error| format!("Could not stage Android inference runtime: {error}"))?;
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mut permissions = fs::metadata(&target).map_err(|e|e.to_string())?.permissions();
+            let mut permissions = fs::metadata(&target).map_err(|error| error.to_string())?.permissions();
             permissions.set_mode(0o700);
-            fs::set_permissions(&target, permissions).map_err(|e|e.to_string())?;
+            fs::set_permissions(&target, permissions).map_err(|error| error.to_string())?;
         }
         return Ok(target);
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() { candidates.push(parent.join(name)); }
-    }
-    candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| format!("Native inference engine is missing. The release must bundle {name}. Install the runtime package or rebuild the app with scripts/build-llama-runtime.sh."))
-}
-fn root_path(state: &AppState) -> Result<PathBuf, String> {
-    state.project_root.lock().map_err(|_| "Project state lock failed".to_string())?.clone().ok_or_else(|| "Open a project folder first.".to_string())
-}
-fn safe_relative(raw: &str) -> Result<PathBuf, String> {
-    let path = Path::new(raw);
-    if raw.trim().is_empty() || path.is_absolute() { return Err("A non-empty relative project path is required.".into()); }
-    let mut clean = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::Normal(value) => clean.push(value),
-            Component::CurDir => {},
-            _ => return Err("Unsafe path rejected. Parent and root path segments are not allowed.".into()),
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(parent) = executable.parent() {
+            candidates.push(parent.join(requested_name));
         }
     }
-    if clean.as_os_str().is_empty() { return Err("Empty project path rejected.".into()); }
-    Ok(clean)
-}
-fn checked_target(root: &Path, relative: &Path, allow_missing: bool) -> Result<PathBuf, String> {
-    let root = root.canonicalize().map_err(|e| format!("Project root is unavailable: {e}"))?;
-    let parts: Vec<_> = relative.components().filter_map(|c| match c { Component::Normal(v) => Some(v.to_os_string()), _ => None }).collect();
-    if parts.is_empty() { return Err("Empty project path rejected.".into()); }
-    let mut parent = root.clone();
-    for part in parts.iter().take(parts.len()-1) {
-        let next = parent.join(part);
-        if next.exists() {
-            let canonical = next.canonicalize().map_err(|e| e.to_string())?;
-            if !canonical.starts_with(&root) || !canonical.is_dir() { return Err("Project path crosses an invalid folder or symbolic link.".into()); }
-            parent = canonical;
-        } else if allow_missing {
-            fs::create_dir(&next).map_err(|e| e.to_string())?;
-            parent = next.canonicalize().map_err(|e| e.to_string())?;
-            if !parent.starts_with(&root) { return Err("Destination escapes the selected project root.".into()); }
-        } else {
-            return Err("Project folder does not exist.".into());
-        }
-    }
-    let target = parent.join(parts.last().unwrap());
-    if target.exists() {
-        let canonical = target.canonicalize().map_err(|e| e.to_string())?;
-        if !canonical.starts_with(&root) { return Err("Project path escapes the selected root.".into()); }
-        if canonical.is_dir() { return Err("This operation expects a file, not a directory.".into()); }
-        Ok(canonical)
-    } else if allow_missing { Ok(target) } else { Err("Project file does not exist.".into()) }
-}
-fn checked_directory_target(root: &Path, relative: &Path) -> Result<PathBuf, String> {
-    let root = root.canonicalize().map_err(|e| e.to_string())?;
-    let parts: Vec<_> = relative.components().filter_map(|c| match c { Component::Normal(v) => Some(v.to_os_string()), _ => None }).collect();
-    if parts.is_empty() { return Err("Empty folder path rejected.".into()); }
-    let mut current = root.clone();
-    for part in parts {
-        let next = current.join(part);
-        if next.exists() {
-            let canonical = next.canonicalize().map_err(|e| e.to_string())?;
-            if !canonical.starts_with(&root) || !canonical.is_dir() { return Err("Folder path crosses an invalid folder or symbolic link.".into()); }
-            current = canonical;
-        } else {
-            fs::create_dir(&next).map_err(|e| e.to_string())?;
-            current = next.canonicalize().map_err(|e| e.to_string())?;
-            if !current.starts_with(&root) { return Err("Folder path escapes the selected project.".into()); }
-        }
-    }
-    Ok(current)
+    candidates.into_iter().find(|path| path.is_file()).ok_or_else(|| {
+        format!("Native inference engine '{requested_name}' is missing. This release may not include the requested backend.")
+    })
 }
 
-fn backup_file(root: &Path, source: &Path, label: &str) -> Result<PathBuf, String> {
-    let relative = source.strip_prefix(root).map_err(|_| "Backup source is outside project root")?;
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let backup = root.join(".titan-backups").join(format!("{stamp}-{label}")).join(relative);
-    let parent = backup.parent().ok_or("Invalid backup path")?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    fs::copy(source, &backup).map_err(|e| format!("Backup failed: {e}"))?;
-    Ok(backup)
-}
-fn is_text_extension(path: &Path) -> bool {
-    matches!(path.extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase().as_str(),
-        "txt"|"md"|"markdown"|"rs"|"c"|"cc"|"cpp"|"h"|"hpp"|"py"|"js"|"mjs"|"ts"|"tsx"|"jsx"|"html"|"css"|"json"|"toml"|"yaml"|"yml"|"xml"|"sh"|"bat"|"ps1"|"sql"|"java"|"kt"|"gradle"|"cmake"|"ini"|"cfg"|"log"|"svelte"|"vue"|"go"|"dart"|"swift"|"php"|"rb")
+fn runtime_binary(app: &AppHandle) -> Result<PathBuf, String> {
+    let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+    runtime_binary_named(app, name)
 }
 
-
-fn gpu_vendor_from_text(name: &str) -> String {
-    let value = name.to_ascii_lowercase();
-    if value.contains("nvidia") || value.contains("geforce") || value.contains("quadro") {
-        "NVIDIA".into()
-    } else if value.contains("amd") || value.contains("radeon") || value.contains("advanced micro devices") {
-        "AMD".into()
-    } else if value.contains("intel") {
-        "Intel".into()
-    } else if value.contains("apple") || value.contains("metal") {
-        "Apple".into()
-    } else {
-        "Unknown".into()
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn detect_gpu_devices() -> Vec<GpuDevice> {
-    let script = "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,DriverVersion | ConvertTo-Json -Compress";
-    let output = match Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .output()
+fn gpu_runtime_binary(app: &AppHandle) -> Result<(PathBuf, String), String> {
+    #[cfg(target_os = "windows")]
     {
-        Ok(value) if value.status.success() => value,
-        _ => return Vec::new(),
-    };
-    let parsed: Value = match serde_json::from_slice(&output.stdout) {
-        Ok(value) => value,
-        Err(_) => return Vec::new(),
-    };
-    let rows = parsed.as_array().cloned().unwrap_or_else(|| vec![parsed]);
-    rows.into_iter().filter_map(|row| {
-        let name = row.get("Name")?.as_str()?.trim().to_string();
-        if name.is_empty() { return None; }
-        let memory = row.get("AdapterRAM")
-            .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse::<u64>().ok()))
-            .filter(|value| *value > 0 && *value < 4_294_967_295);
-        let driver = row.get("DriverVersion").and_then(Value::as_str).map(str::to_string);
-        let vendor = gpu_vendor_from_text(&name);
-        Some(GpuDevice {
-            name,
-            vendor,
-            dedicated_memory_bytes: memory,
-            driver_version: driver,
-            detection_method: "Windows Win32_VideoController".into(),
-            inference_supported: false,
-        })
-    }).collect()
+        return Ok((runtime_binary_named(app, "llama-server-vulkan.exe")?, "Vulkan GPU".into()));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return Ok((runtime_binary_named(app, "llama-server-vulkan")?, "Vulkan GPU".into()));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return Ok((runtime_binary_named(app, "llama-server-metal")?, "Metal GPU".into()));
+    }
+    #[allow(unreachable_code)]
+    Err("This platform does not have a bundled GPU inference runtime.".into())
 }
 
-#[cfg(target_os = "linux")]
-fn detect_gpu_devices() -> Vec<GpuDevice> {
-    let mut devices = Vec::new();
-    let root = Path::new("/sys/class/drm");
-    if let Ok(entries) = fs::read_dir(root) {
-        for entry in entries.flatten() {
-            let card = entry.file_name().to_string_lossy().to_string();
-            if !card.starts_with("card") || !card[4..].chars().all(|value| value.is_ascii_digit()) {
-                continue;
-            }
-            let device = entry.path().join("device");
-            let vendor_id = fs::read_to_string(device.join("vendor"))
-                .unwrap_or_default().trim().to_string();
-            let device_id = fs::read_to_string(device.join("device"))
-                .unwrap_or_default().trim().to_string();
-            if vendor_id.is_empty() { continue; }
-            let vendor = match vendor_id.as_str() {
-                "0x10de" => "NVIDIA",
-                "0x1002" => "AMD",
-                "0x8086" => "Intel",
-                _ => "Unknown",
-            }.to_string();
-            let product_name = fs::read_to_string(device.join("product_name"))
-                .ok().map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
-            let name = product_name.unwrap_or_else(|| format!("{vendor} GPU ({vendor_id}:{device_id})"));
-            let memory = fs::read_to_string(device.join("mem_info_vram_total"))
-                .ok().and_then(|value| value.trim().parse::<u64>().ok()).filter(|value| *value > 0);
-            let driver = fs::read_link(device.join("driver"))
-                .ok().and_then(|path| path.file_name().map(|value| value.to_string_lossy().to_string()));
-            devices.push(GpuDevice {
-                name, vendor, dedicated_memory_bytes: memory, driver_version: driver,
-                detection_method: "Linux DRM sysfs".into(), inference_supported: false,
-            });
-        }
+fn list_runtime_devices(binary: &Path) -> Result<String, String> {
+    let output = Command::new(binary).arg("--list-devices")
+        .stdout(Stdio::piped()).stderr(Stdio::piped()).output()
+        .map_err(|error| format!("Could not enumerate runtime devices: {error}"))?;
+    let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stderr.is_empty() {
+        if !text.is_empty() { text.push('\n'); }
+        text.push_str(&stderr);
     }
-
-    if devices.is_empty() {
-        if let Ok(output) = Command::new("lspci").args(["-mm", "-nn"]).output() {
-            for line in String::from_utf8_lossy(&output.stdout).lines()
-                .filter(|line| line.contains("VGA compatible controller") || line.contains("3D controller") || line.contains("Display controller"))
-            {
-                let parts: Vec<&str> = line.split('"').collect();
-                let name = parts.get(3).unwrap_or(&line).trim().to_string();
-                if name.is_empty() { continue; }
-                devices.push(GpuDevice {
-                    vendor: gpu_vendor_from_text(&name), name, dedicated_memory_bytes: None,
-                    driver_version: None, detection_method: "Linux lspci".into(), inference_supported: false,
-                });
-            }
-        }
+    if !output.status.success() {
+        return Err(format!("Runtime device enumeration failed: {}", text.chars().take(1200).collect::<String>()));
     }
-
-    if devices.iter().any(|device| device.vendor == "NVIDIA") {
-        if let Ok(output) = Command::new("nvidia-smi")
-            .args(["--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"])
-            .output()
-        {
-            if output.status.success() {
-                let rows: Vec<String> = String::from_utf8_lossy(&output.stdout)
-                    .lines().map(str::to_string).collect();
-                for (index, row) in rows.iter().enumerate() {
-                    let columns: Vec<&str> = row.split(',').map(str::trim).collect();
-                    if let Some(device) = devices.iter_mut().filter(|value| value.vendor == "NVIDIA").nth(index) {
-                        if columns.len() >= 3 {
-                            device.name = columns[0].to_string();
-                            device.dedicated_memory_bytes = columns[1].parse::<u64>().ok().map(|mb| mb * 1024 * 1024);
-                            device.driver_version = Some(columns[2].to_string());
-                            device.detection_method = "Linux DRM + nvidia-smi".into();
-                        }
-                    }
-                }
-            }
-        }
-    }
-    devices
+    Ok(text)
 }
 
-#[cfg(target_os = "macos")]
-fn detect_gpu_devices() -> Vec<GpuDevice> {
-    let output = match Command::new("system_profiler").args(["SPDisplaysDataType", "-json"]).output() {
-        Ok(value) if value.status.success() => value,
-        _ => return Vec::new(),
-    };
-    let parsed: Value = match serde_json::from_slice(&output.stdout) {
-        Ok(value) => value,
-        Err(_) => return Vec::new(),
-    };
-    parsed.get("SPDisplaysDataType").and_then(Value::as_array).cloned().unwrap_or_default()
-        .into_iter().filter_map(|row| {
-            let name = row.get("sppci_model").or_else(|| row.get("_name"))
-                .and_then(Value::as_str)?.trim().to_string();
-            if name.is_empty() { return None; }
-            let memory_text = row.get("spdisplays_vram").and_then(Value::as_str).unwrap_or("");
-            let memory_parts: Vec<&str> = memory_text.split_whitespace().collect();
-            let memory_value = memory_parts.first().and_then(|value| value.parse::<u64>().ok());
-            let memory = match (memory_value, memory_parts.get(1).map(|v| v.to_ascii_lowercase())) {
-                (Some(value), Some(unit)) if unit.starts_with("gb") => Some(value * 1024 * 1024 * 1024),
-                (Some(value), Some(unit)) if unit.starts_with("mb") => Some(value * 1024 * 1024),
-                _ => None,
-            };
-            Some(GpuDevice {
-                vendor: gpu_vendor_from_text(&name), name, dedicated_memory_bytes: memory,
-                driver_version: None, detection_method: "macOS system_profiler".into(),
-                inference_supported: false,
-            })
-        }).collect()
+fn normalize_device_name(name: &str) -> String {
+    name.to_ascii_lowercase().chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .collect()
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-fn detect_gpu_devices() -> Vec<GpuDevice> { Vec::new() }
-
+fn runtime_matches_gpu(runtime_devices: &str, device: &GpuDevice) -> bool {
+    let runtime = normalize_device_name(runtime_devices);
+    if runtime.is_empty() { return false; }
+    let name = normalize_device_name(&device.name);
+    if name.len() >= 5 && runtime.contains(&name) { return true; }
+    let vendor = device.vendor.to_ascii_lowercase();
+    let model_tokens = device.name.to_ascii_lowercase().split_whitespace()
+        .filter(|token| token.chars().any(|character| character.is_ascii_digit()))
+        .map(|token| normalize_device_name(token))
+        .filter(|token| token.len() >= 2)
+        .collect::<Vec<_>>();
+    !model_tokens.is_empty() && runtime.contains(&vendor) &&
+        model_tokens.iter().any(|token| runtime.contains(token))
+}
 #[tauri::command]
 fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
     let mut system = System::new_all();
@@ -435,14 +262,41 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
     let physical_cpu_cores = system.physical_core_count();
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
-    let gpu_devices = detect_gpu_devices();
-    let runtime_devices = match runtime_binary(&app) {
-        Ok(binary) => Command::new(binary).arg("--list-devices")
-            .stdout(Stdio::piped()).stderr(Stdio::piped()).output()
-            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-            .unwrap_or_else(|_| "Native runtime device enumeration unavailable".into()),
-        Err(_) => "Native runtime is not installed yet".into(),
-    };
+    let mut gpu_devices = detect_gpu_devices();
+    let cpu_binary = runtime_binary(&app);
+    let cpu_devices = cpu_binary.as_ref().ok().and_then(|binary| list_runtime_devices(binary).ok()).unwrap_or_else(|| "CPU backend".into());
+
+    let gpu_backend_status;
+    let inference_devices;
+    match gpu_runtime_binary(&app) {
+        Ok((binary, backend_name)) => {
+            match list_runtime_devices(&binary) {
+                Ok(devices_text) => {
+                    let mut supported_names = Vec::new();
+                    for device in gpu_devices.iter_mut() {
+                        let supported = runtime_matches_gpu(&devices_text, device);
+                        device.inference_supported = supported;
+                        if supported { supported_names.push(device.name.clone()); }
+                    }
+                    if supported_names.is_empty() {
+                        gpu_backend_status = format!("{backend_name} runtime is bundled, but it did not enumerate a matching usable GPU. CPU fallback is active.");
+                        inference_devices = cpu_devices;
+                    } else {
+                        gpu_backend_status = format!("{backend_name} available: {}", supported_names.join(", "));
+                        inference_devices = devices_text;
+                    }
+                }
+                Err(error) => {
+                    gpu_backend_status = format!("GPU runtime is bundled but unavailable on this device: {error}. CPU fallback is active.");
+                    inference_devices = cpu_devices;
+                }
+            }
+        }
+        Err(error) => {
+            gpu_backend_status = format!("GPU backend unavailable on this platform/build: {error}. CPU fallback is active.");
+            inference_devices = cpu_devices;
+        }
+    }
     Ok(HardwareProfile {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
@@ -450,16 +304,15 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
         cpu_cores: logical_cpu_threads,
         total_memory_bytes,
         available_memory_bytes,
-        inference_devices: if runtime_devices.is_empty() { "CPU device".into() } else { runtime_devices },
+        inference_devices,
         physical_cpu_cores,
         logical_cpu_threads,
         used_memory_bytes: total_memory_bytes.saturating_sub(available_memory_bytes),
         cpu_usage_percent: system.global_cpu_usage(),
         gpu_devices,
-        gpu_backend_status: "CPU inference backend only in this release. GPU devices are detected for inventory but are not used for inference.".into(),
+        gpu_backend_status,
     })
 }
-
 #[tauri::command]
 fn pick_project_folder(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     #[cfg(target_os = "android")]
@@ -1133,53 +986,107 @@ fn available_loopback_port() -> Result<u16, String> {
 }
 
 #[tauri::command]
-async fn start_runtime(app: AppHandle, state: State<'_, AppState>, model_file: String, context_size: u32, gpu_layers: u32, threads: u32) -> Result<RuntimeInfo, String> {
+async #[tauri::command]
+fn start_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    model_file: String,
+    context_size: u32,
+    gpu_layers: u32,
+    threads: u32,
+) -> Result<RuntimeInfo, String> {
     let started = Instant::now();
-    let model_name = Path::new(&model_file).file_name().ok_or("Invalid model filename")?.to_string_lossy().to_string();
-    if model_name != model_file || !model_name.to_lowercase().ends_with(".gguf") { return Err("Model must be a GGUF file selected from Titan Model Library.".into()); }
+    let model_name = Path::new(&model_file).file_name()
+        .ok_or("Invalid model filename")?.to_string_lossy().to_string();
+    if model_name != model_file || !model_name.to_lowercase().ends_with(".gguf") {
+        return Err("Model must be a GGUF file selected from Titan Model Library.".into());
+    }
     {
         let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed")?;
         if let Some(runtime) = current.as_mut() {
-            if runtime.child.try_wait().map_err(|e|e.to_string())?.is_none() { return Err("A model is already loaded. Unload it before switching models.".into()); }
+            if runtime.child.try_wait().map_err(|error| error.to_string())?.is_none() {
+                return Err("A model is already loaded. Unload it before switching models.".into());
+            }
             *current = None;
         }
     }
-    let root = models_dir(&app)?; let model_path = root.join(&model_name).canonicalize().map_err(|e| format!("Model not found in Titan library: {e}"))?;
-    if !model_path.starts_with(&root.canonicalize().map_err(|e|e.to_string())?) { return Err("Model path is outside Titan storage.".into()); }
+    let root = models_dir(&app)?;
+    let model_path = root.join(&model_name).canonicalize()
+        .map_err(|error| format!("Model not found in Titan library: {error}"))?;
+    if !model_path.starts_with(&root.canonicalize().map_err(|error| error.to_string())?) {
+        return Err("Model path is outside Titan storage.".into());
+    }
     let profile = get_hardware_profile(app.clone())?;
     let safe_context = context_size.clamp(2048, 131072);
     let safe_threads = threads.clamp(1, profile.cpu_cores.max(1) as u32);
-    let binary = runtime_binary(&app)?;
+    let requested_gpu_layers = gpu_layers.min(999);
+    let (binary, backend) = if requested_gpu_layers > 0 {
+        let (gpu_binary, backend) = gpu_runtime_binary(&app)?;
+        let device_list = list_runtime_devices(&gpu_binary)?;
+        let matching = profile.gpu_devices.iter().any(|device| {
+            device.inference_supported && runtime_matches_gpu(&device_list, device)
+        });
+        if !matching {
+            return Err(format!("{} was requested, but no supported GPU was enumerated for this device. Choose CPU fallback or install a supported driver/runtime.", backend));
+        }
+        (gpu_binary, backend)
+    } else {
+        (runtime_binary(&app)?, "CPU".into())
+    };
+
     let token = Uuid::new_v4().to_string();
     let port = available_loopback_port()?;
     let log_dir = app_data(&app)?.join("logs");
-    fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
     let log_path = log_dir.join("llama-server.log");
     let log_file = fs::OpenOptions::new().create(true).append(true).open(&log_path)
-        .map_err(|e| format!("Could not open native runtime log: {e}"))?;
-    let stdout_log = log_file.try_clone().map_err(|e| e.to_string())?;
-    let mut child = Command::new(binary)
-        .arg("--model").arg(&model_path)
-        .arg("--host").arg("127.0.0.1").arg("--port").arg(port.to_string())
+        .map_err(|error| format!("Could not open native runtime log: {error}"))?;
+    let stdout_log = log_file.try_clone().map_err(|error| error.to_string())?;
+    let mut command = Command::new(&binary);
+    command.arg("--model").arg(&model_path)
+        .arg("--host").arg("127.0.0.1")
+        .arg("--port").arg(port.to_string())
         .arg("--api-key").arg(&token)
         .arg("--ctx-size").arg(safe_context.to_string())
-        .arg("--n-gpu-layers").arg(gpu_layers.min(999).to_string())
+        .arg("--n-gpu-layers").arg(requested_gpu_layers.to_string())
         .arg("--threads").arg(safe_threads.to_string())
         .arg("--parallel").arg("1")
-        .stdin(Stdio::null()).stdout(Stdio::from(stdout_log)).stderr(Stdio::from(log_file))
-        .spawn().map_err(|e| format!("Could not start llama.cpp runtime: {e}. Runtime log: {}", log_path.display()))?;
-    let client = Client::builder().timeout(Duration::from_secs(2)).build().map_err(|e| e.to_string())?;
+        .stdin(Stdio::null()).stdout(Stdio::from(stdout_log)).stderr(Stdio::from(log_file));
+    #[cfg(target_os = "linux")]
+    if requested_gpu_layers > 0 {
+        let resources = app.path().resource_dir().map_err(|error| error.to_string())?;
+        let resource_path = resources.join("resources");
+        let existing = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+        let combined = if existing.is_empty() {
+            resource_path.to_string_lossy().to_string()
+        } else {
+            format!("{}:{}", resource_path.display(), existing)
+        };
+        command.env("LD_LIBRARY_PATH", combined);
+    }
+    let mut child = command.spawn()
+        .map_err(|error| format!("Could not start llama.cpp {backend} runtime: {error}. Runtime log: {}", log_path.display()))?;
+    let client = Client::builder().timeout(Duration::from_secs(2)).build().map_err(|error| error.to_string())?;
     let mut ready = false;
     for _ in 0..90 {
         if let Ok(response) = client.get(format!("http://127.0.0.1:{port}/health")).send().await {
             if response.status().is_success() { ready = true; break; }
         }
-        if child.try_wait().map_err(|e|e.to_string())?.is_some() { break; }
+        if child.try_wait().map_err(|error| error.to_string())?.is_some() { break; }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    if !ready { let _=child.kill(); let _=child.wait(); return Err(format!("llama.cpp did not become ready. Check the GGUF file, backend and available memory. Runtime log: {}", log_path.display())); }
-    *state.runtime.lock().map_err(|_| "Runtime state lock failed")? = Some(RuntimeProcess { child, token, port });
-    Ok(RuntimeInfo { model_name, backend:"llama.cpp native / automatic backend selection".into(), startup_ms:started.elapsed().as_millis() })
+    if !ready {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("llama.cpp {backend} runtime did not become ready. Check model, driver, backend and memory. Runtime log: {}", log_path.display()));
+    }
+    *state.runtime.lock().map_err(|_| "Runtime state lock failed")? =
+        Some(RuntimeProcess { child, token, port });
+    Ok(RuntimeInfo {
+        model_name,
+        backend: format!("llama.cpp {backend}"),
+        startup_ms: started.elapsed().as_millis(),
+    })
 }
 #[tauri::command]
 fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
