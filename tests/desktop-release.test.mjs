@@ -52,11 +52,11 @@ test('Vite uses the real frontend folder as its build root and Tauri output dire
   assert.equal(conf.build.frontendDist, '../frontend/dist');
 });
 
-test('desktop first launch uses the Titan OS wordmark, official logo reveal and skip control', async () => {
+test('desktop first launch uses the Titan LLM Studio wordmark, official logo reveal and skip control', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
   const styles = await read('../native-app/frontend/src/style.css');
   assert.match(frontend, /id="os-intro"/);
-  assert.match(frontend, /TITAN OS/);
+  assert.match(frontend, /TITAN LLM STUDIO/);
   assert.match(frontend, /titan-icon-512\.png/);
   assert.match(frontend, /id="intro-skip"/);
   assert.match(frontend, /function playDesktopBrandIntro/);
