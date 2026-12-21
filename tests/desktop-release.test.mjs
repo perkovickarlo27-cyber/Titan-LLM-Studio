@@ -52,19 +52,18 @@ test('Vite uses the real frontend folder as its build root and Tauri output dire
   assert.equal(conf.build.frontendDist, '../frontend/dist');
 });
 
-test('desktop first-launch intro matches the public website hero and can enter the workspace or model library', async () => {
+test('desktop first launch uses the Titan OS wordmark, official logo reveal and skip control', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
   const styles = await read('../native-app/frontend/src/style.css');
-  const website = await read('../site/index.html');
-  assert.match(website, /Local AI\.<br><span>Real work\.<\/span>/);
-  assert.match(frontend, /Local AI\.<br><em>Real work\.<\/em>/);
-  assert.match(frontend, /Run GGUF models on your own computer/);
-  assert.match(frontend, /id="intro-enter"/);
-  assert.match(frontend, /id="intro-models"/);
+  assert.match(frontend, /id="os-intro"/);
+  assert.match(frontend, /TITAN OS/);
+  assert.match(frontend, /titan-icon-512\.png/);
+  assert.match(frontend, /id="intro-skip"/);
+  assert.match(frontend, /function playDesktopBrandIntro/);
   assert.match(frontend, /titan-intro-seen/);
-  assert.match(frontend, /function dismissIntro/);
-  assert.match(styles, /\.intro-screen/);
-  assert.match(styles, /prefers-reduced-motion/);
+  assert.match(styles, /@keyframes titan-os-title/);
+  assert.match(styles, /@keyframes titan-os-logo/);
+  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
 test('native_chat releases the runtime mutex before awaiting the local HTTP request', async () => {
@@ -142,10 +141,12 @@ test('release publisher refuses missing installers and missing or invalid SHA-25
 });
 
 
-test('CPU-only desktop preview does not advertise an active GPU offload control', async () => {
+test('CPU-only desktop preview never presents a fake GPU layer control', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
   const site = await read('../site/index.html');
-  assert.match(frontend, /GPU layers <small>Not available in this CPU-only release<\/small><\/label><input id="gpu-layers"[^>]*disabled/);
+  assert.doesNotMatch(frontend, /id="gpu-layers"/);
+  assert.match(frontend, /gpuLayers:0/);
+  assert.match(frontend, /GPU devices are detected for inventory but are not used for inference/);
   assert.match(site, /reports which inference backends are available in that build/);
   assert.doesNotMatch(site, /checks your CPU, RAM, GPU and available storage/i);
 });
@@ -172,26 +173,13 @@ test('macOS desktop targets produce distinct Intel and Apple Silicon DMGs', asyn
   assert.match(workflow, /lipo -archs/);
 });
 
-test('desktop first launch plays the website-matched black wordmark and Titan icon splash', async () => {
+test('all native installers are generated from the official Titan desktop app icon', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
   const frontend = await read('../native-app/frontend/src/main.js');
-  const styles = await read('../native-app/frontend/src/style.css');
-  const websiteStyles = await read('../site/site.css');
-  assert.match(frontend, /id="desktop-brand-intro"/);
-  assert.match(frontend, /desktop-brand-intro-wordmark">Titan LLM Studio/);
-  assert.match(frontend, /desktop-brand-intro-icon-card"><img src="\/assets\/titan-icon-512\.png"/);
-  assert.match(frontend, /LOCAL AI · YOUR DESKTOP/);
-  assert.match(frontend, /function playDesktopBrandIntro/);
-  assert.match(frontend, /\},2350\)/);
-  assert.match(styles, /\.desktop-brand-intro\{[^}]*background:#050505/);
-  assert.match(styles, /titan-desktop-intro-title 1\.25s[^;]*\.12s/);
-  assert.match(styles, /titan-desktop-intro-icon \.85s[^;]*1\.2s/);
-  assert.match(styles, /titan-desktop-intro-caption \.55s[^;]*1\.65s/);
-  assert.match(styles, /prefers-reduced-motion:reduce\)\{[^}]*desktop-brand-intro/);
-  assert.match(websiteStyles, /titan-intro-title 1\.25s[^;]*\.12s/);
-  assert.match(websiteStyles, /titan-intro-icon \.85s[^;]*1\.2s/);
-  assert.match(websiteStyles, /titan-intro-caption \.55s[^;]*1\.65s/);
+  assert.equal((workflow.match(/npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/g) || []).length, 7);
+  assert.doesNotMatch(workflow, /npx tauri icon \.\.\/site\/titan-mark\.png/);
+  assert.match(frontend, /titan-icon-512\.png/);
 });
-
 
 test('Linux release checksum jobs use safe shell globs for Tauri package names', async () => {
   const workflow = await read('../.github/workflows/release.yml');
