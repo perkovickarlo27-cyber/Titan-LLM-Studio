@@ -143,7 +143,7 @@ function renderShell(){
   </section>
 
   </main><div id="toast" class="toast" role="status"></div>`;
-  $('intro-skip')?.addEventListener('click',()=>dismissIntro('chat'));
+  $('intro-skip')?.addEventListener('click',()=>dismissIntro('home'));
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('home');});
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});
@@ -192,7 +192,7 @@ function playDesktopBrandIntro(replay=false){
     },520);
   },3200);
 }
-function dismissIntro(destination='chat'){
+function dismissIntro(destination='home'){
   const intro=$('os-intro');
   localStorage.setItem('titan-intro-seen','true');
   if(intro){
