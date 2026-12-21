@@ -112,6 +112,15 @@ test('Cargo, Tauri and the download manifest share the same alpha version', asyn
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
 });
 
+
+test('Windows GPU build pins a verified current Vulkan SDK installer', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.match(workflow, /\$version = '1\.4\.370\.0'/);
+  assert.match(workflow, /Get-FileHash \$installer -Algorithm SHA256/);
+  assert.match(workflow, /05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102/);
+  assert.match(workflow, /GGML_VULKAN=ON|GGML_VULKAN/);
+});
+
 test('Windows and Linux share resolved npm and Cargo lockfiles and build in locked mode', async () => {
   const workflow = await read('../.github/workflows/release.yml');
   assert.match(workflow, /resolve-lockfiles:/);
