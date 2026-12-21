@@ -72,7 +72,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>17</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>18</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -427,6 +427,7 @@ async function searchHuggingFace(event,automatic=false){
 async function openHuggingFaceModel(repoId){
   if(!repoId)return;
   state.hfSelectedRepo=repoId;
+  const requestedRepo=repoId;
   $('hf-model-detail').hidden=false;
   $('hf-detail-title').textContent=repoId;
   $('hf-card-view').hidden=true;
@@ -435,10 +436,12 @@ async function openHuggingFaceModel(repoId){
   $('hf-file-list').innerHTML='<div class="empty-line">Loading actual repository files…</div>';
   try{
     const rows=await invoke('hf_model_files',{repoId});
+    if(state.hfSelectedRepo!==requestedRepo)return;
     state.hfFiles=normalizeGgufFiles(rows||[]);
     $('hf-detail-subtitle').textContent=`${state.hfFiles.length} GGUF files found in ${repoId}. Select the quantization and size that fit your device.`;
     renderHuggingFaceFiles();
   }catch(error){
+    if(state.hfSelectedRepo!==requestedRepo)return;
     state.hfFiles=[];
     $('hf-detail-subtitle').textContent=String(error);
     $('hf-file-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
@@ -446,15 +449,17 @@ async function openHuggingFaceModel(repoId){
 }
 async function readHuggingFaceModelCard(){
   if(!state.hfSelectedRepo)return;
+  const requestedRepo=state.hfSelectedRepo;
   $('hf-readme-open').disabled=true;
   $('hf-card-content').textContent='Fetching the public README.md from Hugging Face…';
   $('hf-card-view').hidden=false;
   try{
-    const card=await invoke('hf_model_card',{repoId:state.hfSelectedRepo});
+    const card=await invoke('hf_model_card',{repoId:requestedRepo});
+    if(state.hfSelectedRepo!==requestedRepo)return;
     $('hf-card-content').textContent=card.content;
     $('hf-detail-subtitle').textContent=`Public model card loaded · source: ${card.sourceUrl}`;
   }catch(error){
-    $('hf-card-content').textContent=String(error.message||error);
+    if(state.hfSelectedRepo===requestedRepo)$('hf-card-content').textContent=String(error.message||error);
   }finally{$('hf-readme-open').disabled=false;}
 }
 function renderHuggingFaceFiles(){
