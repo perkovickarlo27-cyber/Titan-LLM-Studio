@@ -95,6 +95,13 @@ test('project file editor writes through native project permissions and confirma
 });
 
 
+
+test('skipping the Titan OS intro reveals Home rather than dropping into an unconfigured chat', () => {
+  assert.match(frontend, /intro-skip[^\n]*\n[\s\S]{0,200}dismissIntro\('home'\)/);
+  assert.match(frontend, /function dismissIntro\(destination='home'\)/);
+  assert.match(frontend, /showView\(destination\)/);
+});
+
 test('startup intro reveals the real local dashboard instead of an empty chat page', () => {
   assert.match(frontend, /class="view active" id="view-home"/);
   assert.match(frontend, /data-view="home"/);
