@@ -77,7 +77,9 @@ test('editing an existing project file has a Windows-safe replacement and rollba
 
 test('automatic warm start skips a model above the estimated safe RAM budget', () => {
   assert.match(frontend, /if\(automatic\)\{\$\('runtime-status'\)\.textContent='Warm start skipped:/);
-  assert.match(frontend, /if\(!confirm\(`This model may exceed currently available RAM/);
+  assert.match(frontend, /if\(available&&estimate\.totalBytes&&estimate\.totalBytes>available\*0\.9\)/);
+  assert.match(frontend, /if\(automatic\)\{\$\('runtime-status'\)\.textContent='Warm start skipped:/);
+  assert.match(frontend, /if\(!confirm\(warning\)\)return/);
 });
 
 test('the user-supplied Titan brain-to-processor mark is present in website and native identity assets', async () => {
