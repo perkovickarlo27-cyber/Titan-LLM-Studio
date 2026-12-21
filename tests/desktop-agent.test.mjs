@@ -96,7 +96,7 @@ test('project file editor writes through native project permissions and confirma
 
 
 test('startup intro reveals the real local dashboard instead of an empty chat page', () => {
-  assert.match(frontend, /id="view-home" class="view active"/);
+  assert.match(frontend, /class="view active" id="view-home"/);
   assert.match(frontend, /data-view="home"/);
   assert.match(frontend, /TITAN LOCAL AI STUDIO/);
   assert.match(frontend, /id="dashboard-model-count"/);
