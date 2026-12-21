@@ -238,11 +238,11 @@ test('Titan desktop presents its managed local inference engine without external
   assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
 });
 
-test('external runtime API hosts are fixed to loopback and never supplied by the model', () => {
-  assert.match(rust, /http:\/\/127\.0\.0\.1:11434/);
-  assert.match(rust, /http:\/\/127\.0\.0\.1:1234/);
-  assert.match(rust, /fn external_runtime_spec\(provider: &str\)/);
-  assert.doesNotMatch(rust, /fn start_external_runtime\([\s\S]{0,500}base_url: String/);
+test('Titan does not depend on external Ollama or LM Studio server APIs', () => {
+  assert.doesNotMatch(rust, /127\.0\.0\.1:11434|127\.0\.0\.1:1234/);
+  assert.doesNotMatch(rust, /external_runtime_spec|parse_external_runtime_models|discover_local_runtimes|start_external_runtime/);
+  assert.match(rust, /fn start_runtime\(/);
+  assert.match(rust, /async fn native_chat\(/);
 });
 
 

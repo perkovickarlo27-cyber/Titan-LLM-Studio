@@ -268,3 +268,10 @@ test('desktop preview builds every platform without publishing a release', async
   assert.match(publish, /inputs\.publish_release == true/);
   assert.match(workflow, /tag_name: \$\{\{ inputs\.release_tag \|\| .*'v3\.0\.0-alpha\.6'/);
 });
+test('desktop home is a clean offline-first surface rather than a stock-photo dashboard', async () => {
+  const styles = await read('../native-app/frontend/src/style.css');
+  assert.doesNotMatch(styles, /images\.unsplash\.com/);
+  assert.match(styles, /\.dashboard-primary\s*\{[^}]*background:\s*#111/s);
+  assert.match(styles, /\.dashboard-card:hover\s*\{[^}]*transform:\s*none/s);
+  assert.match(styles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+});

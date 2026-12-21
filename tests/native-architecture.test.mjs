@@ -101,3 +101,20 @@ test('the user-supplied Titan brain-to-processor mark is present in website and 
     assert.ok(stat.size > 1000, `${file} should be a real generated image asset`);
   }
 });
+
+test('Titan engine status command reports a stopped, exited or unhealthy local process with log diagnostics', () => {
+  assert.match(rust, /struct RuntimeStatusInfo/);
+  assert.match(rust, /async fn get_runtime_status\(/);
+  assert.match(rust, /fn read_runtime_log_tail\(/);
+  assert.match(rust, /runtime\.log_path/);
+  assert.match(rust, /get_runtime_status,/);
+  assert.match(frontend, /invoke\('get_runtime_status'\)/);
+  assert.match(frontend, /runtime-diagnostics/);
+});
+test('the bundled Titan engine runs without the upstream chat web interface', () => {
+  const start = rust.slice(rust.indexOf('async fn start_runtime('), rust.indexOf('\n#[tauri::command]\nfn stop_runtime', rust.indexOf('async fn start_runtime(')));
+  assert.match(start, /\.arg\("--no-ui"\)/);
+  assert.match(start, /File::create\(&log_path\)/);
+  assert.match(start, /read_runtime_log_tail/);
+  assert.match(frontend, /Titan Engine/);
+});
