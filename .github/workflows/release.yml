@@ -5,7 +5,7 @@ on:
       release_tag:
         description: Release tag to create (must match the app version)
         required: true
-        default: v3.0.0-alpha.5
+        default: v3.0.0-alpha.6
         type: string
   push:
     branches: [main]
@@ -32,7 +32,7 @@ jobs:
           node-version: '22'
       - name: Validate release tag against the app version
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.5' }}
+          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
         run: node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); if (process.env.RELEASE_TAG !== 'v' + p.version) { console.error('Tag must be v' + p.version); process.exit(1); }"
       - name: Run source and platform tests
         run: |
@@ -552,7 +552,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.5' }}
+          tag_name: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
           target_commitish: main
           files: release-assets/**/*
           generate_release_notes: true
@@ -560,7 +560,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.5' }}
+          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
         run: |
           git fetch origin main
           git checkout -B main origin/main
