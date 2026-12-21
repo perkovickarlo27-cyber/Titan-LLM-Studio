@@ -258,21 +258,201 @@ fn is_text_extension(path: &Path) -> bool {
         "txt"|"md"|"markdown"|"rs"|"c"|"cc"|"cpp"|"h"|"hpp"|"py"|"js"|"mjs"|"ts"|"tsx"|"jsx"|"html"|"css"|"json"|"toml"|"yaml"|"yml"|"xml"|"sh"|"bat"|"ps1"|"sql"|"java"|"kt"|"gradle"|"cmake"|"ini"|"cfg"|"log"|"svelte"|"vue"|"go"|"dart"|"swift"|"php"|"rb")
 }
 
+
+fn gpu_vendor_from_text(name: &str) -> String {
+    let value = name.to_ascii_lowercase();
+    if value.contains("nvidia") || value.contains("geforce") || value.contains("quadro") {
+        "NVIDIA".into()
+    } else if value.contains("amd") || value.contains("radeon") || value.contains("advanced micro devices") {
+        "AMD".into()
+    } else if value.contains("intel") {
+        "Intel".into()
+    } else if value.contains("apple") || value.contains("metal") {
+        "Apple".into()
+    } else {
+        "Unknown".into()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn detect_gpu_devices() -> Vec<GpuDevice> {
+    let script = "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,DriverVersion | ConvertTo-Json -Compress";
+    let output = match Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+    {
+        Ok(value) if value.status.success() => value,
+        _ => return Vec::new(),
+    };
+    let parsed: Value = match serde_json::from_slice(&output.stdout) {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    let rows = parsed.as_array().cloned().unwrap_or_else(|| vec![parsed]);
+    rows.into_iter().filter_map(|row| {
+        let name = row.get("Name")?.as_str()?.trim().to_string();
+        if name.is_empty() { return None; }
+        let memory = row.get("AdapterRAM")
+            .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse::<u64>().ok()))
+            .filter(|value| *value > 0 && *value < 4_294_967_295);
+        let driver = row.get("DriverVersion").and_then(Value::as_str).map(str::to_string);
+        let vendor = gpu_vendor_from_text(&name);
+        Some(GpuDevice {
+            name,
+            vendor,
+            dedicated_memory_bytes: memory,
+            driver_version: driver,
+            detection_method: "Windows Win32_VideoController".into(),
+            inference_supported: false,
+        })
+    }).collect()
+}
+
+#[cfg(target_os = "linux")]
+fn detect_gpu_devices() -> Vec<GpuDevice> {
+    let mut devices = Vec::new();
+    let root = Path::new("/sys/class/drm");
+    if let Ok(entries) = fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let card = entry.file_name().to_string_lossy().to_string();
+            if !card.starts_with("card") || !card[4..].chars().all(|value| value.is_ascii_digit()) {
+                continue;
+            }
+            let device = entry.path().join("device");
+            let vendor_id = fs::read_to_string(device.join("vendor"))
+                .unwrap_or_default().trim().to_string();
+            let device_id = fs::read_to_string(device.join("device"))
+                .unwrap_or_default().trim().to_string();
+            if vendor_id.is_empty() { continue; }
+            let vendor = match vendor_id.as_str() {
+                "0x10de" => "NVIDIA",
+                "0x1002" => "AMD",
+                "0x8086" => "Intel",
+                _ => "Unknown",
+            }.to_string();
+            let product_name = fs::read_to_string(device.join("product_name"))
+                .ok().map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
+            let name = product_name.unwrap_or_else(|| format!("{vendor} GPU ({vendor_id}:{device_id})"));
+            let memory = fs::read_to_string(device.join("mem_info_vram_total"))
+                .ok().and_then(|value| value.trim().parse::<u64>().ok()).filter(|value| *value > 0);
+            let driver = fs::read_link(device.join("driver"))
+                .ok().and_then(|path| path.file_name().map(|value| value.to_string_lossy().to_string()));
+            devices.push(GpuDevice {
+                name, vendor, dedicated_memory_bytes: memory, driver_version: driver,
+                detection_method: "Linux DRM sysfs".into(), inference_supported: false,
+            });
+        }
+    }
+
+    if devices.is_empty() {
+        if let Ok(output) = Command::new("lspci").args(["-mm", "-nn"]).output() {
+            for line in String::from_utf8_lossy(&output.stdout).lines()
+                .filter(|line| line.contains("VGA compatible controller") || line.contains("3D controller") || line.contains("Display controller"))
+            {
+                let parts: Vec<&str> = line.split('"').collect();
+                let name = parts.get(3).unwrap_or(&line).trim().to_string();
+                if name.is_empty() { continue; }
+                devices.push(GpuDevice {
+                    vendor: gpu_vendor_from_text(&name), name, dedicated_memory_bytes: None,
+                    driver_version: None, detection_method: "Linux lspci".into(), inference_supported: false,
+                });
+            }
+        }
+    }
+
+    if devices.iter().any(|device| device.vendor == "NVIDIA") {
+        if let Ok(output) = Command::new("nvidia-smi")
+            .args(["--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"])
+            .output()
+        {
+            if output.status.success() {
+                let rows: Vec<String> = String::from_utf8_lossy(&output.stdout)
+                    .lines().map(str::to_string).collect();
+                for (index, row) in rows.iter().enumerate() {
+                    let columns: Vec<&str> = row.split(',').map(str::trim).collect();
+                    if let Some(device) = devices.iter_mut().filter(|value| value.vendor == "NVIDIA").nth(index) {
+                        if columns.len() >= 3 {
+                            device.name = columns[0].to_string();
+                            device.dedicated_memory_bytes = columns[1].parse::<u64>().ok().map(|mb| mb * 1024 * 1024);
+                            device.driver_version = Some(columns[2].to_string());
+                            device.detection_method = "Linux DRM + nvidia-smi".into();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    devices
+}
+
+#[cfg(target_os = "macos")]
+fn detect_gpu_devices() -> Vec<GpuDevice> {
+    let output = match Command::new("system_profiler").args(["SPDisplaysDataType", "-json"]).output() {
+        Ok(value) if value.status.success() => value,
+        _ => return Vec::new(),
+    };
+    let parsed: Value = match serde_json::from_slice(&output.stdout) {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    parsed.get("SPDisplaysDataType").and_then(Value::as_array).cloned().unwrap_or_default()
+        .into_iter().filter_map(|row| {
+            let name = row.get("sppci_model").or_else(|| row.get("_name"))
+                .and_then(Value::as_str)?.trim().to_string();
+            if name.is_empty() { return None; }
+            let memory_text = row.get("spdisplays_vram").and_then(Value::as_str).unwrap_or("");
+            let memory_parts: Vec<&str> = memory_text.split_whitespace().collect();
+            let memory_value = memory_parts.first().and_then(|value| value.parse::<u64>().ok());
+            let memory = match (memory_value, memory_parts.get(1).map(|v| v.to_ascii_lowercase())) {
+                (Some(value), Some(unit)) if unit.starts_with("gb") => Some(value * 1024 * 1024 * 1024),
+                (Some(value), Some(unit)) if unit.starts_with("mb") => Some(value * 1024 * 1024),
+                _ => None,
+            };
+            Some(GpuDevice {
+                vendor: gpu_vendor_from_text(&name), name, dedicated_memory_bytes: memory,
+                driver_version: None, detection_method: "macOS system_profiler".into(),
+                inference_supported: false,
+            })
+        }).collect()
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+fn detect_gpu_devices() -> Vec<GpuDevice> { Vec::new() }
+
 #[tauri::command]
 fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
     let mut system = System::new_all();
     system.refresh_all();
-    let cpu_name = system.cpus().first().map(|cpu| cpu.brand().to_string()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "CPU information restricted".into());
-    let devices = match runtime_binary(&app) {
-        Ok(binary) => Command::new(binary).arg("--list-devices").stdout(Stdio::piped()).stderr(Stdio::piped()).output()
-            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-            .unwrap_or_else(|_| "Native device enumeration unavailable; CPU fallback".into()),
-        Err(_) => "Runtime not installed yet; CPU fallback available after runtime build".into(),
+    let cpu_name = system.cpus().first()
+        .map(|cpu| cpu.brand().to_string())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "CPU information restricted".into());
+    let logical_cpu_threads = system.cpus().len();
+    let physical_cpu_cores = system.physical_core_count();
+    let total_memory_bytes = system.total_memory();
+    let available_memory_bytes = system.available_memory();
+    let gpu_devices = detect_gpu_devices();
+    let runtime_devices = match runtime_binary(&app) {
+        Ok(binary) => Command::new(binary).arg("--list-devices")
+            .stdout(Stdio::piped()).stderr(Stdio::piped()).output()
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+            .unwrap_or_else(|_| "Native runtime device enumeration unavailable".into()),
+        Err(_) => "Native runtime is not installed yet".into(),
     };
     Ok(HardwareProfile {
-        os: std::env::consts::OS.into(), arch: std::env::consts::ARCH.into(), cpu_name,
-        cpu_cores: system.cpus().len(), total_memory_bytes: system.total_memory(), available_memory_bytes: system.available_memory(),
-        inference_devices: if devices.is_empty() { "CPU backend available".into() } else { devices },
+        os: std::env::consts::OS.into(),
+        arch: std::env::consts::ARCH.into(),
+        cpu_name,
+        cpu_cores: logical_cpu_threads,
+        total_memory_bytes,
+        available_memory_bytes,
+        inference_devices: if runtime_devices.is_empty() { "CPU device".into() } else { runtime_devices },
+        physical_cpu_cores,
+        logical_cpu_threads,
+        used_memory_bytes: total_memory_bytes.saturating_sub(available_memory_bytes),
+        cpu_usage_percent: system.global_cpu_usage(),
+        gpu_devices,
+        gpu_backend_status: "CPU inference backend only in this release. GPU devices are detected for inventory but are not used for inference.".into(),
     })
 }
 
