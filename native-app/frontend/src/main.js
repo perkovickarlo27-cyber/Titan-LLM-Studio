@@ -38,7 +38,7 @@ function renderShell(){
       <div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div>
       <div class="os-intro-caption" id="os-intro-caption">LOCAL AI · YOUR DESKTOP</div>
       <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
-    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="home"><span class="nav-glyph">⌂</span><span>Home</span></button><button class="nav" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models" data-model-tab-nav="discover">${icon('models')}<span>Model Library</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-glyph">▣</span><span>Installed Models</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-glyph">↓</span><span>Downloads</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
+    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="home"><span class="nav-glyph">⌂</span><span>Home</span></button><button class="nav" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models" data-model-tab-nav="discover">${icon('models')}<span>Model Library</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-glyph">▣</span><span>Installed Models</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-glyph">↓</span><span>Downloads</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Titan Engine stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
   <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Home</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="top-model-chip" id="top-model-chip">No model loaded</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-home">
     <div class="page-heading dashboard-heading"><span class="eyebrow">TITAN LOCAL AI STUDIO</span><h1>Good to see you.</h1><p>Your models, projects, hardware and agent tools — all running from this computer.</p></div>
     <div class="dashboard-grid">
@@ -105,7 +105,7 @@ function renderShell(){
           <div class="runtime-backend-note" id="runtime-backend-note">Detecting supported inference backends…</div>
           <button class="button primary wide" id="load-model" disabled>Load selected model</button>
           <button class="button secondary wide" id="stop-runtime" disabled>Unload model</button>
-          <div class="runtime-status" id="runtime-status">Runtime is stopped.</div>
+          <div class="runtime-status" id="runtime-status">Titan Engine is stopped.</div>
         </div>
       </div>
     </section>
@@ -643,7 +643,7 @@ async function importModel(){
     state.selectedModel=result.file_name;await refreshModels();toast(`Imported ${result.display_name}`);
   }catch(e){if(transfer?.transferId){try{await invoke('abort_model_import',{transferId:transfer.transferId});}catch{}}
     if(!String(e).toLowerCase().includes('cancel'))toast(String(e));
-  }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'Runtime ready':'Runtime is stopped.';}
+  }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'Runtime ready':'Titan Engine is stopped.';}
 }
 async function loadModel(automatic=false){
   if(!state.selectedModel)return;
@@ -687,9 +687,12 @@ async function loadModel(automatic=false){
     renderDashboard();
     toast('Titan Engine is loaded and passed its health check.');
   }catch(error){
-    $('runtime-status').textContent=String(error);
-    await refreshRuntimeStatus({silent:true}).catch(()=>{});
-    toast(String(error));
+    const message=String(error?.message||error);
+    $('runtime-status').textContent=message;
+    $('engine-diagnostics-status').textContent=message;
+    $('engine-diagnostics-log').textContent=message;
+    $('engine-diagnostics-log').hidden=false;
+    toast(message);
   }finally{$('load-model').disabled=!state.selectedModel||state.engineRunning;}
 }
 async function stopRuntime(){
@@ -1075,7 +1078,7 @@ AGENT WORKFLOW:
 7. Summarize what was actually completed, which files changed and which tests or commands were not run.
 
 LOCAL MODEL RESEARCH:
-- Use local_model_discover to scan known GGUF folders, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. An Ollama adapter layer is not silently discarded.
+- Use local_model_discover to scan known GGUF folders, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. Titan imports only real, verified GGUF files.
 - Use local_model_import only for a model returned by the latest local_model_discover call, and ask the user to confirm copying it into Titan storage.
 - Use hf_search_models to search actual public Hugging Face GGUF repositories.
 - Use hf_model_files to list real GGUF files in a selected repository.

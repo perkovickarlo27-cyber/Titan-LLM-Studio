@@ -1961,7 +1961,7 @@ async fn start_runtime(
         command.env("LD_LIBRARY_PATH", combined);
     }
     let mut child = command.spawn()
-        .map_err(|error| format!("Could not start llama.cpp {backend} runtime: {error}. Runtime log: {}", log_path.display()))?;
+        .map_err(|error| format!("Could not start Titan Engine's {backend} model process: {error}. Runtime log: {}", log_path.display()))?;
     let client = Client::builder().timeout(Duration::from_secs(2)).build().map_err(|error| error.to_string())?;
     let mut ready = false;
     for _ in 0..180 {
@@ -2194,8 +2194,8 @@ async fn native_chat(
         let mut request = client
             .post(format!("{base_url}/v1/chat/completions"))
             .json(&body);
-        if let Some(token) = token.as_deref() {
-            request = request.bearer_auth(token);
+        if !token.is_empty() {
+            request = request.bearer_auth(&token);
         }
         let response = request.send().await
             .map_err(|error| {
