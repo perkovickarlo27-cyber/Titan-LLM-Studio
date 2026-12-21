@@ -1,0 +1,104 @@
+name: Publish existing Titan desktop artifacts
+
+on:
+  push:
+    branches:
+      - 'publish-existing/**'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-existing:
+    name: Publish already-built installers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release source and manifest tools
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download the already-verified preview artifacts
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50878819243
+          pattern: titan-studio-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify all existing installers and SHA-256 sidecars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' installers < <(find release-assets -type f \\( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' \\) -print0)
+          mapfile -d '' checksums < <(find release-assets -type f -name '*.sha256' -print0)
+          test "${#installers[@]}" -eq 9 || { echo "Expected 9 installers, found ${#installers[@]}"; exit 1; }
+          test "${#checksums[@]}" -eq 9 || { echo "Expected 9 checksum sidecars, found ${#checksums[@]}"; exit 1; }
+          require_one() {
+            local pattern="$1"
+            local found
+            found="$(find release-assets -type f -name "$pattern" -print -quit)"
+            test -n "$found" || { echo "Missing required installer: $pattern"; exit 1; }
+            test -f "$found.sha256" || { echo "Missing checksum: $found.sha256"; exit 1; }
+          }
+          require_one '*_x86-setup.exe'
+          require_one '*_x64-setup.exe'
+          require_one '*_arm64-setup.exe'
+          require_one '*_amd64.AppImage'
+          require_one '*_aarch64.AppImage'
+          require_one '*_amd64.deb'
+          require_one '*_arm64.deb'
+          require_one '*_x64.dmg'
+          require_one '*_aarch64.dmg'
+          for sidecar in "${checksums[@]}"; do
+            installer="${sidecar%.sha256}"
+            test -f "$installer" || { echo "Checksum has no matching installer: $sidecar"; exit 1; }
+            expected="$(awk '{print tolower($1)}' "$sidecar")"
+            actual="$(sha256sum "$installer" | awk '{print $1}')"
+            [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || { echo "Invalid SHA-256 in $sidecar"; exit 1; }
+            test "$expected" = "$actual" || { echo "SHA-256 mismatch: $installer"; exit 1; }
+          done
+          echo "Verified 9 installer files and 9 matching SHA-256 sidecars."
+          find release-assets -type f -printf '%P %s bytes\\n' | sort
+
+      - name: Replace the existing alpha.6 release assets with these verified builds
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0-alpha.6
+          name: Titan LLM Studio v3.0.0-alpha.6
+          body: |
+            Updated desktop installers for the monochrome desktop and website refresh.
+
+            These files were built and verified in GitHub Actions run [#148](https://github.com/${{ github.repository }}/actions/runs/50878819243) from source commit `d4cf8dd022b73a9f8dbdc23136d014f547e348b1`.
+
+            Includes Windows x86, x64 and ARM64; Linux x64 and ARM64 (AppImage and DEB); macOS Intel and Apple Silicon (DMG). SHA-256 sidecars are included for every installer.
+
+            This release remains a preview.
+          prerelease: true
+          overwrite_files: true
+          files: release-assets/**/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync the checksum-verified website download manifest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: v3.0.0-alpha.6
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          node scripts/sync-release-manifest.mjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/release-manifest.json
+          if git diff --cached --quiet; then
+            echo 'The website manifest already matches the published release.'
+          else
+            git commit -m "Update Titan alpha.6 installer manifest"
+            git push origin main
+          fi
