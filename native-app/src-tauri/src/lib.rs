@@ -1467,6 +1467,13 @@ fn add_model_search_folder(app: AppHandle) -> Result<Vec<String>, String> {
         let picked = app.dialog().file().blocking_pick_folder().ok_or_else(|| "Folder selection cancelled.".to_string())?;
         let path = picked.into_path().map_err(|error| error.to_string())?.canonicalize().map_err(|error| error.to_string())?;
         if !path.is_dir() { return Err("The selected model search path is not a folder.".into()); }
+        let is_filesystem_root = path.parent().map(|parent| parent.as_os_str().is_empty()).unwrap_or(true);
+        let is_home_root = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+            .and_then(|home| PathBuf::from(home).canonicalize().ok())
+            .map(|home| home == path).unwrap_or(false);
+        if is_filesystem_root || is_home_root {
+            return Err("Choose a model-specific folder, not an entire drive or your whole home directory. Titan does not scan the whole disk.".into());
+        }
         let mut folders = load_model_search_folders(&app)?;
         if !folders.contains(&path) {
             if folders.len() >= 12 { return Err("Titan supports up to 12 additional local model search folders.".into()); }
@@ -1564,7 +1571,10 @@ fn import_discovered_model(id: String, app: AppHandle, state: State<'_, AppState
         final_path = models.join(&file_name);
     }
     let temporary = models.join(format!(".local-{}.part", Uuid::new_v4()));
-    fs::copy(&source, &temporary).map_err(|error| format!("Could not copy discovered model into Titan: {error}"))?;
+    if let Err(error) = fs::copy(&source, &temporary) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not copy discovered model into Titan: {error}"));
+    }
     let copied_size = fs::metadata(&temporary).map_err(|error| error.to_string())?.len();
     if copied_size != metadata.len() || verify_gguf_magic(&temporary).is_err() {
         let _ = fs::remove_file(&temporary);
