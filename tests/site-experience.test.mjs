@@ -74,8 +74,9 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(js, /playIntroSequence/);
   assert.match(css, /@keyframes titan-intro-title/);
   assert.match(css, /@keyframes titan-intro-icon/);
-  assert.match(html, /upload\.wikimedia\.org/);
-  assert.match(html, /CC0 1\.0/);
+  assert.match(html, /class="preview-window"/);
+  assert.match(html, /class="preview-workspace"/);
+  assert.doesNotMatch(html, /images\.unsplash\.com|upload\.wikimedia\.org/);
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /Minimum hardware requirements/);
   assert.match(html, /property="og:image"/);

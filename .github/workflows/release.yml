@@ -12,6 +12,12 @@ on:
         required: false
         default: false
         type: boolean
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native-app/frontend/**'
+      - 'tests/**'
+      - '.github/workflows/release.yml'
   push:
     branches: [main, 'release/**', 'preview/**']
     tags: ['v*']
