@@ -99,9 +99,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles nsis --target i686-pc-windows-msvc -- --locked
       - name: Verify both application and runtime are PE x86; create SHA-256
         shell: pwsh
@@ -176,9 +174,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles nsis -- --locked
       - name: Create SHA-256 checksums
         shell: pwsh
@@ -242,9 +238,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles nsis --target aarch64-pc-windows-msvc -- --locked
       - name: Create SHA-256 checksums
         shell: pwsh
@@ -301,9 +295,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles appimage,deb -- --locked
       - name: Verify runtime shared-library dependencies
         run: |
@@ -364,9 +356,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles appimage,deb -- --locked
       - name: Verify ARM64 runtime shared-library dependencies
         run: |
@@ -426,9 +416,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles dmg -- --locked
       - name: Verify DMG and create SHA-256
         run: |
@@ -480,9 +468,7 @@ jobs:
         working-directory: native-app
         run: |
           npm ci --no-audit --no-fund
-          npx tauri icon ../site/titan-mark.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-192.png
-          cp ../site/titan-mark.png frontend/public/assets/titan-icon-512.png
+          npx tauri icon frontend/public/assets/titan-icon-512.png
           npx tauri build --bundles dmg -- --locked
       - name: Verify DMG and create SHA-256
         run: |
