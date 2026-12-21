@@ -73,9 +73,12 @@ test('native_chat releases the runtime mutex before awaiting the local HTTP requ
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const command = rust.slice(start, end);
-  assert.match(command, /let \(token, port\) = \{/);
-  assert.match(command, /\(runtime\.token\.clone\(\), runtime\.port\)/);
-  assert.ok(command.indexOf('let (token, port)') < command.indexOf('.send()'));
+  assert.match(command, /let \(token, base_url, model_id, backend\) = \{/);
+  assert.match(command, /runtime\.base_url\.clone\(\)/);
+  assert.match(command, /runtime\.model_id\.clone\(\)/);
+  assert.match(command, /\.post\(format!\("\{base_url\}\/v1\/chat\/completions"\)\)/);
+  assert.match(command, /if let Some\(token\) = token\.as_deref\(\)/);
+  assert.ok(command.indexOf('let (token, base_url, model_id, backend)') < command.indexOf('.send()'));
   assert.doesNotMatch(command, /MutexGuard/);
 });
 
@@ -107,7 +110,7 @@ test('Cargo, Tauri and the download manifest share the same alpha version', asyn
   const appPkg = JSON.parse(await read('../native-app/package.json'));
   const sitePkg = JSON.parse(await read('../package.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
-  assert.match(cargo, /version = "3\\.0\\.0-alpha\\.6"/);
+  assert.match(cargo, /version = "3\.0\.0-alpha\.6"/);
   for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.6');
   assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6'].includes(manifest.version), 'manifest remains on the last published release until alpha.6 installers are uploaded');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);

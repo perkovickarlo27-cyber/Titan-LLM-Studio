@@ -56,5 +56,6 @@ test('app and website versions stay aligned for the native alpha release', async
   const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
   assert.equal(pkg.version, appPkg.version);
   assert.equal(pkg.version, tauri.version);
-  assert.equal(pkg.version, manifest.version);
+  assert.ok(['3.0.0-alpha.5', pkg.version].includes(manifest.version), 'the website stays on the last published release until the new installers are verified');
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
 });
