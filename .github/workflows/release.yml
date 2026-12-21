@@ -167,9 +167,28 @@ jobs:
           rustc --version
           cargo --version
           if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() -ne 'x64') { throw 'This job must run on x64.' }
-      - name: Build bundled llama.cpp CPU runtime
+      - name: Install Vulkan SDK for the optional AMD / Intel / NVIDIA GPU runtime
         shell: pwsh
-        run: ./scripts/build-llama-runtime.ps1
+        run: |
+          $version = '1.4.357.0'
+          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk-installer.exe'
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
+          & $installer --accept-licenses --default-answer --confirm-command install
+          if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$version"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$version\Bin"
+          if (!(Test-Path "C:\VulkanSDK\$version\Bin\vulkan-1.dll")) { throw 'Vulkan loader was not installed.' }
+      - name: Build CPU fallback and Vulkan llama.cpp runtimes
+        shell: pwsh
+        run: |
+          $env:TITAN_BACKEND = 'cpu'
+          $env:TITAN_RUNTIME_FILENAME = 'llama-server.exe'
+          $env:LLAMA_CPP_BUILD = '.build\llama-cpu-build'
+          ./scripts/build-llama-runtime.ps1
+          $env:TITAN_BACKEND = 'vulkan'
+          $env:TITAN_RUNTIME_FILENAME = 'llama-server-vulkan.exe'
+          $env:LLAMA_CPP_BUILD = '.build\llama-vulkan-build'
+          ./scripts/build-llama-runtime.ps1
       - name: Install frontend dependencies and build NSIS installer
         working-directory: native-app
         run: |
@@ -275,7 +294,7 @@ jobs:
       - name: Install Tauri Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev libfuse2
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev libfuse2 libvulkan-dev python3
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -289,8 +308,10 @@ jobs:
           rustc --version
           cargo --version
           test "$(uname -m)" = "x86_64"
-      - name: Build bundled llama.cpp CPU runtime
-        run: ./scripts/build-llama-runtime.sh
+      - name: Build CPU fallback and Vulkan llama.cpp runtimes
+        run: |
+          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build ./scripts/build-llama-runtime.sh
+          TITAN_BACKEND=vulkan TITAN_RUNTIME_FILENAME=llama-server-vulkan LLAMA_CPP_BUILD=.build/llama-vulkan-build ./scripts/build-llama-runtime.sh
       - name: Install frontend dependencies and build AppImage + DEB
         working-directory: native-app
         run: |
@@ -299,9 +320,14 @@ jobs:
           npx tauri build --bundles appimage,deb -- --locked
       - name: Verify runtime shared-library dependencies
         run: |
-          runtime='native-app/src-tauri/resources/llama-server'
-          test -x "$runtime"
-          if ldd "$runtime" 2>&1 | grep -q 'not found'; then echo 'Unresolved llama-server shared library'; exit 1; fi
+          resources='native-app/src-tauri/resources'
+          cpu="$resources/llama-server"
+          vulkan="$resources/llama-server-vulkan"
+          test -x "$cpu"
+          test -x "$vulkan"
+          if ldd "$cpu" 2>&1 | grep -q 'not found'; then echo 'Unresolved CPU llama-server shared library'; exit 1; fi
+          test -s "$resources/libvulkan.so.1"
+          if LD_LIBRARY_PATH="$resources" ldd "$vulkan" 2>&1 | grep -q 'not found'; then echo 'Unresolved Vulkan llama-server shared library'; exit 1; fi
       - name: Create SHA-256 checksums
         run: |
           shopt -s nullglob
@@ -405,13 +431,15 @@ jobs:
           cmake --version
           rustc --version
           cargo --version
-      - name: Build and verify Intel llama.cpp CPU runtime
+      - name: Build CPU fallback and Metal llama.cpp runtimes
         run: |
-          ./scripts/build-llama-runtime.sh
-          runtime='native-app/src-tauri/resources/llama-server'
-          test -x "$runtime"
-          lipo -archs "$runtime" | grep -q 'x86_64'
-          "$runtime" --version
+          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build ./scripts/build-llama-runtime.sh
+          TITAN_BACKEND=metal TITAN_RUNTIME_FILENAME=llama-server-metal LLAMA_CPP_BUILD=.build/llama-metal-build ./scripts/build-llama-runtime.sh
+          for runtime in native-app/src-tauri/resources/llama-server native-app/src-tauri/resources/llama-server-metal; do
+            test -x "$runtime"
+            lipo -archs "$runtime" | grep -q 'x86_64'
+            "$runtime" --version
+          done
       - name: Build macOS Intel DMG
         working-directory: native-app
         run: |
@@ -457,13 +485,15 @@ jobs:
           cmake --version
           rustc --version
           cargo --version
-      - name: Build and verify Apple Silicon llama.cpp CPU runtime
+      - name: Build CPU fallback and Metal llama.cpp runtimes
         run: |
-          ./scripts/build-llama-runtime.sh
-          runtime='native-app/src-tauri/resources/llama-server'
-          test -x "$runtime"
-          lipo -archs "$runtime" | grep -q 'arm64'
-          "$runtime" --version
+          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build ./scripts/build-llama-runtime.sh
+          TITAN_BACKEND=metal TITAN_RUNTIME_FILENAME=llama-server-metal LLAMA_CPP_BUILD=.build/llama-metal-build ./scripts/build-llama-runtime.sh
+          for runtime in native-app/src-tauri/resources/llama-server native-app/src-tauri/resources/llama-server-metal; do
+            test -x "$runtime"
+            lipo -archs "$runtime" | grep -q 'arm64'
+            "$runtime" --version
+          done
       - name: Build macOS Apple Silicon DMG
         working-directory: native-app
         run: |
