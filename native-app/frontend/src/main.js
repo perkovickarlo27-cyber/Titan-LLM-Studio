@@ -130,27 +130,317 @@ function renderShell(){
   playDesktopBrandIntro();
   showModelTab('discover');
 }
-function playDesktopBrandIntro(){
-  const splash=$('desktop-brand-intro');
-  if(!splash)return;
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){splash.remove();return;}
+function playDesktopBrandIntro(replay=false){
+  let splash=$('os-intro');
+  const seen=localStorage.getItem('titan-intro-seen')==='true';
+  if(seen&&!replay){splash?.remove();return;}
+  if(!splash){
+    splash=document.createElement('section');
+    splash.className='os-intro';
+    splash.id='os-intro';
+    splash.setAttribute('aria-label','Titan OS startup');
+    splash.innerHTML='<div class="os-intro-title" id="os-intro-title">TITAN OS</div><div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div><div class="os-intro-caption" id="os-intro-caption">LOCAL AI · YOUR DESKTOP</div><button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>';
+    document.body.append(splash);
+    $('intro-skip')?.addEventListener('click',()=>dismissIntro('chat'));
+  }
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    localStorage.setItem('titan-intro-seen','true');
+    splash.remove();
+    return;
+  }
+  splash.classList.remove('is-leaving');
+  document.body.classList.add('titan-intro-playing');
   window.setTimeout(()=>{
     splash.classList.add('is-leaving');
-    window.setTimeout(()=>splash.remove(),680);
-  },2350);
+    window.setTimeout(()=>{
+      splash.remove();
+      document.body.classList.remove('titan-intro-playing');
+      localStorage.setItem('titan-intro-seen','true');
+    },520);
+  },3200);
 }
 function dismissIntro(destination='chat'){
-  const intro=$('intro-screen');
-  if(!intro)return;
+  const intro=$('os-intro');
   localStorage.setItem('titan-intro-seen','true');
-  intro.classList.add('is-leaving');
+  if(intro){
+    intro.classList.add('is-leaving');
+    window.setTimeout(()=>intro.remove(),240);
+  }
+  document.body.classList.remove('titan-intro-playing');
   showView(destination);
-  window.setTimeout(()=>intro.remove(),320);
 }
-function showView(view){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${view}`));document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('page-title').textContent=({chat:'Chat',models:'Model Library',project:'Projects',memory:'Titan Memory',settings:'Settings'})[view]||'Chat';}
-async function loadHardware(){try{state.hardware=await invoke('get_hardware_profile');$('hardware-chip').textContent=`${state.hardware.cpu_name} · ${bytes(state.hardware.total_memory_bytes)} RAM`;$('hardware-details').innerHTML=[['Operating system',`${state.hardware.os} / ${state.hardware.arch}`],['Processor',state.hardware.cpu_name],['CPU cores',state.hardware.cpu_cores],['Total memory',bytes(state.hardware.total_memory_bytes)],['Available memory',bytes(state.hardware.available_memory_bytes)],['Inference devices',esc(state.hardware.inference_devices||'No native accelerator enumerated yet')]].map(([k,v])=>`<div class="hw-row"><span>${k}</span><b>${v}</b></div>`).join('');$('threads').value=Math.max(1,Math.min(Number(state.hardware.cpu_cores)||4,16));if(state.hardware.os==='android'){$('open-project').textContent='Folder picker unavailable';$('open-project').disabled=true;$('open-project-quick').textContent='＋ New Titan project';}const accelerator=/vulkan|cuda|rocm|metal|opencl|gpu|adreno/i.test(state.hardware.inference_devices||'');$('gpu-layers').value=accelerator?'999':'0';}catch(e){$('hardware-chip').textContent='Hardware scan unavailable';toast(String(e));}}
+
+function setModelDiscoveryStatus(message,error=false){
+  const node=$('hf-search-status');
+  if(node){node.textContent=message;node.classList.toggle('is-error',error);}
+}
+function fitLabel(file){
+  const available=Number(state.hardware?.available_memory_bytes)||null;
+  const result=classifyModelFit(file.sizeBytes,available,Number($('ctx-size')?.value||8192));
+  return ({'likely-fit':'Likely to fit · estimate','may-fit-with-limits':'Tight memory budget · estimate','likely-too-large':'Likely too large · estimate','unknown':'Compatibility unknown'})[result];
+}
+function formatCount(value){
+  return Number.isFinite(value)?new Intl.NumberFormat().format(value):'Unknown';
+}
+function renderHuggingFaceResults(){
+  const root=$('hf-model-results');
+  if(!root)return;
+  if(!state.hfModels.length){
+    root.innerHTML='<div class="empty-line">No public GGUF models matched this search. Try another model name or publisher.</div>';
+    return;
+  }
+  root.innerHTML=state.hfModels.map(model=>{
+    const status=model.gated===true?'Gated':'Public metadata';
+    const params=model.parameters||'Parameter count unknown';
+    const license=model.license||'License not listed';
+    return \`<article class="hf-model-card">
+      <div class="hf-model-card-top"><span class="model-symbol">⬡</span><span class="hf-model-source">\${esc(status)}</span></div>
+      <h3>\${esc(model.id||'Unknown repository')}</h3>
+      <p class="hf-model-author">\${esc(model.author||'Unknown publisher')} · \${esc(params)}</p>
+      <div class="hf-model-meta"><span>\${esc(model.pipelineTag||'Task unknown')}</span><span>\${esc(license)}</span></div>
+      <div class="hf-model-stats"><span>\${formatCount(model.downloads)} downloads</span><span>\${formatCount(model.likes)} likes</span></div>
+      <button class="button secondary wide" type="button" data-open-hf-model="\${esc(model.id)}">View GGUF files</button>
+    </article>\`;
+  }).join('');
+  root.querySelectorAll('[data-open-hf-model]').forEach(button=>button.addEventListener('click',()=>openHuggingFaceModel(button.dataset.openHfModel)));
+}
+async function searchHuggingFace(event,automatic=false){
+  if(event?.preventDefault)event.preventDefault();
+  const query=$('hf-search-input')?.value?.trim()||'';
+  const button=$('hf-search-button');
+  if(button)button.disabled=true;
+  setModelDiscoveryStatus('Contacting the public Hugging Face Hub…');
+  try{
+    const rows=await invoke('hf_search_models',{query,limit:36});
+    state.hfModels=(rows||[]).map(normalizeHuggingFaceModel).filter(model=>model.id);
+    renderHuggingFaceResults();
+    setModelDiscoveryStatus(\`Received \${state.hfModels.length} real public repository records from Hugging Face. Repository details and individual files are loaded on demand.\`);
+  }catch(error){
+    state.hfModels=[];
+    renderHuggingFaceResults();
+    setModelDiscoveryStatus(String(error),true);
+    if(!automatic)toast(String(error));
+  }finally{if(button)button.disabled=false;}
+}
+async function openHuggingFaceModel(repoId){
+  if(!repoId)return;
+  state.hfSelectedRepo=repoId;
+  $('hf-model-detail').hidden=false;
+  $('hf-detail-title').textContent=repoId;
+  $('hf-detail-subtitle').textContent='Loading repository file list from the public Hugging Face Hub…';
+  $('hf-file-list').innerHTML='<div class="empty-line">Loading actual repository files…</div>';
+  try{
+    const rows=await invoke('hf_model_files',{repoId});
+    state.hfFiles=normalizeGgufFiles(rows||[]);
+    $('hf-detail-subtitle').textContent=\`\${state.hfFiles.length} GGUF files found in \${repoId}. Select the quantization and size that fit your device.\`;
+    renderHuggingFaceFiles();
+  }catch(error){
+    state.hfFiles=[];
+    $('hf-detail-subtitle').textContent=String(error);
+    $('hf-file-list').innerHTML=\`<div class="empty-line error-text">\${esc(error.message||error)}</div>\`;
+  }
+}
+function renderHuggingFaceFiles(){
+  const root=$('hf-file-list');
+  if(!root)return;
+  if(!state.hfFiles.length){
+    root.innerHTML='<div class="empty-line">No GGUF files were returned for this repository. It may not contain GGUF weights, or its file list is not public.</div>';
+    return;
+  }
+  root.innerHTML=state.hfFiles.map(file=>{
+    const estimate=file.sizeBytes?bytes(file.sizeBytes):'File size unavailable';
+    const fit=fitLabel(file);
+    return \`<article class="hf-file-row">
+      <div class="hf-file-description"><b>\${esc(file.path)}</b><small>\${estimate} · \${esc(file.quantization||'Quantization unknown')} · \${esc(fit)}</small></div>
+      <button class="button primary" type="button" data-download-hf-file="\${esc(file.path)}">Download GGUF</button>
+    </article>\`;
+  }).join('');
+  root.querySelectorAll('[data-download-hf-file]').forEach(button=>button.addEventListener('click',()=>startHuggingFaceDownload(state.hfSelectedRepo,button.dataset.downloadHfFile)));
+}
+async function startHuggingFaceDownload(repoId,filename){
+  if(!confirm(\`Download this public GGUF model into Titan's local model library?\\n\\nRepository: \${repoId}\\nFile: \${filename}\\n\\nThe download can be several gigabytes and will use disk space on this device.\`))return;
+  try{
+    await invoke('download_hf_model_file',{repoId,filename});
+    showModelTab('downloads');
+    await refreshModelDownloads();
+    toast('Model download started.');
+  }catch(error){toast(String(error));}
+}
+function renderDownloadList(){
+  const root=$('download-list');
+  if(!root)return;
+  if($('download-count'))$('download-count').textContent=String(state.downloads.length);
+  if(!state.downloads.length){
+    root.innerHTML='<div class="empty-line">No downloads yet. Discover a public GGUF repository and choose a file.</div>';
+    return;
+  }
+  root.innerHTML=state.downloads.map(download=>{
+    const total=download.totalBytes||0;
+    const ratio=total?Math.min(100,download.downloadedBytes/total*100):0;
+    const progress=total?\`\${ratio.toFixed(1)}%\`:\`\${bytes(download.downloadedBytes)} downloaded\`;
+    const speed=download.speedBytesPerSec? \`\${bytes(download.speedBytesPerSec)}/s\`:'';
+    const actions=download.status==='downloading'
+      ? \`<button type="button" data-pause-download="\${esc(download.id)}">Pause</button><button type="button" data-cancel-download="\${esc(download.id)}">Cancel</button>\`
+      : ['paused','failed'].includes(download.status)
+        ? \`<button type="button" data-resume-download="\${esc(download.id)}">Resume</button><button type="button" data-cancel-download="\${esc(download.id)}">Cancel</button>\`
+        : '';
+    return \`<article class="download-row">
+      <div class="download-row-head"><div><b>\${esc(download.filename)}</b><small>\${esc(download.repoId)}</small></div><span class="download-state download-\${esc(download.status)}">\${esc(download.status)}</span></div>
+      <div class="download-progress-track"><span style="width:\${ratio}%"></span></div>
+      <div class="download-row-foot"><span>\${progress}\${speed?' · '+speed:''}</span><div>\${actions}</div></div>
+      \${download.error?\`<p class="download-error">\${esc(download.error)}</p>\`:''}
+    </article>\`;
+  }).join('');
+  root.querySelectorAll('[data-pause-download]').forEach(button=>button.addEventListener('click',()=>controlModelDownload('pause_hf_download',button.dataset.pauseDownload)));
+  root.querySelectorAll('[data-resume-download]').forEach(button=>button.addEventListener('click',()=>controlModelDownload('resume_hf_download',button.dataset.resumeDownload)));
+  root.querySelectorAll('[data-cancel-download]').forEach(button=>button.addEventListener('click',()=>controlModelDownload('cancel_hf_download',button.dataset.cancelDownload)));
+}
+async function controlModelDownload(command,id){
+  try{await invoke(command,{id});await refreshModelDownloads();}catch(error){toast(String(error));}
+}
+async function refreshModelDownloads(){
+  try{
+    state.downloads=await invoke('list_hf_downloads');
+    renderDownloadList();
+    const hasActive=state.downloads.some(item=>['queued','downloading'].includes(item.status));
+    if(hasActive&&!state.downloadTimer){
+      state.downloadTimer=window.setInterval(()=>refreshModelDownloads(),850);
+    }else if(!hasActive&&state.downloadTimer){
+      window.clearInterval(state.downloadTimer);
+      state.downloadTimer=null;
+    }
+    if(state.downloads.some(item=>item.status==='completed'))await refreshModels();
+  }catch(error){if($('download-list'))$('download-list').innerHTML=\`<div class="empty-line error-text">\${esc(error.message||error)}</div>\`;}
+}
+async function runBenchmark(){
+  if(!state.loaded){toast('Load a local model before benchmarking.');showView('models');showModelTab('installed');return;}
+  const button=$('run-benchmark');
+  button.disabled=true;
+  $('benchmark-status').textContent='Running a short prompt through the active local model…';
+  $('benchmark-results').innerHTML='';
+  const started=performance.now();
+  try{
+    const result=await invoke('native_chat',{messages:[{role:'user',content:'Reply with a short sentence confirming that the local model is running.'}],tools:[],maxTokens:128});
+    const elapsed=performance.now()-started;
+    const usage=result.usage||{};
+    const completion=Number(usage.completion_tokens)||null;
+    const prompt=Number(usage.prompt_tokens)||null;
+    const tokensPerSecond=completion&&elapsed>0?completion/(elapsed/1000):null;
+    const rows=[
+      ['Total request latency',\`\${(elapsed/1000).toFixed(2)} s\`],
+      ['Prompt tokens',prompt??'Not reported by runtime'],
+      ['Generated tokens',completion??'Not reported by runtime'],
+      ['Generation speed',tokensPerSecond?\`\${tokensPerSecond.toFixed(2)} tokens/s\`:'Not reported by runtime'],
+      ['Active model',$('composer-model').textContent],
+      ['Measurement','Single local request · not a standardized benchmark']
+    ];
+    $('benchmark-results').innerHTML=rows.map(([label,value])=>\`<div class="benchmark-result"><span>\${esc(label)}</span><b>\${esc(value)}</b></div>\`).join('');
+    $('benchmark-status').textContent='Benchmark completed using the currently loaded local model.';
+  }catch(error){$('benchmark-status').textContent=String(error);toast(String(error));}
+  finally{button.disabled=!state.loaded;}
+}
+
+function showView(view){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${view}`));
+  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  $('page-title').textContent=({chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'AI Tools',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Agent Chat';
+}
+function applyTheme(theme){
+  state.theme=theme==='dark'?'dark':'light';
+  document.body.dataset.theme=state.theme;
+  localStorage.setItem('titan-theme',state.theme);
+  const next=state.theme==='dark'?'light':'dark';
+  const label=next==='dark'?'Dark mode':'Light mode';
+  if($('theme-toggle')){$('theme-toggle').textContent=label;$('theme-toggle').setAttribute('aria-label',`Switch to ${next} theme`);}
+  if($('settings-theme-toggle'))$('settings-theme-toggle').textContent=`Switch to ${next} theme`;
+}
+function toggleTheme(){applyTheme(state.theme==='dark'?'light':'dark');}
+function showModelTab(tab){
+  state.activeModelTab=tab;
+  document.querySelectorAll('[data-model-tab]').forEach(button=>{
+    const active=button.dataset.modelTab===tab;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-selected',String(active));
+  });
+  ['discover','installed','downloads'].forEach(name=>{
+    const panel=$(`model-tab-${name}`);
+    if(panel){panel.hidden=name!==tab;panel.classList.toggle('active',name===tab);}
+  });
+  if(tab==='installed')refreshModels().catch(error=>toast(String(error)));
+  if(tab==='downloads')refreshModelDownloads().catch(error=>toast(String(error)));
+  if(tab==='discover'&&state.hfModels.length===0)searchHuggingFace('',true).catch(error=>toast(String(error)));
+}
+async function loadHardware(){
+  try{
+    state.hardware=await invoke('get_hardware_profile');
+    const h=state.hardware;
+    $('hardware-chip').textContent=`${h.cpu_name} · ${bytes(h.total_memory_bytes)} RAM`;
+    const rows=[
+      ['Operating system',`${h.os} / ${h.arch}`],
+      ['Processor',h.cpu_name],
+      ['Physical cores',h.physical_cpu_cores??'Unknown'],
+      ['Logical threads',h.logical_cpu_threads??h.cpu_cores??'Unknown'],
+      ['CPU usage',Number.isFinite(h.cpu_usage_percent)?`${h.cpu_usage_percent.toFixed(1)}%`:'Unavailable'],
+      ['Installed memory',bytes(h.total_memory_bytes)],
+      ['Used memory',bytes(h.used_memory_bytes)],
+      ['Available memory',bytes(h.available_memory_bytes)],
+      ['Inference backend',h.gpu_backend_status||'Status unavailable'],
+      ['llama.cpp devices',h.inference_devices||'Not reported']
+    ];
+    for(const [index,gpu] of (h.gpu_devices||[]).entries()){
+      rows.push([`GPU ${index+1}`,gpu.name]);
+      rows.push([`GPU ${index+1} vendor / VRAM`,`${gpu.vendor} · ${gpu.dedicated_memory_bytes?bytes(gpu.dedicated_memory_bytes):'VRAM unavailable'}`]);
+      rows.push([`GPU ${index+1} driver / detection`,`${gpu.driver_version||'Driver unknown'} · ${gpu.detection_method}`]);
+      rows.push([`GPU ${index+1} inference`,gpu.inference_supported?'Backend supported':'Detected only · no GPU inference in this build']);
+    }
+    if(!(h.gpu_devices||[]).length)rows.push(['GPU inventory','No GPU device could be enumerated by the operating system']);
+    $('hardware-details').innerHTML=rows.map(([key,value])=>`<div class="hw-row"><span>${esc(key)}</span><b>${esc(value)}</b></div>`).join('');
+    if($('threads'))$('threads').value=Math.max(1,Math.min(Number(h.logical_cpu_threads||h.cpu_cores)||4,32));
+    if(h.os==='android'){
+      $('open-project').textContent='Folder picker unavailable';
+      $('open-project').disabled=true;
+      $('open-project-quick').textContent='＋ New Titan project';
+    }
+    state.gpuLayers=0;
+  }catch(error){
+    $('hardware-chip').textContent='Hardware scan unavailable';
+    if($('hardware-details'))$('hardware-details').innerHTML=`<div class="empty-line">${esc(error.message||error)}</div>`;
+    toast(String(error));
+  }
+}
 async function refreshModels(){state.models=await invoke('list_models');renderModels();}
-function renderModels(){const list=$('model-list');if(!state.models.length){list.innerHTML='<div class="empty-line">No models imported yet. Add a GGUF file to get started.</div>';$('load-model').disabled=true;return;}list.innerHTML=state.models.map(m=>`<button class="model-item ${state.selectedModel===m.file_name?'selected':''}" data-model="${esc(m.file_name)}"><span class="model-symbol">⬡</span><span><b>${esc(m.display_name)}</b><small>${bytes(m.size_bytes)} · GGUF · local storage</small></span><i>${state.selectedModel===m.file_name?'✓':'○'}</i></button>`).join('');list.querySelectorAll('[data-model]').forEach(b=>b.addEventListener('click',()=>{state.selectedModel=b.dataset.model;renderModels();}));$('load-model').disabled=!state.selectedModel;}
+function renderModels(){
+  const list=$('model-list');
+  if(!list)return;
+  if($('installed-count'))$('installed-count').textContent=String(state.models.length);
+  if(!state.models.length){
+    list.innerHTML='<div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div>';
+    $('load-model').disabled=true;
+    return;
+  }
+  list.innerHTML=state.models.map(model=>`<div class="model-item-wrap">
+    <button class="model-item ${state.selectedModel===model.file_name?'selected':''}" data-model="${esc(model.file_name)}" type="button">
+      <span class="model-symbol">⬡</span><span><b>${esc(model.display_name)}</b><small>${bytes(model.size_bytes)} · GGUF · local device</small></span><i>${state.selectedModel===model.file_name?'✓':'○'}</i>
+    </button><button class="model-delete" type="button" data-delete-model="${esc(model.file_name)}" aria-label="Delete ${esc(model.display_name)}">Delete</button>
+  </div>`).join('');
+  list.querySelectorAll('[data-model]').forEach(button=>button.addEventListener('click',()=>{
+    state.selectedModel=button.dataset.model;
+    renderModels();
+  }));
+  list.querySelectorAll('[data-delete-model]').forEach(button=>button.addEventListener('click',async()=>{
+    const filename=button.dataset.deleteModel;
+    const model=state.models.find(item=>item.file_name===filename);
+    if(!confirm(`Delete local model "${model?.display_name||filename}" from Titan storage? This cannot be undone.`))return;
+    try{
+      if(state.loaded&&state.selectedModel===filename)await stopRuntime();
+      await invoke('delete_local_model',{fileName:filename});
+      if(state.selectedModel===filename)state.selectedModel='';
+      await refreshModels();
+      toast('Local model deleted.');
+    }catch(error){toast(String(error));}
+  }));
+  $('load-model').disabled=!state.selectedModel||state.loaded;
+}
 async function importModel(){
   let handle=null, transfer=null;
   try{
