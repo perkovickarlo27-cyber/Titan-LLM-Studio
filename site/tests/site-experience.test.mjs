@@ -63,11 +63,11 @@ test('the website keeps strict static-site security headers', () => {
 });
 
 
-test('the website uses credited web-sourced photography rather than generated hero artwork', async () => {
-  assert.match(html, /images\.unsplash\.com\/photo-1603025832572-c5ba1fb6be8b/);
-  assert.match(html, /unsplash\.com\/license/);
-  assert.match(html, /commons\.wikimedia\.org\/wiki\/File:Cpu_1\.jpg/);
-  assert.match(await read('../IMAGE-CREDITS.md'), /Unsplash License/);
+test('the hero shows one focused Titan workspace preview instead of scattered stock photography', () => {
+  assert.match(html, /class="preview-window"/);
+  assert.match(html, /class="preview-workspace"/);
+  assert.match(html, /class="preview-tool"/);
+  assert.doesNotMatch(html, /images\.unsplash\.com|upload\.wikimedia\.org/);
 });
 
 test('the website has multiple purposeful image, hover and staggered motion interactions', () => {
@@ -78,4 +78,18 @@ test('the website has multiple purposeful image, hover and staggered motion inte
   assert.match(css, /--reveal-delay/);
   assert.match(js, /item\.style\.setProperty\('--reveal-delay'/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+});
+
+test('all seven exact platform targets are represented and the release status reports package counts', async () => {
+  const manifest = JSON.parse(await read('../release-manifest.json'));
+  const expected = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
+  assert.deepEqual(Object.keys(manifest.assets).sort(), expected.sort());
+  assert.match(js, /SUPPORTED_PLATFORMS/);
+  assert.match(js, /\$\{published\}\/7 platform builds/);
+  assert.match(html, /data-release-state="macos-arm64"/);
+});
+test('scroll reveals stay sharp and card hover does not make the layout jump', () => {
+  assert.match(css, /\.js-motion \.reveal\{opacity:0;filter:none!important/);
+  assert.match(css, /\.js-motion \.reveal\.is-visible\{opacity:1;filter:none!important/);
+  assert.match(css, /\.capability:hover,\.capability-grid>\.capability:hover\{transform:none/);
 });

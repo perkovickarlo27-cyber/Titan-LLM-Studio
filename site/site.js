@@ -3,6 +3,7 @@ import { platformLabels, platformFromHints } from './platform-detect.js';
 import { safeExternalDownloadUrl } from './download-safety.js';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
 
 async function detectDevice() {
   const hints = { platform: navigator.userAgentData?.platform || navigator.platform || '' };
@@ -44,13 +45,14 @@ function isVerifiedAsset(asset) {
 function updateReleaseStatus(manifest, unavailable = false) {
   const root = $('release-status');
   if (!root) return;
-  const published = Object.values(manifest?.assets || {}).filter(isVerifiedAsset).length;
+  const published = SUPPORTED_PLATFORMS.filter(key => isVerifiedAsset(manifest?.assets?.[key])).length;
+  const alternates = Object.values(manifest?.alternates || {}).flat().filter(isVerifiedAsset).length;
   const version = manifest?.version ? `Version ${manifest.version}` : 'Preview release';
   root.classList.toggle('is-available', published > 0);
   root.classList.toggle('is-error', unavailable);
   root.querySelector('span').textContent = unavailable
     ? 'Could not load release information · refresh to retry'
-    : `${version} · ${published ? `${published} verified installer target${published === 1 ? '' : 's'} available` : 'no public installers published yet'}`;
+    : `${version} · ${published}/7 platform builds · ${published + alternates} verified installer packages`;
 }
 
 function updateCompatibilityStatuses(manifest, unavailable = false) {
@@ -172,7 +174,7 @@ async function init() {
   try {
     manifest = await loadJson('release-manifest.json');
   } catch {
-    manifest = { version: '3.0.0-alpha.5', assets: {}, alternates: {} };
+    manifest = { version: '3.0.0-alpha.6', assets: {}, alternates: {} };
     manifestUnavailable = true;
   }
   try {

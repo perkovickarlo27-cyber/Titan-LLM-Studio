@@ -1,12 +1,12 @@
-TITAN LLM STUDIO WEBSITE — 3.0.0-alpha.5
+TITAN LLM STUDIO WEBSITE — 3.0.0-alpha.6
 
 STATIC WEBSITE
 No frontend framework build is needed for the website-only package. Run prepare-site.mjs before deployment to generate repository links and SEO metadata.
 
 INCLUDED
 - index.html — product page, OS/CPU recommendation, compatibility matrix and FAQ
-- site.css — responsive light monochrome design, larger readable typography and restrained motion
-- site.js — intro sequence, navigation, platform matching, release lookup and checksum-gated downloads
+- site.css — responsive monochrome design system, readable typography and purposeful motion
+- site.js — intro sequence, section navigation, seven-platform matching, release lookup and checksum-gated downloads
 - platform-detect.js — conservative operating-system and CPU-architecture detection
 - download-safety.js — HTTPS release URL validation
 - release-manifest.json — populated only from verified GitHub release assets and SHA-256 sidecars
@@ -33,6 +33,6 @@ APP ICON
 The desktop app uses the same black brain-to-processor mark. Windows gets icon.ico, macOS icon.icns, and Linux gets PNG icons. The OS-visible product and shortcut name is Titan LLM Studio.
 
 IMAGE SOURCES
-The brand mark and app icon are derived from the user-provided Titan logo. The CPU hero photo is sourced from Wikimedia Commons / Pixabay and credited CC0 1.0 in IMAGE-CREDITS.md.
+The hero uses a CSS/HTML product-workspace preview and the Titan brand mark. No stock photography is used in the hero.
 
 This website-only package excludes native app source, CI workflows, Rust/C++ runtime and compiled desktop installers.
