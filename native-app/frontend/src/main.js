@@ -194,14 +194,14 @@ function renderHuggingFaceResults(){
     const status=model.gated===true?'Gated':'Public metadata';
     const params=model.parameters||'Parameter count unknown';
     const license=model.license||'License not listed';
-    return \`<article class="hf-model-card">
-      <div class="hf-model-card-top"><span class="model-symbol">⬡</span><span class="hf-model-source">\${esc(status)}</span></div>
-      <h3>\${esc(model.id||'Unknown repository')}</h3>
-      <p class="hf-model-author">\${esc(model.author||'Unknown publisher')} · \${esc(params)}</p>
-      <div class="hf-model-meta"><span>\${esc(model.pipelineTag||'Task unknown')}</span><span>\${esc(license)}</span></div>
-      <div class="hf-model-stats"><span>\${formatCount(model.downloads)} downloads</span><span>\${formatCount(model.likes)} likes</span></div>
-      <button class="button secondary wide" type="button" data-open-hf-model="\${esc(model.id)}">View GGUF files</button>
-    </article>\`;
+    return `<article class="hf-model-card">
+      <div class="hf-model-card-top"><span class="model-symbol">⬡</span><span class="hf-model-source">${esc(status)}</span></div>
+      <h3>${esc(model.id||'Unknown repository')}</h3>
+      <p class="hf-model-author">${esc(model.author||'Unknown publisher')} · ${esc(params)}</p>
+      <div class="hf-model-meta"><span>${esc(model.pipelineTag||'Task unknown')}</span><span>${esc(license)}</span></div>
+      <div class="hf-model-stats"><span>${formatCount(model.downloads)} downloads</span><span>${formatCount(model.likes)} likes</span></div>
+      <button class="button secondary wide" type="button" data-open-hf-model="${esc(model.id)}">View GGUF files</button>
+    </article>`;
   }).join('');
   root.querySelectorAll('[data-open-hf-model]').forEach(button=>button.addEventListener('click',()=>openHuggingFaceModel(button.dataset.openHfModel)));
 }
@@ -215,7 +215,7 @@ async function searchHuggingFace(event,automatic=false){
     const rows=await invoke('hf_search_models',{query,limit:36});
     state.hfModels=(rows||[]).map(normalizeHuggingFaceModel).filter(model=>model.id);
     renderHuggingFaceResults();
-    setModelDiscoveryStatus(\`Received \${state.hfModels.length} real public repository records from Hugging Face. Repository details and individual files are loaded on demand.\`);
+    setModelDiscoveryStatus(`Received ${state.hfModels.length} real public repository records from Hugging Face. Repository details and individual files are loaded on demand.`);
   }catch(error){
     state.hfModels=[];
     renderHuggingFaceResults();
@@ -233,12 +233,12 @@ async function openHuggingFaceModel(repoId){
   try{
     const rows=await invoke('hf_model_files',{repoId});
     state.hfFiles=normalizeGgufFiles(rows||[]);
-    $('hf-detail-subtitle').textContent=\`\${state.hfFiles.length} GGUF files found in \${repoId}. Select the quantization and size that fit your device.\`;
+    $('hf-detail-subtitle').textContent=`${state.hfFiles.length} GGUF files found in ${repoId}. Select the quantization and size that fit your device.`;
     renderHuggingFaceFiles();
   }catch(error){
     state.hfFiles=[];
     $('hf-detail-subtitle').textContent=String(error);
-    $('hf-file-list').innerHTML=\`<div class="empty-line error-text">\${esc(error.message||error)}</div>\`;
+    $('hf-file-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
   }
 }
 function renderHuggingFaceFiles(){
@@ -251,15 +251,15 @@ function renderHuggingFaceFiles(){
   root.innerHTML=state.hfFiles.map(file=>{
     const estimate=file.sizeBytes?bytes(file.sizeBytes):'File size unavailable';
     const fit=fitLabel(file);
-    return \`<article class="hf-file-row">
-      <div class="hf-file-description"><b>\${esc(file.path)}</b><small>\${estimate} · \${esc(file.quantization||'Quantization unknown')} · \${esc(fit)}</small></div>
-      <button class="button primary" type="button" data-download-hf-file="\${esc(file.path)}">Download GGUF</button>
-    </article>\`;
+    return `<article class="hf-file-row">
+      <div class="hf-file-description"><b>${esc(file.path)}</b><small>${estimate} · ${esc(file.quantization||'Quantization unknown')} · ${esc(fit)}</small></div>
+      <button class="button primary" type="button" data-download-hf-file="${esc(file.path)}">Download GGUF</button>
+    </article>`;
   }).join('');
   root.querySelectorAll('[data-download-hf-file]').forEach(button=>button.addEventListener('click',()=>startHuggingFaceDownload(state.hfSelectedRepo,button.dataset.downloadHfFile,button.dataset.downloadHfSha256||'')));
 }
 async function startHuggingFaceDownload(repoId,filename,expectedSha256=''){
-  if(!confirm(\`Download this public GGUF model into Titan's local model library?\\n\\nRepository: \${repoId}\\nFile: \${filename}\\n\\nThe download can be several gigabytes and will use disk space on this device.\`))return;
+  if(!confirm(`Download this public GGUF model into Titan's local model library?\\n\\nRepository: ${repoId}\\nFile: ${filename}\\n\\nThe download can be several gigabytes and will use disk space on this device.`))return;
   try{
     await invoke('download_hf_model_file',{repoId,filename,expectedSha256:expectedSha256||null});
     showModelTab('downloads');
@@ -278,19 +278,19 @@ function renderDownloadList(){
   root.innerHTML=state.downloads.map(download=>{
     const total=download.totalBytes||0;
     const ratio=total?Math.min(100,download.downloadedBytes/total*100):0;
-    const progress=total?\`\${ratio.toFixed(1)}%\`:\`\${bytes(download.downloadedBytes)} downloaded\`;
-    const speed=download.speedBytesPerSec? \`\${bytes(download.speedBytesPerSec)}/s\`:'';
+    const progress=total?`${ratio.toFixed(1)}%`:`${bytes(download.downloadedBytes)} downloaded`;
+    const speed=download.speedBytesPerSec? `${bytes(download.speedBytesPerSec)}/s`:'';
     const actions=download.status==='downloading'
-      ? \`<button type="button" data-pause-download="\${esc(download.id)}">Pause</button><button type="button" data-cancel-download="\${esc(download.id)}">Cancel</button>\`
+      ? `<button type="button" data-pause-download="${esc(download.id)}">Pause</button><button type="button" data-cancel-download="${esc(download.id)}">Cancel</button>`
       : ['paused','failed'].includes(download.status)
-        ? \`<button type="button" data-resume-download="\${esc(download.id)}">Resume</button><button type="button" data-cancel-download="\${esc(download.id)}">Cancel</button>\`
+        ? `<button type="button" data-resume-download="${esc(download.id)}">Resume</button><button type="button" data-cancel-download="${esc(download.id)}">Cancel</button>`
         : '';
-    return \`<article class="download-row">
-      <div class="download-row-head"><div><b>\${esc(download.filename)}</b><small>\${esc(download.repoId)}</small></div><span class="download-state download-\${esc(download.status)}">\${esc(download.status)}</span></div>
-      <div class="download-progress-track"><span style="width:\${ratio}%"></span></div>
-      <div class="download-row-foot"><span>\${progress}\${speed?' · '+speed:''}</span><div>\${actions}</div></div>
-      \${download.error?\`<p class="download-error">\${esc(download.error)}</p>\`:''}
-    </article>\`;
+    return `<article class="download-row">
+      <div class="download-row-head"><div><b>${esc(download.filename)}</b><small>${esc(download.repoId)}</small></div><span class="download-state download-${esc(download.status)}">${esc(download.status)}</span></div>
+      <div class="download-progress-track"><span style="width:${ratio}%"></span></div>
+      <div class="download-row-foot"><span>${progress}${speed?' · '+speed:''}</span><div>${actions}</div></div>
+      ${download.error?`<p class="download-error">${esc(download.error)}</p>`:''}
+    </article>`;
   }).join('');
   root.querySelectorAll('[data-pause-download]').forEach(button=>button.addEventListener('click',()=>controlModelDownload('pause_hf_download',button.dataset.pauseDownload)));
   root.querySelectorAll('[data-resume-download]').forEach(button=>button.addEventListener('click',()=>controlModelDownload('resume_hf_download',button.dataset.resumeDownload)));
@@ -333,14 +333,14 @@ async function runBenchmark(){
     const prompt=Number(usage.prompt_tokens)||null;
     const tokensPerSecond=completion&&elapsed>0?completion/(elapsed/1000):null;
     const rows=[
-      ['Total request latency',\`\${(elapsed/1000).toFixed(2)} s\`],
+      ['Total request latency',`${(elapsed/1000).toFixed(2)} s`],
       ['Prompt tokens',prompt??'Not reported by runtime'],
       ['Generated tokens',completion??'Not reported by runtime'],
-      ['Generation speed',tokensPerSecond?\`\${tokensPerSecond.toFixed(2)} tokens/s\`:'Not reported by runtime'],
+      ['Generation speed',tokensPerSecond?`${tokensPerSecond.toFixed(2)} tokens/s`:'Not reported by runtime'],
       ['Active model',$('composer-model').textContent],
       ['Measurement','Single local request · not a standardized benchmark']
     ];
-    $('benchmark-results').innerHTML=rows.map(([label,value])=>\`<div class="benchmark-result"><span>\${esc(label)}</span><b>\${esc(value)}</b></div>\`).join('');
+    $('benchmark-results').innerHTML=rows.map(([label,value])=>`<div class="benchmark-result"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
     $('benchmark-status').textContent='Benchmark completed using the currently loaded local model.';
   }catch(error){$('benchmark-status').textContent=String(error);toast(String(error));}
   finally{button.disabled=!state.loaded;}
@@ -488,7 +488,7 @@ async function loadModel(automatic=false){
     const estimate=estimateModelMemory(Number(selected?.size_bytes)||null,context);
     const available=Number(state.hardware?.available_memory_bytes)||0;
     if(available&&estimate.totalBytes&&estimate.totalBytes>available*0.9){
-      const warning=\`This model may exceed currently available RAM.\\n\\nModel file: \${bytes(selected?.size_bytes||0)}\\nEstimated working set: \${bytes(estimate.totalBytes)}\\nAvailable RAM: \${bytes(available)}\\n\\nThe estimate is approximate and does not guarantee the model will load.\`;
+      const warning=`This model may exceed currently available RAM.\\n\\nModel file: ${bytes(selected?.size_bytes||0)}\\nEstimated working set: ${bytes(estimate.totalBytes)}\\nAvailable RAM: ${bytes(available)}\\n\\nThe estimate is approximate and does not guarantee the model will load.`;
       if(automatic){$('runtime-status').textContent='Warm start skipped: the estimated model working set is above the safe memory budget.';return;}
       if(!confirm(warning))return;
     }
@@ -507,11 +507,11 @@ async function loadModel(automatic=false){
     });
     state.loaded=true;
     localStorage.setItem('titan-last-model',state.selectedModel);
-    $('runtime-status').textContent=\`\${result.model_name} loaded · \${result.backend} · \${result.startup_ms} ms\`;
+    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms`;
     $('side-dot').classList.add('live');
     $('side-runtime').textContent='Runtime ready';
     $('composer-model').textContent=result.model_name;
-    $('chat-subtitle').textContent=\`\${result.model_name} · \${result.backend} · running locally\`;
+    $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
     $('stop-runtime').disabled=false;
     $('run-benchmark').disabled=false;
     toast('Local model loaded and runtime health-checked.');
@@ -714,7 +714,7 @@ async function sendMessage(event){
   }
 }
 function systemPrompt(){
-  return \`You are Titan, a capable local AI software and research agent inside Titan LLM Studio. Your job is to complete real tasks on the user's device, not merely describe how to do them.
+  return `You are Titan, a capable local AI software and research agent inside Titan LLM Studio. Your job is to complete real tasks on the user's device, not merely describe how to do them.
 
 You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, and discovering public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
 
@@ -746,7 +746,7 @@ PROJECT SAFETY:
 
 If the model supports native function calls, call the listed functions directly. If it does not, emit exactly one JSON tool request using this format and a valid listed tool name:
 <titan_tool_call>{"name":"project_list_tree","arguments":{}}</titan_tool_call>
-Do not wrap a tool request in a markdown code fence. After a tool result, continue the task rather than repeating the same call. If the task cannot be completed because a model or runtime lacks a capability, state that limitation and offer the strongest working alternative.\`;
+Do not wrap a tool request in a markdown code fence. After a tool result, continue the task rather than repeating the same call. If the task cannot be completed because a model or runtime lacks a capability, state that limitation and offer the strongest working alternative.`;
 }
 async function buildProjectPreflight(userText){
   if(!state.projectOpen||!/(project|folder|repository|repo|codebase|source|files|file|build|create|review|inspect|analyse|analyze|edit|change|fix)/i.test(userText))return '';
