@@ -6,7 +6,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, engineRunning: false, engineStatus: null, agentSteps: [], agentWorking: false, effort: 'balanced', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -16,7 +16,7 @@ const TOOL_DEFS = [
   ['project_rename_file','Rename or move a project file to another relative path.',{type:'object',properties:{from:{type:'string'},to:{type:'string'}},required:['from','to'],additionalProperties:false}],
   ['project_delete_file','Delete a project file. Titan makes a backup rather than permanently removing it.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
   ['project_create_folder','Create a folder inside the opened project.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
-  ['local_model_discover','Scan common LM Studio and Hugging Face model folders, Ollama manifests, and user-selected local folders for valid GGUF files. This is read-only.',{type:'object',properties:{},additionalProperties:false}],
+  ['local_model_discover','Scan known GGUF folders, the Hugging Face cache and folders selected by the user. This is read-only.',{type:'object',properties:{},additionalProperties:false}],
   ['local_model_import','Import a GGUF model that Titan has just discovered locally. Ask the user to approve copying the model into Titan storage.',{type:'object',properties:{discovery_id:{type:'string'}},required:['discovery_id'],additionalProperties:false}],
   ['hf_search_models','Search public ungated-capable Hugging Face GGUF repositories without an API key. Returns real public metadata only.',{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}],
   ['hf_model_files','List actual GGUF files available in a public Hugging Face repository. Gated/private repositories are not bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
@@ -125,8 +125,11 @@ function renderShell(){
       <div class="settings-title"><div><h2>Hardware profile</h2><p>CPU, RAM and GPU inventory are read locally. GPU detection does not imply GPU inference support.</p></div><button class="button secondary" id="rescan" type="button">Rescan</button></div>
       <div id="hardware-details" class="hardware-details"></div>
       <div class="settings-divider"></div>
+      <div class="settings-title"><div><h2>Titan Engine</h2><p>Native local model server. Titan starts, checks and stops this process itself.</p></div><button class="button secondary" id="refresh-engine-status" type="button">Check engine</button></div>
+      <div class="engine-diagnostics" id="engine-diagnostics"><span id="engine-diagnostics-status">Checking local engine…</span><pre id="engine-diagnostics-log" hidden></pre></div>
+      <div class="settings-divider"></div>
       <div class="settings-title"><div><h2>Warm start</h2><p>Restore the last model on launch only when the current memory estimate is safe.</p></div><label class="switch"><input type="checkbox" id="warm-start" checked><span></span></label></div>
-      <p class="sub-note">Model weights remain on this device. Titan does not need a cloud AI provider key for local inference or public Hugging Face model discovery.</p>
+      <p class="sub-note">Models and inference stay on this device. Titan does not need a cloud inference provider or a separately installed AI server.</p>
     </div>
   </section><section class="view" id="view-tools">
     <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
@@ -160,7 +163,7 @@ function renderShell(){
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);
   $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');showModelTab(button.dataset.modelTabNav);}));
-  $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
+  $('rescan').addEventListener('click',loadHardware);$('refresh-engine-status').addEventListener('click',()=>refreshRuntimeStatus({silent:false}));$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
   $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));$('settings-theme-toggle').addEventListener('click',toggleTheme);
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
@@ -265,7 +268,7 @@ async function scanLocalModels(){
     state.localScanned=true;
     state.modelFolders=await invoke('list_model_search_folders');
     renderLocalModelDiscovery();
-    $('local-discovery-status').textContent='Scanned LM Studio folders, Ollama manifests, Hugging Face cache and folders you selected. Only verified GGUF weights are shown.';
+    $('local-discovery-status').textContent='Scanned known GGUF folders, the Hugging Face cache and folders you selected. Only verified GGUF weights are shown.';
   }catch(error){
     $('local-discovery-status').textContent=String(error.message||error);
     toast(String(error));
@@ -654,7 +657,8 @@ async function loadModel(automatic=false){
       if(automatic){$('runtime-status').textContent='Warm start skipped: the estimated model working set is above the safe memory budget.';return;}
       if(!confirm(warning))return;
     }
-    $('runtime-status').textContent='Starting the local llama.cpp runtime and loading the model…';
+    if(state.engineRunning)throw new Error('Titan Engine is already running. Stop the current model before loading another one.');
+    $('runtime-status').textContent='Starting Titan Engine and loading the local model…';
     $('load-model').disabled=true;
     const result=await invoke('start_runtime',{
       modelFile:state.selectedModel,
@@ -668,33 +672,34 @@ async function loadModel(automatic=false){
       threads:Number($('threads').value)
     });
     state.loaded=true;
-    
+    state.engineRunning=true;
     localStorage.setItem('titan-last-model',state.selectedModel);
     $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms`;
     $('side-dot').classList.add('live');
-    $('side-runtime').textContent='Runtime ready';
+    $('side-runtime').textContent='Titan Engine ready';
     $('composer-model').textContent=result.model_name;
     $('top-model-chip').textContent=result.model_name;
     $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
     $('stop-runtime').disabled=false;
     $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=false;
-    
+    await refreshRuntimeStatus({silent:true});
     renderDashboard();
-    toast('Local model loaded and runtime health-checked.');
+    toast('Titan Engine is loaded and passed its health check.');
   }catch(error){
     $('runtime-status').textContent=String(error);
+    await refreshRuntimeStatus({silent:true}).catch(()=>{});
     toast(String(error));
-  }finally{$('load-model').disabled=!state.selectedModel||state.loaded;}
+  }finally{$('load-model').disabled=!state.selectedModel||state.engineRunning;}
 }
 async function stopRuntime(){
   try{
     await invoke('stop_runtime');
     state.loaded=false;
-    
-    $('runtime-status').textContent='Runtime stopped.';
+    state.engineRunning=false;
+    $('runtime-status').textContent='Titan Engine stopped.';
     $('side-dot').classList.remove('live');
-    $('side-runtime').textContent='Runtime stopped';
+    $('side-runtime').textContent='Titan Engine stopped';
     $('composer-model').textContent='No model loaded';
     $('top-model-chip').textContent='No model loaded';
     $('chat-subtitle').textContent='Load a local GGUF model to start your private AI session.';
@@ -702,10 +707,53 @@ async function stopRuntime(){
     $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=true;
     $('load-model').disabled=!state.selectedModel;
-    
+    await refreshRuntimeStatus({silent:true});
     renderDashboard();
-    toast('Model unloaded.');
+    toast('Titan Engine stopped.');
   }catch(error){toast(String(error));}
+}
+async function refreshRuntimeStatus({silent=true}={}) {
+  try {
+    const info=await invoke('get_runtime_status');
+    state.engineStatus=info;
+    state.engineRunning=Boolean(info.loaded);
+    state.loaded=Boolean(info.loaded&&info.healthy);
+    const label=info.modelName||'No model loaded';
+    $('side-dot').classList.toggle('live',state.loaded);
+    $('side-runtime').textContent=state.loaded?'Titan Engine ready':(info.loaded?'Titan Engine needs attention':'Titan Engine stopped');
+    $('stop-runtime').disabled=!info.loaded;
+    $('load-model').disabled=!state.selectedModel||Boolean(info.loaded);
+    $('run-benchmark').disabled=!state.loaded;
+    if(state.loaded){
+      $('composer-model').textContent=label;
+      $('top-model-chip').textContent=label;
+      $('chat-subtitle').textContent=`${label} · ${info.backend||'Titan Engine'} · running locally`;
+    }else{
+      $('composer-model').textContent='No model loaded';
+      $('top-model-chip').textContent='No model loaded';
+      $('chat-subtitle').textContent=info.message||'Load a local GGUF model to start your private AI session.';
+    }
+    const message=esc(info.message||'Titan Engine status unavailable.');
+    const log=String(info.diagnostics||'').trim();
+    const statusMarkup=`<span class="engine-status-message ${state.loaded?'is-ready':(info.loaded?'is-warning':'is-stopped')}">${message}</span>${log?`<details class="runtime-diagnostics"><summary>View engine log</summary><pre>${esc(log)}</pre></details>`:''}`;
+    $('runtime-status').innerHTML=statusMarkup;
+    $('engine-diagnostics-status').textContent=info.message||'Titan Engine status unavailable.';
+    const logNode=$('engine-diagnostics-log');
+    logNode.textContent=log;
+    logNode.hidden=!log;
+    logNode.setAttribute('aria-label','Titan Engine diagnostic log');
+    if(!silent&&info.message)toast(info.message);
+    renderDashboard();
+    return info;
+  } catch(error) {
+    const message=String(error?.message||error);
+    $('side-dot').classList.remove('live');
+    $('side-runtime').textContent='Engine status unavailable';
+    $('engine-diagnostics-status').textContent=message;
+    $('runtime-status').textContent=message;
+    if(!silent)toast(message);
+    return null;
+  }
 }
 async function openProject(){
   if(state.hardware?.os==='android'){
@@ -1015,7 +1063,7 @@ async function sendMessage(event){
 function systemPrompt(){
   return `You are Titan, a capable local AI software and research agent inside Titan LLM Studio. Your job is to complete real tasks on the user's device, not merely describe how to do them.
 
-You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, discovering existing local models from LM Studio, Ollama and Hugging Face caches, and browsing public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
+You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, discovering existing GGUF models from selected folders and the Hugging Face cache, and browsing public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
 
 AGENT WORKFLOW:
 1. Understand the requested outcome and inspect the available project context.
@@ -1027,7 +1075,7 @@ AGENT WORKFLOW:
 7. Summarize what was actually completed, which files changed and which tests or commands were not run.
 
 LOCAL MODEL RESEARCH:
-- Use local_model_discover to scan known LM Studio folders, Ollama model manifests, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. An Ollama adapter layer is not silently discarded.
+- Use local_model_discover to scan known GGUF folders, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. An Ollama adapter layer is not silently discarded.
 - Use local_model_import only for a model returned by the latest local_model_discover call, and ask the user to confirm copying it into Titan storage.
 - Use hf_search_models to search actual public Hugging Face GGUF repositories.
 - Use hf_model_files to list real GGUF files in a selected repository.
@@ -1225,6 +1273,8 @@ async function init(){
   renderMemory();
   renderMessages();
   await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
+  await refreshRuntimeStatus({silent:true});
+  setInterval(()=>{if(!state.busy)refreshRuntimeStatus({silent:true});},5000);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.total_memory_bytes||0)>=16*1024*1024*1024;
   $('warm-start').checked=saved===null?safeDefault:saved==='true';
