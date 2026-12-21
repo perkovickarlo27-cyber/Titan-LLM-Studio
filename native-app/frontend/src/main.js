@@ -5,7 +5,7 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -15,6 +15,8 @@ const TOOL_DEFS = [
   ['project_rename_file','Rename or move a project file to another relative path.',{type:'object',properties:{from:{type:'string'},to:{type:'string'}},required:['from','to'],additionalProperties:false}],
   ['project_delete_file','Delete a project file. Titan makes a backup rather than permanently removing it.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
   ['project_create_folder','Create a folder inside the opened project.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
+  ['local_model_discover','Scan common LM Studio and Hugging Face model folders, Ollama manifests, and user-selected local folders for valid GGUF files. This is read-only.',{type:'object',properties:{},additionalProperties:false}],
+  ['local_model_import','Import a GGUF model that Titan has just discovered locally. Ask the user to approve copying the model into Titan storage.',{type:'object',properties:{discovery_id:{type:'string'}},required:['discovery_id'],additionalProperties:false}],
   ['hf_search_models','Search public ungated-capable Hugging Face GGUF repositories without an API key. Returns real public metadata only.',{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}],
   ['hf_model_files','List actual GGUF files available in a public Hugging Face repository. Gated/private repositories are not bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
   ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Pass the actual file size and public LFS SHA-256 from hf_model_files when available; ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'},expected_size_bytes:{type:'integer'},expected_sha256:{type:'string'}},required:['repo_id','filename','expected_size_bytes'],additionalProperties:false}],
@@ -67,7 +69,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>14</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>18</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -89,7 +91,8 @@ function renderShell(){
       </section>
     </section>
     <section class="model-tab-panel" id="model-tab-installed" hidden>
-      <div class="installed-toolbar"><div><h2>Installed models</h2><p>GGUF files found in Titan's local model storage.</p></div><button class="button secondary" id="import-model" type="button">Import local GGUF</button></div>
+      <div class="installed-toolbar"><div><h2>Installed models</h2><p>Titan models already installed, plus local models found in LM Studio, Ollama and Hugging Face caches.</p></div><div class="installed-actions"><button class="button secondary" id="scan-local-models" type="button">Scan local AI</button><button class="button secondary" id="add-model-folder" type="button">Add folder</button><button class="button secondary" id="import-model" type="button">Import GGUF</button></div></div>
+      <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Choose Scan local AI to look in known model directories. Titan never scans the whole disk.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
       <div class="installed-model-layout">
         <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
         <div class="panel model-settings"><span class="eyebrow">LOCAL INFERENCE</span><h2>Runtime settings</h2>
@@ -148,7 +151,7 @@ function renderShell(){
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);
-  $('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
+  $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
   $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));$('settings-theme-toggle').addEventListener('click',toggleTheme);
@@ -216,6 +219,80 @@ function renderDashboard(){
   $('dashboard-gpu').textContent=supported.length?supported.map(device=>device.name).join(', '):'CPU fallback';
   $('dashboard-runtime').textContent=state.loaded?$('composer-model').textContent:'Stopped';
 }
+
+function renderLocalModelDiscovery(){
+  const root=$('local-model-results');
+  if(!root)return;
+  $('local-discovery-count').textContent=\`\${state.localModels.length} found\`;
+  if(!state.localModels.length){
+    root.innerHTML='<div class="empty-line">No compatible GGUF files found in the known or selected model folders. Add another folder or import a GGUF file directly.</div>';
+  }else{
+    root.innerHTML=state.localModels.map(model=>{
+      const source=esc(model.source||'Local folder');
+      const reason=model.importable?'Verified GGUF header · ready to import':esc(model.reason||'This model is not a standalone GGUF file.');
+      const action=model.importable
+        ? \`<button class="button primary" type="button" data-import-discovered-model="\${esc(model.id)}">Import into Titan</button>\`
+        : '<span class="local-model-warning">Not directly importable</span>';
+      return \`<article class="local-model-row">
+        <div class="local-model-main"><span class="model-symbol">⬡</span><div class="local-model-info"><b>\${esc(model.displayName)}</b><small>\${source} · \${bytes(model.sizeBytes)}</small><small class="local-model-path">\${esc(model.path)}</small><small class="local-model-reason">\${reason}</small></div></div>
+        <div class="local-model-action">\${action}</div>
+      </article>\`;
+    }).join('');
+    root.querySelectorAll('[data-import-discovered-model]').forEach(button=>button.addEventListener('click',()=>importDiscoveredLocalModel(button.dataset.importDiscoveredModel)));
+  }
+  const folders=$('model-search-folders');
+  if(folders){
+    folders.innerHTML=state.modelFolders.length?'<span>Additional search folders:</span>'+state.modelFolders.map(path=>\`<div class="model-search-folder"><small>\${esc(path)}</small><button type="button" data-remove-model-folder="\${esc(path)}" aria-label="Remove model search folder">Remove</button></div>\`).join(''):'<span>No additional folders selected.</span>';
+    folders.querySelectorAll('[data-remove-model-folder]').forEach(button=>button.addEventListener('click',()=>removeModelSearchFolder(button.dataset.removeModelFolder)));
+  }
+}
+async function scanLocalModels(){
+  const button=$('scan-local-models');
+  if(button)button.disabled=true;
+  if($('local-discovery-status'))$('local-discovery-status').textContent='Scanning common local AI folders and your selected folders…';
+  try{
+    state.localModels=await invoke('scan_local_models');
+    state.localScanned=true;
+    state.modelFolders=await invoke('list_model_search_folders');
+    renderLocalModelDiscovery();
+    $('local-discovery-status').textContent='Scanned LM Studio folders, Ollama manifests, Hugging Face cache and folders you selected. Only verified GGUF weights are shown.';
+  }catch(error){
+    $('local-discovery-status').textContent=String(error.message||error);
+    toast(String(error));
+  }finally{if(button)button.disabled=false;}
+}
+async function addModelSearchFolder(){
+  try{
+    state.modelFolders=await invoke('add_model_search_folder');
+    state.localScanned=false;
+    await scanLocalModels();
+  }catch(error){
+    if(!String(error).toLowerCase().includes('cancel'))toast(String(error));
+  }
+}
+async function removeModelSearchFolder(path){
+  if(!confirm('Remove this folder from Titan local model discovery? The original folder and files will not be changed.'))return;
+  try{
+    state.modelFolders=await invoke('remove_model_search_folder',{path});
+    state.localScanned=false;
+    await scanLocalModels();
+  }catch(error){toast(String(error));}
+}
+async function importDiscoveredLocalModel(id){
+  const model=state.localModels.find(item=>item.id===id);
+  if(!model)return;
+  if(!model.importable){toast(model.reason||'This model cannot be imported as a standalone GGUF.');return;}
+  const message=\`Import this local model into Titan?\\n\\n\${model.displayName}\\nSource: \${model.source}\\nSize: \${bytes(model.sizeBytes)}\\n\\nTitan will copy the model into its own library. The original file will remain unchanged.\`;
+  if(!confirm(message))return;
+  try{
+    const imported=await invoke('import_discovered_model',{id});
+    state.selectedModel=imported.fileName;
+    await refreshModels();
+    await scanLocalModels();
+    toast(\`Imported \${imported.displayName} into Titan.\`);
+  }catch(error){toast(String(error));}
+}
+
 function setModelDiscoveryStatus(message,error=false){
   const node=$('hf-search-status');
   if(node){node.textContent=message;node.classList.toggle('is-error',error);}
@@ -418,7 +495,7 @@ function showModelTab(tab){
     const panel=$(`model-tab-${name}`);
     if(panel){panel.hidden=name!==tab;panel.classList.toggle('active',name===tab);}
   });
-  if(tab==='installed')refreshModels().catch(error=>toast(String(error)));
+  if(tab==='installed'){refreshModels().catch(error=>toast(String(error)));if(!state.localScanned)scanLocalModels().catch(error=>toast(String(error)));}
   if(tab==='downloads')refreshModelDownloads().catch(error=>toast(String(error)));
   if(tab==='discover'&&state.hfModels.length===0)searchHuggingFace('',true).catch(error=>toast(String(error)));
 }
@@ -777,6 +854,8 @@ AGENT WORKFLOW:
 7. Summarize what was actually completed, which files changed and which tests or commands were not run.
 
 LOCAL MODEL RESEARCH:
+- Use local_model_discover to scan known LM Studio folders, Ollama model manifests, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. An Ollama adapter layer is not silently discarded.
+- Use local_model_import only for a model returned by the latest local_model_discover call, and ask the user to confirm copying it into Titan storage.
 - Use hf_search_models to search actual public Hugging Face GGUF repositories.
 - Use hf_model_files to list real GGUF files in a selected repository.
 - Never claim a model is installed just because it exists on Hugging Face.
@@ -810,7 +889,17 @@ async function runAgentLoop(userText){const projectContext=await buildProjectPre
     if(!calls.length&&msg.content){const fallback=msg.content.match(/<titan_tool_call>\s*([\s\S]*?)\s*<\/titan_tool_call>/i);if(fallback){try{const parsed=JSON.parse(fallback[1]);calls=[{id:crypto.randomUUID(),type:'function',function:{name:parsed.name,arguments:JSON.stringify(parsed.arguments||{})}}];}catch{}}}
     if(!calls.length){lastText=msg.content||lastText;return lastText;}messages.push({role:'assistant',content:msg.content||null,tool_calls:calls});for(const call of calls){if(state.cancelRequested)throw new Error('Generation stopped by the user.');const name=call.function?.name;let args={};try{args=JSON.parse(call.function?.arguments||'{}');}catch{throw new Error(`The model returned invalid arguments for ${name}.`);}const result=await executeTool(name,args);if(state.cancelRequested)throw new Error('Generation stopped by the user.');messages.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result).slice(0,12000)});if(msg.content)lastText=msg.content;}}return lastText||'I reached the tool-call limit for this request. Ask me to continue.';}
 async function executeTool(name,args){const writes=['project_create_file','project_edit_file','project_rename_file','project_delete_file','project_create_folder'];if(writes.includes(name)){const summary=({ 'project_create_file':`Create ${args.path}?`,'project_edit_file':`Replace the contents of ${args.path}?`,'project_rename_file':`Rename ${args.from} → ${args.to}?`,'project_delete_file':`Move ${args.path} to Titan backup (not permanently delete)?`,'project_create_folder':`Create folder ${args.path}?`})[name];if(!state.projectOpen)throw new Error('Open a project folder first.');if(!confirm(`Titan wants to change your project:\n\n${summary}\n\nContinue?`))return {status:'cancelled',message:'The user declined this file operation.'};}
- switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':case 'project_edit_file':return await invoke('project_write_file',{path:args.path,content:args.content});case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'hf_search_models':return (await invoke('hf_search_models',{query:String(args.query||''),limit:20})).map(normalizeHuggingFaceModel);
+ switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':case 'project_edit_file':return await invoke('project_write_file',{path:args.path,content:args.content});case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'local_model_discover':return await scanLocalModels();
+ case 'local_model_import':{
+   const id=String(args.discovery_id||'');
+   const model=state.localModels.find(item=>item.id===id);
+   if(!model||!model.importable)throw new Error(model?.reason||'This discovered local model is no longer available. Scan again.');
+   if(!confirm(`Titan wants to copy this local model into its library:\n\n${model.displayName}\n${model.source}\n${bytes(model.sizeBytes)}\n\nThe original file will not be modified. Continue?`))return {status:'cancelled',message:'The user declined the local model import.'};
+   const imported=await invoke('import_discovered_model',{id});
+   await refreshModels();
+   return imported;
+ }
+ case 'hf_search_models':return (await invoke('hf_search_models',{query:String(args.query||''),limit:20})).map(normalizeHuggingFaceModel);
  case 'hf_model_files':return (await invoke('hf_model_files',{repoId:String(args.repo_id||'')})).map(file=>normalizeGgufFiles([file])[0]).filter(Boolean);
  case 'hf_download_model_file':{
    const repo=String(args.repo_id||''),filename=String(args.filename||'');
