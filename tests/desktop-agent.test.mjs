@@ -263,3 +263,27 @@ test('hardware inventory measures CPU usage over two samples and reports Titan p
   assert.match(rust, /process_memory_bytes/);
   assert.match(frontend, /Titan process memory/);
 });
+
+
+test('Titan Agent exposes real task progress and records native tool execution outcomes', () => {
+  assert.match(frontend, /id="agent-activity"/);
+  assert.match(frontend, /function addAgentStep/);
+  assert.match(frontend, /function updateAgentStep/);
+  assert.match(frontend, /function renderAgentActivity/);
+  assert.match(frontend, /Native tool returned successfully/);
+  assert.match(frontend, /state\.agentWorking=false/);
+  assert.match(frontend, /agentToolLabel/);
+});
+
+test('the agent can discover already-running local Ollama and LM Studio servers', () => {
+  assert.match(frontend, /local_runtime_discover/);
+  assert.match(frontend, /invoke\('discover_local_runtimes'/);
+  assert.match(frontend, /Detect Ollama \/ LM Studio/);
+  assert.match(frontend, /id="refresh-local-runtimes"/);
+});
+
+test('sidebar exposes separate installed-model and downloads workspaces', () => {
+  assert.match(frontend, /data-model-tab-nav="installed"/);
+  assert.match(frontend, /data-model-tab-nav="downloads"/);
+  assert.match(frontend, /id="top-model-chip"/);
+});
