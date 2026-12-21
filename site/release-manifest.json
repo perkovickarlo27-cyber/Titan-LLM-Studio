@@ -7,7 +7,7 @@
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_x86-setup.exe",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_x86-setup.exe",
       "size": "9.2 MB",
-      "sha256": "cbced4be19e3f7d577219d9450a40ae2ccdae581ea108c6064c68fad8496a663",
+      "sha256": "0d41cb60cd6a3cd56ce22787b2feca39a50dfa32ea78218681fd973ab54928bf",
       "status": "published",
       "format": "Windows x86 · 32-bit EXE installer"
     },
@@ -15,7 +15,7 @@
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_x64-setup.exe",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_x64-setup.exe",
       "size": "18.4 MB",
-      "sha256": "8039c6f3215cee75264d67f6eb6a60b34ecb72455ece1d74ea1e81defca53751",
+      "sha256": "1cf9370b27dc78a0a9b4f05aa04e7728a604f60cb553ea6619f9a216eac7c6ee",
       "status": "published",
       "format": "Windows x64 · EXE installer"
     },
@@ -23,7 +23,7 @@
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_arm64-setup.exe",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_arm64-setup.exe",
       "size": "9.0 MB",
-      "sha256": "053588467d91f29c46886478fa9ec80002377d03c90f1e34ba963232ce50a1ad",
+      "sha256": "320d3c05ed4c7113f81e9349be0a505d086f1109b827ea58a196db37993c7932",
       "status": "published",
       "format": "Windows ARM64 · EXE installer"
     },
@@ -31,7 +31,7 @@
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_amd64.AppImage",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_amd64.AppImage",
       "size": "104.6 MB",
-      "sha256": "9755e94fbfaf3a41e9af86a896ccdc6c2549e8c035d3560832d46d78fd9e9f62",
+      "sha256": "bfb7e5da7171828c9a14ab2da9dfb25354e71172095f6ea75022de42c7819c95",
       "status": "published",
       "format": "Linux x64 · AppImage"
     },
@@ -39,15 +39,15 @@
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_aarch64.AppImage",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_aarch64.AppImage",
       "size": "88.8 MB",
-      "sha256": "ca349a10eb2a1af2ba3c4d5f99bf96302913937e4b8beaecef9f4835e2613001",
+      "sha256": "998386085d687c34c0cfb2e3d8039671146be69cd5142b21d32a652da37fb272",
       "status": "published",
       "format": "Linux ARM64 · AppImage"
     },
     "macos-x64": {
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_x64.dmg",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_x64.dmg",
-      "size": "25.1 MB",
-      "sha256": "e79ff9a5c9d9ecf83cc45286a31b6999dc93aebc9318fc68596551e92069af96",
+      "size": "25.0 MB",
+      "sha256": "72a0fbaf0fb22d6fe397742de81085ec65e82baffdc665c40ed508ffec9ff1a2",
       "status": "published",
       "format": "macOS Intel · DMG installer"
     },
@@ -55,7 +55,7 @@
       "name": "Titan.LLM.Studio_3.0.0-alpha.6_aarch64.dmg",
       "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_aarch64.dmg",
       "size": "23.7 MB",
-      "sha256": "7f64cc25e5ff01853fcdbba4651823fa962706081c963bad537ce9031dfcf446",
+      "sha256": "e33c8d86fe34664394d19e49ccd25e98c204cbff77dbef62f2380c24ea737be3",
       "status": "published",
       "format": "macOS Apple Silicon · DMG installer"
     }
@@ -66,7 +66,7 @@
         "name": "Titan.LLM.Studio_3.0.0-alpha.6_amd64.deb",
         "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_amd64.deb",
         "size": "30.6 MB",
-        "sha256": "4e5029be0cafcf06ca3ee426f2aa2eb55f9bbdaa7cc20c883af5e73ea6bd9f0d",
+        "sha256": "0c5e1f17b189516626df22da9abc48769281fbaeec4c60fd9783d3ad2b4e61ed",
         "status": "published",
         "format": "Debian / Ubuntu x64 · DEB package"
       }
@@ -76,7 +76,7 @@
         "name": "Titan.LLM.Studio_3.0.0-alpha.6_arm64.deb",
         "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.6/Titan.LLM.Studio_3.0.0-alpha.6_arm64.deb",
         "size": "15.3 MB",
-        "sha256": "707758d5d8bcfe51beb161dba76d890f4350ad77978b744c004c5feeb903c15e",
+        "sha256": "ed4cf3916a18d608d3f9f3d24beb7fa23feae407a873dc591a1b0b8f1fde8ad0",
         "status": "published",
         "format": "Debian / Ubuntu ARM64 · DEB package"
       }
