@@ -182,6 +182,23 @@ test('native-check generates the official application icons before cargo check',
   assert.match(workflow, /Build the production desktop frontend[\s\S]*npx tauri icon frontend\/public\/assets\/titan-icon-512\.png[\s\S]*cargo check --manifest-path/);
 });
 
+
+test('Titan stores multiple conversation sessions locally and can resume or delete one', () => {
+  assert.match(frontend, /titan-conversations/);
+  assert.match(frontend, /titan-active-conversation/);
+  assert.match(frontend, /function persistConversations/);
+  assert.match(frontend, /function loadConversationState/);
+  assert.match(frontend, /function openConversation/);
+  assert.match(frontend, /function deleteConversation/);
+  assert.match(frontend, /function startNewConversation/);
+  assert.match(frontend, /id="conversation-history"/);
+  assert.match(frontend, /data-open-conversation/);
+  assert.match(frontend, /data-delete-conversation/);
+  assert.match(frontend, /slice\(0,20\)/);
+  assert.match(frontend, /slice\(0,4000\)/);
+  assert.match(frontend, /Project files or models/);
+});
+
 test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
   assert.match(frontend, /function toggleTheme/);
   assert.match(frontend, /localStorage\.setItem\('titan-theme'/);
