@@ -307,7 +307,10 @@ jobs:
           if ldd "$runtime" 2>&1 | grep -q 'not found'; then echo 'Unresolved llama-server shared library'; exit 1; fi
       - name: Create SHA-256 checksums
         run: |
-          find native-app/src-tauri/target/release/bundle -type f \\( -name '*.AppImage' -o -name '*.deb' \\) -print0 | while IFS= read -r -d '' file; do sha256sum "$file" > "$file.sha256"; done
+          shopt -s nullglob
+          files=(native-app/src-tauri/target/release/bundle/appimage/*.AppImage native-app/src-tauri/target/release/bundle/deb/*.deb)
+          test ${#files[@]} -gt 0 || { echo 'No Linux installer was produced'; exit 1; }
+          for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
       - uses: actions/upload-artifact@v4
         with:
           name: titan-studio-linux-x64
@@ -366,7 +369,10 @@ jobs:
           if ldd "$runtime" 2>&1 | grep -q 'not found'; then echo 'Unresolved ARM64 llama-server shared library'; exit 1; fi
       - name: Create ARM64 SHA-256 checksums
         run: |
-          find native-app/src-tauri/target/release/bundle -type f \\( -name '*.AppImage' -o -name '*.deb' \\) -print0 | while IFS= read -r -d '' file; do sha256sum "$file" > "$file.sha256"; done
+          shopt -s nullglob
+          files=(native-app/src-tauri/target/release/bundle/appimage/*.AppImage native-app/src-tauri/target/release/bundle/deb/*.deb)
+          test ${#files[@]} -gt 0 || { echo 'No Linux installer was produced'; exit 1; }
+          for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
       - uses: actions/upload-artifact@v4
         with:
           name: titan-studio-linux-arm64
