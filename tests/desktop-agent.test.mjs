@@ -225,3 +225,25 @@ test('desktop uses persistent light/dark themes and the Titan OS intro sequence'
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /\.topbar\s*\{[^}]*backdrop-filter:\s*none/s);
 });
+
+
+test('Titan connects to existing Ollama and LM Studio local servers without copying models', () => {
+  assert.match(rust, /fn discover_local_runtimes/);
+  assert.match(rust, /fn start_external_runtime/);
+  assert.match(rust, /127\.0\.0\.1:11434\/api\/tags/);
+  assert.match(rust, /127\.0\.0\.1:1234\/v1\/models/);
+  assert.match(rust, /child: Option<Child>/);
+  assert.match(rust, /base_url: String/);
+  assert.match(rust, /runtime\.model_id\.clone\(\)/);
+  assert.match(frontend, /id="external-runtime-list"/);
+  assert.match(frontend, /invoke\('discover_local_runtimes'/);
+  assert.match(frontend, /invoke\('start_external_runtime'/);
+  assert.match(frontend, /Prompts stay on this device/);
+});
+
+test('external runtime API hosts are fixed to loopback and never supplied by the model', () => {
+  assert.match(rust, /http:\/\/127\.0\.0\.1:11434/);
+  assert.match(rust, /http:\/\/127\.0\.0\.1:1234/);
+  assert.match(rust, /fn external_runtime_spec\(provider: &str\)/);
+  assert.doesNotMatch(rust, /fn start_external_runtime\([\s\S]{0,500}base_url: String/);
+});

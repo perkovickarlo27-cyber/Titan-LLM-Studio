@@ -37,12 +37,19 @@ struct AppState {
     local_discovered_models: Mutex<HashMap<String, LocalModelDiscovery>>,
 }
 struct RuntimeProcess {
-    child: Child,
-    token: String,
-    port: u16,
+    child: Option<Child>,
+    token: Option<String>,
+    base_url: String,
+    model_id: String,
+    backend: String,
 }
 impl Drop for RuntimeProcess {
-    fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); }
+    fn drop(&mut self) {
+        if let Some(child) = self.child.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 struct ModelTransfer {
     id: String,
@@ -127,6 +134,24 @@ impl DownloadControl {
             active: Arc::new(AtomicBool::new(false)),
         }
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalRuntimeModel {
+    model_id: String,
+    size_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalRuntimeStatus {
+    provider: String,
+    display_name: String,
+    base_url: String,
+    available: bool,
+    status: String,
+    models: Vec<LocalRuntimeModel>,
 }
 
 #[derive(Serialize)]
@@ -1686,6 +1711,154 @@ fn abort_model_import(transfer_id: String, state: State<'_, AppState>) -> Result
     Ok(())
 }
 
+
+fn external_runtime_spec(provider: &str) -> Result<(&'static str, &'static str, &'static str), String> {
+    match provider {
+        "ollama" => Ok(("Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags")),
+        "lm-studio" => Ok(("LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models")),
+        _ => Err("Unsupported local runtime. Choose Ollama or LM Studio.".into()),
+    }
+}
+
+fn parse_external_runtime_models(provider: &str, payload: &Value) -> Vec<LocalRuntimeModel> {
+    let rows = if provider == "ollama" {
+        payload.get("models").and_then(Value::as_array)
+    } else if provider == "lm-studio" {
+        payload.get("data").and_then(Value::as_array)
+    } else {
+        None
+    };
+    let mut seen = HashSet::new();
+    rows.into_iter().flatten().filter_map(|row| {
+        let raw_id = if provider == "ollama" {
+            row.get("model").or_else(|| row.get("name"))
+        } else {
+            row.get("id")
+        };
+        let model_id = raw_id.and_then(Value::as_str)?.trim().to_string();
+        if model_id.is_empty() || model_id.len() > 512 || !seen.insert(model_id.clone()) {
+            return None;
+        }
+        let size_bytes = if provider == "ollama" {
+            row.get("size").and_then(Value::as_u64)
+        } else {
+            None
+        };
+        Some(LocalRuntimeModel { model_id, size_bytes })
+    }).collect()
+}
+
+#[tauri::command]
+async fn discover_local_runtimes() -> Result<Vec<LocalRuntimeStatus>, String> {
+    let client = Client::builder().timeout(Duration::from_millis(1400))
+        .build().map_err(|error| format!("Could not prepare local runtime discovery: {error}"))?;
+    let specs = [
+        ("ollama", "Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags"),
+        ("lm-studio", "LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models"),
+    ];
+    let mut discovered = Vec::with_capacity(specs.len());
+    for (provider, display_name, base_url, models_url) in specs {
+        let status = match client.get(models_url).send().await {
+            Ok(response) if response.status().is_success() => {
+                match response.json::<Value>().await {
+                    Ok(payload) => {
+                        let models = parse_external_runtime_models(provider, &payload);
+                        let description = if models.is_empty() {
+                            "Server is reachable, but it did not return any model entries.".to_string()
+                        } else {
+                            format!("Connected · {} model(s) reported by the local server.", models.len())
+                        };
+                        LocalRuntimeStatus {
+                            provider: provider.into(),
+                            display_name: display_name.into(),
+                            base_url: base_url.into(),
+                            available: true,
+                            status: description,
+                            models,
+                        }
+                    }
+                    Err(error) => LocalRuntimeStatus {
+                        provider: provider.into(),
+                        display_name: display_name.into(),
+                        base_url: base_url.into(),
+                        available: false,
+                        status: format!("Server responded with unreadable model metadata: {error}"),
+                        models: Vec::new(),
+                    }
+                }
+            }
+            Ok(response) => LocalRuntimeStatus {
+                provider: provider.into(),
+                display_name: display_name.into(),
+                base_url: base_url.into(),
+                available: false,
+                status: format!("Local server returned HTTP {}.", response.status()),
+                models: Vec::new(),
+            },
+            Err(_) => LocalRuntimeStatus {
+                provider: provider.into(),
+                display_name: display_name.into(),
+                base_url: base_url.into(),
+                available: false,
+                status: "Not running or not reachable on this device. Start its local API server and retry.".into(),
+                models: Vec::new(),
+            }
+        };
+        discovered.push(status);
+    }
+    Ok(discovered)
+}
+
+#[tauri::command]
+async fn start_external_runtime(
+    provider: String,
+    model_id: String,
+    state: State<'_, AppState>,
+) -> Result<RuntimeInfo, String> {
+    let started = Instant::now();
+    let model_id = model_id.trim();
+    if model_id.is_empty() || model_id.len() > 512 {
+        return Err("A valid local model identifier is required.".into());
+    }
+    let (display_name, base_url, models_url) = external_runtime_spec(provider.trim())?;
+    let client = Client::builder().timeout(Duration::from_secs(4))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get(models_url).send().await
+        .map_err(|error| format!("{display_name} is not reachable at {base_url}: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("{display_name} returned HTTP {} while listing local models.", response.status()));
+    }
+    let payload = response.json::<Value>().await.map_err(|error| format!("{display_name} returned invalid model metadata: {error}"))?;
+    let models = parse_external_runtime_models(provider.trim(), &payload);
+    if !models.iter().any(|model| model.model_id == model_id) {
+        return Err(format!("Model '{model_id}' was not listed by the {display_name} local server. Refresh the runtime list and try again."));
+    }
+
+    let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
+    if let Some(runtime) = current.as_mut() {
+        let still_running = match runtime.child.as_mut() {
+            Some(child) => child.try_wait().map_err(|error| error.to_string())?.is_none(),
+            None => true,
+        };
+        if still_running {
+            return Err("A model is already connected. Disconnect or unload it before switching models.".into());
+        }
+        *current = None;
+    }
+    *current = Some(RuntimeProcess {
+        child: None,
+        token: None,
+        base_url: base_url.into(),
+        model_id: model_id.to_string(),
+        backend: display_name.into(),
+    });
+    Ok(RuntimeInfo {
+        model_name: model_id.to_string(),
+        backend: format!("{display_name} · existing local server"),
+        startup_ms: started.elapsed().as_millis(),
+    })
+}
+
 fn available_loopback_port() -> Result<u16, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("Could not reserve a local inference port: {e}"))?;
     listener.local_addr().map(|a|a.port()).map_err(|e|e.to_string())
@@ -1709,8 +1882,12 @@ async fn start_runtime(
     {
         let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed")?;
         if let Some(runtime) = current.as_mut() {
-            if runtime.child.try_wait().map_err(|error| error.to_string())?.is_none() {
-                return Err("A model is already loaded. Unload it before switching models.".into());
+            let still_running = match runtime.child.as_mut() {
+                Some(child) => child.try_wait().map_err(|error| error.to_string())?.is_none(),
+                None => true,
+            };
+            if still_running {
+                return Err("A model is already connected. Unload or disconnect it before switching models.".into());
             }
             *current = None;
         }
@@ -1786,7 +1963,13 @@ async fn start_runtime(
         return Err(format!("llama.cpp {backend} runtime did not become ready. Check model, driver, backend and memory. Runtime log: {}", log_path.display()));
     }
     *state.runtime.lock().map_err(|_| "Runtime state lock failed")? =
-        Some(RuntimeProcess { child, token, port });
+        Some(RuntimeProcess {
+            child: Some(child),
+            token: Some(token),
+            base_url: format!("http://127.0.0.1:{port}"),
+            model_id: "local".into(),
+            backend: format!("llama.cpp {backend}"),
+        });
     Ok(RuntimeInfo {
         model_name,
         backend: format!("llama.cpp {backend}"),
@@ -1875,10 +2058,12 @@ async fn native_chat(
     max_tokens: u32,
     generation_id: Option<String>,
 ) -> Result<Value, String> {
-    let (token, port) = {
+    let client = Client::builder().timeout(Duration::from_secs(3600))
+        .build().map_err(|error| error.to_string())?;
+    let (token, base_url, model_id, backend) = {
         let lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
         let runtime = lock.as_ref().ok_or("Load a local model first.")?;
-        (runtime.token.clone(), runtime.port)
+        (runtime.token.clone(), runtime.base_url.clone(), runtime.model_id.clone(), runtime.backend.clone())
     };
     let id = generation_id.filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -1887,7 +2072,7 @@ async fn native_chat(
         .insert(id.clone(), cancel_sender);
 
     let mut body = serde_json::json!({
-        "model":"local",
+        "model":model_id,
         "messages":messages,
         "stream":true,
         "stream_options":{"include_usage":true},
@@ -1898,20 +2083,19 @@ async fn native_chat(
         body["tools"] = Value::Array(tools);
         body["tool_choice"] = Value::String("auto".into());
     }
-    let client = Client::builder().timeout(Duration::from_secs(3600))
-        .build().map_err(|error| error.to_string())?;
     let request = async {
-        let response = client
-            .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
-            .bearer_auth(token)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|error| format!("Native inference request failed: {error}"))?;
+        let mut request = client
+            .post(format!("{base_url}/v1/chat/completions"))
+            .json(&body);
+        if let Some(token) = token.as_deref() {
+            request = request.bearer_auth(token);
+        }
+        let response = request.send().await
+            .map_err(|error| format!("{backend} local inference request failed: {error}"))?;
         let status = response.status();
         if !status.is_success() {
             let error_body = response.text().await.unwrap_or_default();
-            return Err(format!("llama.cpp returned HTTP {status}: {}", error_body.chars().take(1200).collect::<String>()));
+            return Err(format!("{backend} returned HTTP {status}: {}", error_body.chars().take(1200).collect::<String>()));
         }
 
         let mut stream = response.bytes_stream();
@@ -1998,7 +2182,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
-            list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
+            list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, discover_local_runtimes, start_external_runtime, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");
