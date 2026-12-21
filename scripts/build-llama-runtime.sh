@@ -49,7 +49,7 @@ else
   "$OUT/$RUNTIME_FILE" --version
 fi
 if command -v ldd >/dev/null 2>&1; then
-  if ldd "$OUT/$RUNTIME_FILE" 2>&1 | grep -q "not found"; then echo "$RUNTIME_FILE has unresolved shared-library dependencies." >&2; exit 4; fi
+  if LD_LIBRARY_PATH="$OUT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$OUT/$RUNTIME_FILE" 2>&1 | grep -q "not found"; then echo "$RUNTIME_FILE has unresolved shared-library dependencies." >&2; exit 4; fi
 fi
 if command -v sha256sum >/dev/null 2>&1; then sha256sum "$OUT/$RUNTIME_FILE" | tee "$OUT/$RUNTIME_FILE.sha256"; else shasum -a 256 "$OUT/$RUNTIME_FILE" | tee "$OUT/$RUNTIME_FILE.sha256"; fi
 echo "Bundled llama.cpp $BACKEND server: $OUT/$RUNTIME_FILE"
