@@ -799,14 +799,15 @@ function persistConversations(){
     id:state.activeConversationId,
     title,
     updatedAt:new Date().toISOString(),
-    messages:state.messages.slice(-100).map(message=>({role:message.role==='assistant'?'assistant':'user',content:String(message.content||'').slice(0,100000)}))
+    messages:state.messages.slice(-20).map(message=>({role:message.role==='assistant'?'assistant':'user',content:String(message.content||'').slice(0,4000)}))
   };
   if(current)Object.assign(current,record);else state.conversations.push(record);
   state.conversations.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  state.conversations=state.conversations.slice(0,50);
+  state.conversations=state.conversations.slice(0,20);
   try{
     localStorage.setItem('titan-conversations',JSON.stringify(state.conversations));
     localStorage.setItem('titan-active-conversation',state.activeConversationId);
+    if(state.historyOpen)renderConversationHistory();
   }catch(error){
     toast('Conversation could not be saved locally. Browser storage may be full.');
   }
@@ -814,16 +815,17 @@ function persistConversations(){
 function loadConversationState(){
   try{
     const saved=JSON.parse(localStorage.getItem('titan-conversations')||'[]');
-    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages)).slice(0,50):[];
+    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages)).slice(0,20):[];
   }catch{state.conversations=[];}
   const active=localStorage.getItem('titan-active-conversation')||'';
   const record=state.conversations.find(item=>item.id===active);
   if(record){
     state.activeConversationId=record.id;
-    state.messages=record.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').slice(-100);
+    state.messages=record.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').slice(-20);
   }else{
     state.activeConversationId='';
     state.messages=[];
+    localStorage.removeItem('titan-active-conversation');
   }
 }
 function renderConversationHistory(){
@@ -857,6 +859,7 @@ function toggleConversationHistory(){setConversationHistoryOpen(!state.historyOp
 function startNewConversation(){
   persistConversations();
   state.activeConversationId='';
+  localStorage.removeItem('titan-active-conversation');
   state.messages=[];
   renderMessages();
   setConversationHistoryOpen(false);
