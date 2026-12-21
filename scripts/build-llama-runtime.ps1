@@ -45,10 +45,19 @@ if ($ActualMachine -ne $ExpectedMachine) { throw ("llama-server architecture mis
 $Destination = Join-Path $Out $RuntimeFile
 Copy-Item $Bin $Destination -Force
 if ($Backend -eq 'vulkan') {
-  $Loader = Get-ChildItem -Path (Join-Path $env:VULKAN_SDK 'Bin') -Filter 'vulkan-1.dll' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (!$Loader) { $Loader = Get-ChildItem -Path (Join-Path $env:VULKAN_SDK 'Bin') -Filter 'Vulkan-1.dll' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
-  if (!$Loader) { throw 'Vulkan SDK loader (vulkan-1.dll) was not found; refusing to ship an unusable GPU runtime.' }
-  Copy-Item $Loader.FullName (Join-Path $Out 'vulkan-1.dll') -Force
+  # The SDK installer may register its Vulkan loader under Windows\System32 instead of SDK\Bin.
+  # Bundle it when available; otherwise the user's graphics driver supplies the standard loader.
+  $Loader = Get-ChildItem -Path $env:VULKAN_SDK -Filter 'vulkan-1.dll' -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (!$Loader) {
+    $SystemLoader = Join-Path $env:WINDIR 'System32\vulkan-1.dll'
+    if (Test-Path $SystemLoader) { $Loader = Get-Item $SystemLoader }
+  }
+  if ($Loader) {
+    Copy-Item $Loader.FullName (Join-Path $Out 'vulkan-1.dll') -Force
+    Write-Host "Bundled Vulkan loader: $($Loader.FullName)"
+  } else {
+    Write-Warning 'Vulkan loader is not present on this build runner. The Vulkan runtime will use the loader installed with the end-user graphics driver.'
+  }
 }
 Copy-Item (Join-Path $Src 'LICENSE') (Join-Path $Out 'llama.cpp-LICENSE.txt') -Force
 & $Destination --version

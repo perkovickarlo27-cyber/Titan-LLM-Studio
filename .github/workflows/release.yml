@@ -204,7 +204,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$version"
           Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$version\Bin"
-          if (!(Test-Path "C:\VulkanSDK\$version\Bin\vulkan-1.dll")) { throw 'Vulkan loader was not installed.' }
+          $headers = "C:\VulkanSDK\$version\Include\vulkan\vulkan.hpp"
+          if (!(Test-Path $headers)) { throw "Vulkan SDK headers were not installed: $headers" }
+          $loaderPaths = @(
+            "C:\VulkanSDK\$version\Bin\vulkan-1.dll",
+            "$env:WINDIR\System32\vulkan-1.dll"
+          )
+          $loader = $loaderPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($loader) { Write-Host "Vulkan loader available at $loader" } else { Write-Host "No CI Vulkan loader detected; the installed GPU driver supplies vulkan-1.dll on end-user systems." }
       - name: Build CPU fallback and Vulkan llama.cpp runtimes
         shell: pwsh
         run: |
@@ -335,6 +342,11 @@ jobs:
           rustc --version
           cargo --version
           test "$(uname -m)" = "x86_64"
+      - name: Install Vulkan headers matching the Windows SDK and llama.cpp
+        run: |
+          git clone --depth 1 --branch vulkan-sdk-1.4.370.0 https://github.com/KhronosGroup/Vulkan-Headers.git .build/vulkan-headers
+          test -f .build/vulkan-headers/include/vulkan/vulkan.hpp
+          echo "VULKAN_HEADERS_DIR=$GITHUB_WORKSPACE/.build/vulkan-headers" >> "$GITHUB_ENV"
       - name: Build CPU fallback and Vulkan llama.cpp runtimes
         run: |
           TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build ./scripts/build-llama-runtime.sh

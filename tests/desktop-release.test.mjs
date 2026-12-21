@@ -124,6 +124,25 @@ test('Windows GPU build pins a verified current Vulkan SDK installer', async () 
   assert.match(windowsScript, /GGML_VULKAN=ON/);
 });
 
+test('Windows x64 Vulkan build does not assume the loader lives in the SDK Bin folder', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const windowsScript = await read('../scripts/build-llama-runtime.ps1');
+  assert.match(workflow, /Include\\vulkan\\vulkan\.hpp/);
+  assert.doesNotMatch(workflow, /Bin\\vulkan-1\.dll"\)\) \{ throw 'Vulkan loader was not installed\.'/);
+  assert.match(workflow, /System32\\vulkan-1\.dll/);
+  assert.match(windowsScript, /Get-ChildItem -Path \$env:VULKAN_SDK -Filter 'vulkan-1\.dll' -File -Recurse/);
+  assert.match(windowsScript, /graphics driver/);
+});
+
+test('Linux x64 Vulkan build uses Khronos headers that match the pinned SDK', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const linuxScript = await read('../scripts/build-llama-runtime.sh');
+  assert.match(workflow, /--branch vulkan-sdk-1\.4\.370\.0 https:\/\/github\.com\/KhronosGroup\/Vulkan-Headers\.git/);
+  assert.match(workflow, /VULKAN_HEADERS_DIR=\$GITHUB_WORKSPACE\/\.build\/vulkan-headers/);
+  assert.match(linuxScript, /-DVulkan_INCLUDE_DIR=\$VULKAN_HEADERS_DIR\/include/);
+  assert.match(linuxScript, /Vulkan headers were not found under VULKAN_HEADERS_DIR/);
+});
+
 test('Windows and Linux share resolved npm and Cargo lockfiles and build in locked mode', async () => {
   const workflow = await read('../.github/workflows/release.yml');
   assert.match(workflow, /resolve-lockfiles:/);

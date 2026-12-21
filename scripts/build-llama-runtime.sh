@@ -24,7 +24,16 @@ fi
 if [ ! -d "$SRC/.git" ]; then git clone --depth 1 --branch "$REF" https://github.com/ggml-org/llama.cpp.git "$SRC"; else git -C "$SRC" fetch --depth 1 origin "$REF" && git -C "$SRC" checkout --detach FETCH_HEAD; fi
 ARGS=(-S "$SRC" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF)
 case "$BACKEND" in
-  vulkan) ARGS+=(-DGGML_VULKAN=ON -DGGML_CUDA=OFF -DGGML_HIP=OFF -DGGML_METAL=OFF) ;;
+  vulkan)
+    ARGS+=(-DGGML_VULKAN=ON -DGGML_CUDA=OFF -DGGML_HIP=OFF -DGGML_METAL=OFF)
+    if [ -n "${VULKAN_HEADERS_DIR:-}" ]; then
+      if [ ! -f "$VULKAN_HEADERS_DIR/include/vulkan/vulkan.hpp" ]; then
+        echo "Vulkan headers were not found under VULKAN_HEADERS_DIR=$VULKAN_HEADERS_DIR" >&2
+        exit 10
+      fi
+      ARGS+=("-DVulkan_INCLUDE_DIR=$VULKAN_HEADERS_DIR/include")
+    fi
+    ;;
   metal) [[ "$(uname -s)" == "Darwin" ]] || { echo "Metal backend only builds on macOS." >&2; exit 8; }; ARGS+=(-DGGML_METAL=ON -DGGML_VULKAN=OFF -DGGML_CUDA=OFF -DGGML_HIP=OFF) ;;
   cuda) ARGS+=(-DGGML_CUDA=ON) ;;
   rocm) ARGS+=(-DGGML_HIP=ON) ;;
