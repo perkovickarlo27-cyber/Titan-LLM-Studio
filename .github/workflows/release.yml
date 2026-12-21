@@ -40,6 +40,7 @@ jobs:
           npm run check
 
   resolve-lockfiles:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: quality
     runs-on: ubuntu-latest
     steps:
@@ -61,6 +62,7 @@ jobs:
           if-no-files-found: error
 
   windows-x86:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     # Build 32-bit binaries on the Windows x64 hosted runner using Win32 MSVC.
     runs-on: windows-latest
@@ -139,6 +141,7 @@ jobs:
           if-no-files-found: error
 
   windows-x64:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     runs-on: windows-latest
     env:
@@ -195,6 +198,7 @@ jobs:
           if-no-files-found: error
 
   windows-arm64:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     # GitHub standard ARM64 runners are available for public repositories.
     runs-on: windows-11-arm
@@ -261,6 +265,7 @@ jobs:
           if-no-files-found: error
 
   linux-x64:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     runs-on: ubuntu-22.04
     env:
@@ -322,6 +327,7 @@ jobs:
           if-no-files-found: error
 
   linux-arm64:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     # Ubuntu 22.04 ARM64 matches the x64 glibc/WebKitGTK baseline.
     runs-on: ubuntu-22.04-arm
@@ -385,6 +391,7 @@ jobs:
 
 
   macos-x64:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     runs-on: macos-15-intel
     env:
@@ -438,6 +445,7 @@ jobs:
           if-no-files-found: error
 
   macos-arm64:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles]
     runs-on: macos-15
     env:
