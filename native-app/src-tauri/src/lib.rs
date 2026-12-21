@@ -79,8 +79,10 @@ struct HardwareProfile {
     os: String,
     arch: String,
     cpu_name: String,
+    cpu_vendor: String,
     cpu_cores: usize,
     total_memory_bytes: u64,
+    process_memory_bytes: Option<u64>,
     available_memory_bytes: u64,
     inference_devices: String,
     physical_cpu_cores: Option<usize>,
@@ -91,12 +93,20 @@ struct HardwareProfile {
     gpu_backend_status: String,
 }
 
+#[derive(Default)]
+struct DxDiagGpuMemory {
+    name: String,
+    dedicated_memory_bytes: Option<u64>,
+    shared_memory_bytes: Option<u64>,
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct GpuDevice {
     name: String,
     vendor: String,
     dedicated_memory_bytes: Option<u64>,
+    shared_memory_bytes: Option<u64>,
     driver_version: Option<String>,
     detection_method: String,
     inference_supported: bool,
@@ -299,6 +309,86 @@ fn gpu_vendor_from_text(name: &str) -> String {
     }
 }
 
+fn parse_dxdiag_memory_value(value: &str) -> Option<u64> {
+    let mut parts = value.trim().split_whitespace();
+    let number = parts.next()?.replace(',', "").parse::<f64>().ok()?;
+    let unit = parts.next()?.to_ascii_lowercase();
+    let multiplier = match unit.as_str() {
+        "kb" => 1024.0,
+        "mb" => 1024.0 * 1024.0,
+        "gb" => 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    if !number.is_finite() || number <= 0.0 { return None; }
+    Some((number * multiplier).round() as u64)
+}
+
+fn parse_dxdiag_memory_report(report: &str) -> Vec<DxDiagGpuMemory> {
+    let mut devices = Vec::new();
+    let mut current: Option<DxDiagGpuMemory> = None;
+    for line in report.lines() {
+        let line = line.trim();
+        if let Some(name) = line.strip_prefix("Card name:") {
+            if let Some(device) = current.take() { devices.push(device); }
+            current = Some(DxDiagGpuMemory {
+                name: name.trim().to_string(),
+                ..DxDiagGpuMemory::default()
+            });
+        } else if let Some(value) = line.strip_prefix("Dedicated Memory:") {
+            if let Some(device) = current.as_mut() {
+                device.dedicated_memory_bytes = parse_dxdiag_memory_value(value);
+            }
+        } else if let Some(value) = line.strip_prefix("Shared Memory:") {
+            if let Some(device) = current.as_mut() {
+                device.shared_memory_bytes = parse_dxdiag_memory_value(value);
+            }
+        }
+    }
+    if let Some(device) = current { devices.push(device); }
+    devices.into_iter().filter(|device| !device.name.is_empty()).collect()
+}
+
+#[cfg(target_os = "windows")]
+fn decode_dxdiag_report(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xff, 0xfe]) {
+        let values = bytes[2..].chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect::<Vec<_>>();
+        String::from_utf16_lossy(&values)
+    } else if bytes.starts_with(&[0xfe, 0xff]) {
+        let values = bytes[2..].chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect::<Vec<_>>();
+        String::from_utf16_lossy(&values)
+    } else {
+        String::from_utf8_lossy(bytes).to_string()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn read_dxdiag_gpu_memory() -> Vec<DxDiagGpuMemory> {
+    let report_path = std::env::temp_dir().join(format!("titan-dxdiag-{}.txt", Uuid::new_v4()));
+    let path_arg = report_path.to_string_lossy().to_string();
+    let _ = Command::new("dxdiag")
+        .args(["/t", path_arg.as_str()])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status();
+    let started = Instant::now();
+    let mut report = None;
+    while started.elapsed() < Duration::from_secs(4) {
+        if let Ok(bytes) = fs::read(&report_path) {
+            let content = decode_dxdiag_report(&bytes);
+            if content.contains("Display Devices") && content.contains("Card name:") {
+                report = Some(content);
+                break;
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    let _ = fs::remove_file(&report_path);
+    report.map(|content| parse_dxdiag_memory_report(&content)).unwrap_or_default()
+}
+
 #[cfg(target_os = "windows")]
 fn detect_gpu_devices() -> Vec<GpuDevice> {
     let script = "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,DriverVersion | ConvertTo-Json -Compress";
@@ -313,20 +403,32 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
         Ok(value) => value,
         Err(_) => return Vec::new(),
     };
+    // AdapterRAM is a 32-bit WMI value and cannot reliably report modern GPUs
+    // with more than 4 GiB of dedicated memory. DxDiag supplies per-adapter
+    // dedicated and shared memory without treating shared RAM as VRAM.
+    let dxdiag = read_dxdiag_gpu_memory();
     let rows = parsed.as_array().cloned().unwrap_or_else(|| vec![parsed]);
     rows.into_iter().filter_map(|row| {
         let name = row.get("Name")?.as_str()?.trim().to_string();
         if name.is_empty() { return None; }
-        let dedicated_memory_bytes = row.get("AdapterRAM")
+        let details = dxdiag.iter().find(|item| {
+            let detected = normalize_device_name(&name);
+            let reported = normalize_device_name(&item.name);
+            !detected.is_empty() && (detected == reported || detected.contains(&reported) || reported.contains(&detected))
+        });
+        let wmi_memory = row.get("AdapterRAM")
             .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse::<u64>().ok()))
             .filter(|value| *value > 0 && *value < 4_294_967_295);
+        let dedicated_memory_bytes = details.and_then(|item| item.dedicated_memory_bytes).or(wmi_memory);
+        let shared_memory_bytes = details.and_then(|item| item.shared_memory_bytes);
         let driver_version = row.get("DriverVersion").and_then(Value::as_str).map(str::to_string);
         Some(GpuDevice {
             vendor: gpu_vendor_from_text(&name),
             name,
             dedicated_memory_bytes,
+            shared_memory_bytes,
             driver_version,
-            detection_method: "Windows Win32_VideoController".into(),
+            detection_method: if details.is_some() { "Windows DxDiag + Win32_VideoController".into() } else { "Windows Win32_VideoController".into() },
             inference_supported: false,
         })
     }).collect()
@@ -362,6 +464,7 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
                 name,
                 vendor,
                 dedicated_memory_bytes,
+                shared_memory_bytes: None,
                 driver_version,
                 detection_method: "Linux DRM sysfs".into(),
                 inference_supported: false,
@@ -387,6 +490,7 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
                         vendor: gpu_vendor_from_text(&name),
                         name,
                         dedicated_memory_bytes: None,
+                        shared_memory_bytes: None,
                         driver_version: None,
                         detection_method: "Linux lspci".into(),
                         inference_supported: false,
@@ -446,6 +550,7 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
                 vendor: gpu_vendor_from_text(&name),
                 name,
                 dedicated_memory_bytes,
+                shared_memory_bytes: None,
                 driver_version: None,
                 detection_method: "macOS system_profiler".into(),
                 inference_supported: false,
@@ -559,10 +664,20 @@ fn is_text_extension(path: &Path) -> bool {
 fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
     let mut system = System::new_all();
     system.refresh_all();
+    // sysinfo needs two CPU samples to calculate a meaningful utilization rate.
+    system.refresh_cpu_usage();
+    thread::sleep(Duration::from_millis(180));
+    system.refresh_cpu_usage();
     let cpu_name = system.cpus().first()
         .map(|cpu| cpu.brand().to_string())
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "CPU information restricted".into());
+    let cpu_vendor = system.cpus().first()
+        .map(|cpu| cpu.vendor_id().to_string())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "Unknown".into());
+    let process_memory_bytes = system.process(sysinfo::Pid::from_u32(std::process::id()))
+        .map(|process| process.memory());
     let logical_cpu_threads = system.cpus().len();
     let physical_cpu_cores = system.physical_core_count();
     let total_memory_bytes = system.total_memory();
@@ -606,8 +721,10 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpu_name,
+        cpu_vendor,
         cpu_cores: logical_cpu_threads,
         total_memory_bytes,
+        process_memory_bytes,
         available_memory_bytes,
         inference_devices,
         physical_cpu_cores,
@@ -2187,3 +2304,37 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");
 }
+
+#[cfg(test)]
+mod hardware_detection_tests {
+    use super::*;
+
+    #[test]
+    fn dxdiag_reports_dedicated_and_shared_memory_separately() {
+        let report = r#"
+Display Devices
+Card name: AMD Radeon RX 6600
+Dedicated Memory: 8,176 MB
+Shared Memory: 8,136 MB
+Driver Version: 32.0.21045.16010
+Card name: AMD Radeon(TM) Graphics
+Dedicated Memory: 512 MB
+Shared Memory: 8,136 MB
+"#;
+        let devices = parse_dxdiag_memory_report(report);
+        assert_eq!(devices.len(), 2);
+        assert_eq!(devices[0].name, "AMD Radeon RX 6600");
+        assert_eq!(devices[0].dedicated_memory_bytes, Some(8176 * 1024 * 1024));
+        assert_eq!(devices[0].shared_memory_bytes, Some(8136 * 1024 * 1024));
+        assert_eq!(devices[1].dedicated_memory_bytes, Some(512 * 1024 * 1024));
+    }
+
+    #[test]
+    fn dxdiag_parser_does_not_turn_shared_ram_into_dedicated_vram() {
+        let report = "Display Devices\nCard name: Intel Graphics\nShared Memory: 7 GB\n";
+        let devices = parse_dxdiag_memory_report(report);
+        assert_eq!(devices[0].dedicated_memory_bytes, None);
+        assert_eq!(devices[0].shared_memory_bytes, Some(7 * 1024 * 1024 * 1024));
+    }
+}
+

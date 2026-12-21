@@ -247,3 +247,19 @@ test('external runtime API hosts are fixed to loopback and never supplied by the
   assert.match(rust, /fn external_runtime_spec\(provider: &str\)/);
   assert.doesNotMatch(rust, /fn start_external_runtime\([\s\S]{0,500}base_url: String/);
 });
+
+
+test('Windows GPU inventory supplements 32-bit WMI AdapterRAM with DxDiag dedicated and shared memory', () => {
+  assert.match(rust, /fn read_dxdiag_gpu_memory/);
+  assert.match(rust, /fn parse_dxdiag_memory_report/);
+  assert.match(rust, /fn parse_dxdiag_memory_value/);
+  assert.match(rust, /AdapterRAM is a 32-bit WMI value/);
+  assert.match(rust, /shared_memory_bytes/);
+  assert.match(frontend, /GPU \\d\+ shared memory/);
+});
+
+test('hardware inventory measures CPU usage over two samples and reports Titan process RAM', () => {
+  assert.match(rust, /system\.refresh_cpu_usage\(\);[\s\S]{0,100}thread::sleep\(Duration::from_millis\(180\)\);[\s\S]{0,80}system\.refresh_cpu_usage\(\)/);
+  assert.match(rust, /process_memory_bytes/);
+  assert.match(frontend, /Titan process memory/);
+});

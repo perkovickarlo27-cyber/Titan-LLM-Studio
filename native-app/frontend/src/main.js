@@ -576,18 +576,21 @@ async function loadHardware(){
     const rows=[
       ['Operating system',`${h.os} / ${h.arch}`],
       ['Processor',h.cpu_name],
+      ['CPU manufacturer',h.cpu_vendor||'Unknown'],
       ['Physical cores',h.physical_cpu_cores??'Unknown'],
       ['Logical threads',h.logical_cpu_threads??h.cpu_cores??'Unknown'],
       ['CPU usage',Number.isFinite(h.cpu_usage_percent)?`${h.cpu_usage_percent.toFixed(1)}%`:'Unavailable'],
       ['Installed memory',bytes(h.total_memory_bytes)],
       ['Used memory',bytes(h.used_memory_bytes)],
       ['Available memory',bytes(h.available_memory_bytes)],
+      ['Titan process memory',h.process_memory_bytes?bytes(h.process_memory_bytes):'Unavailable'],
       ['Inference backend',h.gpu_backend_status||'Status unavailable'],
       ['llama.cpp devices',h.inference_devices||'Not reported']
     ];
     for(const [index,gpu] of (h.gpu_devices||[]).entries()){
       rows.push([`GPU ${index+1}`,gpu.name]);
-      rows.push([`GPU ${index+1} vendor / VRAM`,`${gpu.vendor} · ${gpu.dedicated_memory_bytes?bytes(gpu.dedicated_memory_bytes):'VRAM unavailable'}`]);
+      rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicated_memory_bytes?bytes(gpu.dedicated_memory_bytes):'VRAM unavailable'}`]);
+      rows.push([`GPU ${index+1} shared memory`,gpu.shared_memory_bytes?bytes(gpu.shared_memory_bytes):'Not reported separately']);
       rows.push([`GPU ${index+1} driver / detection`,`${gpu.driver_version||'Driver unknown'} · ${gpu.detection_method}`]);
       rows.push([`GPU ${index+1} inference`,gpu.inference_supported?'Backend supported':'Detected only · no GPU inference in this build']);
     }
