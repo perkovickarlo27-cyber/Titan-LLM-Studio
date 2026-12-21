@@ -120,6 +120,21 @@ test('hardware inventory distinguishes detected GPUs from actual inference suppo
   assert.match(frontend, /supportedGpus/);
 });
 
+
+test('local inference streams tokens live and still reconstructs native tool calls', () => {
+  assert.match(rust, /fn process_chat_sse_line/);
+  assert.match(rust, /"stream":true/);
+  assert.match(rust, /response\.bytes_stream\(\)/);
+  assert.match(rust, /app\.emit\("titan-generation-chunk"/);
+  assert.match(rust, /delta\.get\("tool_calls"\)/);
+  assert.match(rust, /record\["function"\]\["arguments"\]/);
+  assert.match(rust, /tool_calls\.into_iter\(\)/);
+  assert.match(frontend, /import \{ listen \} from '@tauri-apps\/api\/event'/);
+  assert.match(frontend, /listen\('titan-generation-chunk'/);
+  assert.match(frontend, /streamingText\+=payload\.content/);
+  assert.match(frontend, /streaming-cursor/);
+});
+
 test('the local inference request can be cancelled by a dedicated native command', () => {
   assert.match(rust, /async fn native_chat\([\s\S]*generation_id: Option<String>/);
   assert.match(rust, /tokio::select!/);
