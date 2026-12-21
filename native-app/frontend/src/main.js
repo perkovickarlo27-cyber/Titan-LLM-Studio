@@ -896,13 +896,13 @@ function deleteConversation(id){
 function renderMessages(){
   const log=$('chat-log');
   if(!state.messages.length&&!state.streamingText){
-    log.innerHTML=\`<div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div>\`;
+    log.innerHTML=`<div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div>`;
     log.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
     return;
   }
-  log.innerHTML=state.messages.map(message=>\`<article class="message \${message.role}"><div class="message-avatar">\${message.role==='assistant'?'<img src="/assets/titan-icon-192.png" alt="">':'YOU'}</div><div class="message-body"><b>\${message.role==='assistant'?'Titan':'You'}</b><div class="message-text">\${renderText(message.content||'')}</div></div></article>\`).join('');
+  log.innerHTML=state.messages.map(message=>`<article class="message ${message.role}"><div class="message-avatar">${message.role==='assistant'?'<img src="/assets/titan-icon-192.png" alt="">':'YOU'}</div><div class="message-body"><b>${message.role==='assistant'?'Titan':'You'}</b><div class="message-text">${renderText(message.content||'')}</div></div></article>`).join('');
   if(state.streamingText){
-    log.insertAdjacentHTML('beforeend',\`<article class="message assistant streaming-message"><div class="message-avatar"><img src="/assets/titan-icon-192.png" alt=""></div><div class="message-body"><b>Titan</b><div class="message-text">\${renderText(state.streamingText)}<span class="streaming-cursor" aria-label="Generating"></span></div></div></article>\`);
+    log.insertAdjacentHTML('beforeend',`<article class="message assistant streaming-message"><div class="message-avatar"><img src="/assets/titan-icon-192.png" alt=""></div><div class="message-body"><b>Titan</b><div class="message-text">${renderText(state.streamingText)}<span class="streaming-cursor" aria-label="Generating"></span></div></div></article>`);
   }
   log.scrollTop=log.scrollHeight;
 }
