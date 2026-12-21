@@ -1365,8 +1365,15 @@ fn scan_gguf_directory(
         if file_type.is_symlink() {
             let target = match path.canonicalize() { Ok(value) => value, Err(_) => continue };
             if !target.starts_with(root) || !target.is_file() { continue; }
-            if target.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("gguf")).unwrap_or(false) {
+            if path.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("gguf")).unwrap_or(false) {
+                let previous_len = output.len();
                 add_local_model_result(&target, source, true, None, seen, output);
+                if output.len() > previous_len {
+                    if let Some(model) = output.last_mut() {
+                        model.display_name = path.file_name().and_then(|value| value.to_str())
+                            .unwrap_or("Cached GGUF model").trim_end_matches(".gguf").to_string();
+                    }
+                }
             }
             continue;
         }
