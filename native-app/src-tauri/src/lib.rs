@@ -2336,5 +2336,45 @@ Shared Memory: 8,136 MB
         assert_eq!(devices[0].dedicated_memory_bytes, None);
         assert_eq!(devices[0].shared_memory_bytes, Some(7 * 1024 * 1024 * 1024));
     }
+
+
+    #[test]
+    fn ollama_model_list_parsing_uses_real_model_ids_and_sizes() {
+        let payload = serde_json::json!({
+            "models": [
+                {"name":"qwen3:8b", "model":"qwen3:8b", "size": 5_100_000_000},
+                {"name":"llama3.2:latest", "size": 2_000_000_000},
+                {"name":"qwen3:8b", "size": 5_100_000_000}
+            ]
+        });
+        let models = parse_external_runtime_models("ollama", &payload);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].model_id, "qwen3:8b");
+        assert_eq!(models[0].size_bytes, Some(5_100_000_000));
+        assert_eq!(models[1].model_id, "llama3.2:latest");
+    }
+
+    #[test]
+    fn lm_studio_model_list_parsing_uses_openai_model_ids() {
+        let payload = serde_json::json!({
+            "data": [
+                {"id":"qwen/qwen3-8b-instruct", "object":"model"},
+                {"id":"mistral/ministral-8b", "object":"model"}
+            ]
+        });
+        let models = parse_external_runtime_models("lm-studio", &payload);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].model_id, "qwen/qwen3-8b-instruct");
+        assert_eq!(models[0].size_bytes, None);
+    }
+
+    #[test]
+    fn external_runtime_endpoints_are_loopback_only() {
+        let (_, ollama_url, _) = external_runtime_spec("ollama").unwrap();
+        let (_, lm_studio_url, _) = external_runtime_spec("lm-studio").unwrap();
+        assert!(ollama_url.starts_with("http://127.0.0.1:"));
+        assert!(lm_studio_url.starts_with("http://127.0.0.1:"));
+        assert!(external_runtime_spec("remote").is_err());
+    }
 }
 

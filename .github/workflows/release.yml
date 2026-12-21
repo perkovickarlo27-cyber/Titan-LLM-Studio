@@ -60,6 +60,8 @@ jobs:
           npx tauri icon frontend/public/assets/titan-icon-512.png
       - name: Compile the native Tauri backend on Linux
         run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
+      - name: Run native backend unit tests
+        run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
 
   resolve-lockfiles:
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
