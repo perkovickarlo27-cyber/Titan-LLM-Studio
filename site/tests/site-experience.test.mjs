@@ -98,6 +98,7 @@ test('website intro plays on each page load and remains visible with reduced mot
   assert.match(js, /function playIntroSequence\(\)/);
   assert.match(js, /const reducedMotion = window\.matchMedia/);
   assert.match(js, /intro\.hidden = false/);
+  assert.doesNotMatch(js, /if \(!intro \|\| window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return/);
   assert.doesNotMatch(js, /sessionStorage\.getItem\('titan-llm-studio-intro'\)/);
   assert.match(css, /\.intro-screen\.is-leaving/);
   assert.match(css, /prefers-reduced-motion:reduce/);

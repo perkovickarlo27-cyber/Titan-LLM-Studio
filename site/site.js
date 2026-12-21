@@ -210,7 +210,7 @@ async function init() {
 
 function playIntroSequence() {
   const intro = $('intro-screen');
-  if (!intro || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!intro) return;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   intro.hidden = false;
   document.body.classList.add('intro-playing');
