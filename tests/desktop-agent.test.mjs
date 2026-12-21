@@ -94,6 +94,20 @@ test('project file editor writes through native project permissions and confirma
   assert.match(rust, /fn safe_relative/);
 });
 
+
+test('startup intro reveals the real local dashboard instead of an empty chat page', () => {
+  assert.match(frontend, /id="view-home" class="view active"/);
+  assert.match(frontend, /data-view="home"/);
+  assert.match(frontend, /TITAN LOCAL AI STUDIO/);
+  assert.match(frontend, /id="dashboard-model-count"/);
+  assert.match(frontend, /id="dashboard-cpu"/);
+  assert.match(frontend, /id="dashboard-memory"/);
+  assert.match(frontend, /id="dashboard-gpu"/);
+  assert.match(frontend, /function renderDashboard/);
+  assert.match(frontend, /data-dashboard-action="discover"/);
+  assert.match(frontend, /showView\('home'\)/);
+});
+
 test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
   assert.match(frontend, /function toggleTheme/);
   assert.match(frontend, /localStorage\.setItem\('titan-theme'/);
