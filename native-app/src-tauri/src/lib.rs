@@ -1,13 +1,15 @@
-use reqwest::Client;
+use reqwest::{blocking::Client as BlockingClient, Client};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     fs,
-    io::Write,
-    path::{Component, Path, PathBuf},
+    io::{Read, Write},
     net::TcpListener,
+    path::{Component, Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
+    thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::System;
@@ -27,6 +29,8 @@ struct AppState {
     project_root: Mutex<Option<PathBuf>>,
     runtime: Mutex<Option<RuntimeProcess>>,
     model_transfer: Mutex<Option<ModelTransfer>>,
+    downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
+    download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
 }
 struct RuntimeProcess {
     child: Child,
@@ -56,7 +60,56 @@ struct HardwareProfile {
     total_memory_bytes: u64,
     available_memory_bytes: u64,
     inference_devices: String,
+    physical_cpu_cores: Option<usize>,
+    logical_cpu_threads: usize,
+    used_memory_bytes: u64,
+    cpu_usage_percent: f32,
+    gpu_devices: Vec<GpuDevice>,
+    gpu_backend_status: String,
 }
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct GpuDevice {
+    name: String,
+    vendor: String,
+    dedicated_memory_bytes: Option<u64>,
+    driver_version: Option<String>,
+    detection_method: String,
+    inference_supported: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadInfo {
+    id: String,
+    repo_id: String,
+    filename: String,
+    local_name: String,
+    status: String,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
+    speed_bytes_per_sec: Option<u64>,
+    error: Option<String>,
+}
+
+#[derive(Clone)]
+struct DownloadControl {
+    paused: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+    active: Arc<AtomicBool>,
+}
+
+impl DownloadControl {
+    fn new() -> Self {
+        Self {
+            paused: Arc::new(AtomicBool::new(false)),
+            cancelled: Arc::new(AtomicBool::new(false)),
+            active: Arc::new(AtomicBool::new(false)),
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ModelInfo {
