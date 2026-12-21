@@ -37,8 +37,15 @@ test('hardware inventory distinguishes detected GPUs from actual inference suppo
   assert.match(rust, /used_memory_bytes/);
   assert.match(rust, /gpu_backend_status/);
   assert.match(rust, /inference_supported: false/);
-  assert.match(frontend, /Detected only · no GPU inference in this build/);
-  assert.doesNotMatch(frontend, /\/vulkan\|cuda\|rocm\|metal\|opencl\|gpu\|adreno\//);
+  assert.match(rust, /fn runtime_binary_named/);
+  assert.match(rust, /fn gpu_runtime_binary/);
+  assert.match(rust, /fn list_runtime_devices/);
+  assert.match(rust, /fn runtime_matches_gpu/);
+  assert.match(rust, /if requested_gpu_layers > 0/);
+  assert.match(frontend, /id="gpu-offload"/);
+  assert.match(frontend, /No usable GPU backend was enumerated/);
+  assert.match(frontend, /gpuLayers:/);
+  assert.match(frontend, /supportedGpus/);
 });
 
 test('the local inference request can be cancelled by a dedicated native command', () => {
