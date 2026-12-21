@@ -1,5 +1,5 @@
 use reqwest::{blocking::Client as BlockingClient, Client};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -81,7 +81,7 @@ struct GpuDevice {
     inference_supported: bool,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct DownloadInfo {
     id: String,
@@ -854,6 +854,23 @@ fn validate_download_space(models: &Path, expected_size_bytes: u64) -> Result<()
     Ok(())
 }
 
+
+fn download_metadata_path(models: &Path, id: &str) -> Result<PathBuf, String> {
+    Uuid::parse_str(id).map_err(|_| "Invalid model download ID.".to_string())?;
+    Ok(models.join(format!(".hf-{id}.json")))
+}
+
+fn persist_download_metadata(models: &Path, info: &DownloadInfo) -> Result<(), String> {
+    let destination = download_metadata_path(models, &info.id)?;
+    let temporary = destination.with_extension("json.tmp");
+    let encoded = serde_json::to_vec_pretty(info).map_err(|error| error.to_string())?;
+    fs::write(&temporary, encoded).map_err(|error| format!("Could not persist model download state: {error}"))?;
+    fs::rename(&temporary, &destination).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("Could not save model download state: {error}")
+    })
+}
+
 fn update_download_record(
     store: &Arc<Mutex<HashMap<String, DownloadInfo>>>,
     id: &str,
@@ -896,6 +913,7 @@ fn start_hf_download_worker(
 ) -> Result<(), String> {
     let worker_downloads = downloads.clone();
     let worker_control = control.clone();
+    let metadata_path = temporary_path.with_extension("json");
     thread::Builder::new().name("titan-huggingface-download".into()).spawn(move || {
         worker_control.active.store(true, Ordering::SeqCst);
         update_download_record(&worker_downloads, &id, |record| {
@@ -1009,6 +1027,7 @@ fn start_hf_download_worker(
                     record.status = "cancelled".into();
                     record.speed_bytes_per_sec = None;
                 });
+                let _ = fs::remove_file(&metadata_path);
                 return Ok(());
             }
             if worker_control.paused.load(Ordering::SeqCst) {
@@ -1044,12 +1063,14 @@ fn start_hf_download_worker(
                 record.integrity_status = if record.expected_sha256.is_some() { "verified-sha256".into() } else { "gguf-header-only".into() };
                 record.error = None;
             });
+            let _ = fs::remove_file(&metadata_path);
             let _ = local_name;
             Ok(())
         })();
         if let Err(error) = result {
             if worker_control.cancelled.load(Ordering::SeqCst) {
                 let _ = fs::remove_file(&temporary_path);
+                let _ = fs::remove_file(&metadata_path);
                 update_download_record(&worker_downloads, &id, |record| {
                     record.status = "cancelled".into();
                     record.error = None;
@@ -1111,6 +1132,7 @@ fn download_hf_model_file(
         integrity_status: "pending".into(),
         error: None,
     };
+    persist_download_metadata(&models, &info)?;
     let downloads = state.downloads.clone();
     let active_count = state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
         .values().filter(|item| item.status == "queued" || item.status == "downloading").count();
@@ -1129,10 +1151,32 @@ fn download_hf_model_file(
 }
 
 #[tauri::command]
-fn list_hf_downloads(state: State<'_, AppState>) -> Result<Vec<DownloadInfo>, String> {
-    let mut rows = state.downloads.lock()
-        .map_err(|_| "Download manager lock failed".to_string())?
-        .values().cloned().collect::<Vec<_>>();
+fn list_hf_downloads(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<DownloadInfo>, String> {
+    let models = models_dir(&app)?;
+    let mut downloads = state.downloads.lock()
+        .map_err(|_| "Download manager lock failed".to_string())?;
+    if let Ok(entries) = fs::read_dir(&models) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.starts_with(".hf-") || !name.ends_with(".json") { continue; }
+            let record: DownloadInfo = match fs::read(entry.path()).ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
+                    Some(value) => value,
+                    None => { let _ = fs::remove_file(entry.path()); continue; }
+                };
+            if Uuid::parse_str(&record.id).is_err() { let _ = fs::remove_file(entry.path()); continue; }
+            if downloads.contains_key(&record.id) { continue; }
+            let partial = models.join(format!(".hf-{}.part", record.id));
+            let partial_size = fs::metadata(&partial).map(|metadata| metadata.len()).unwrap_or(0);
+            let mut recovered = record;
+            recovered.downloaded_bytes = partial_size;
+            recovered.speed_bytes_per_sec = None;
+            recovered.status = "paused".into();
+            recovered.error = Some("Recovered after Titan restarted. Resume to continue this download.".into());
+            downloads.insert(recovered.id.clone(), recovered);
+        }
+    }
+    let mut rows = downloads.values().cloned().collect::<Vec<_>>();
     rows.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(rows)
 }
@@ -1167,7 +1211,13 @@ fn resume_hf_download(app: AppHandle, id: String, state: State<'_, AppState>) ->
     if job.status != "failed" && job.status != "paused" {
         return Err("Only paused or failed downloads can be resumed.".into());
     }
+    let active_count = state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
+        .values().filter(|item| item.status == "queued" || item.status == "downloading").count();
+    if active_count >= 3 {
+        return Err("Titan allows up to three simultaneous model downloads. Wait for one to finish or pause it.".into());
+    }
     let models = models_dir(&app)?;
+    if let Some(expected) = job.expected_size_bytes { validate_download_space(&models, expected.saturating_sub(job.downloaded_bytes))?; }
     let _relative = validate_hf_gguf_path(&job.filename)?;
     let temporary_path = models.join(format!(".hf-{id}.part"));
     let final_path = models.join(&job.local_name);
@@ -1190,7 +1240,9 @@ fn cancel_hf_download(id: String, app: AppHandle, state: State<'_, AppState>) ->
     if let Some(control) = controls.get(&id) {
         control.cancelled.store(true, Ordering::SeqCst);
         if !control.active.load(Ordering::SeqCst) {
-            let _ = fs::remove_file(models_dir(&app)?.join(format!(".hf-{id}.part")));
+            let models = models_dir(&app)?;
+            let _ = fs::remove_file(models.join(format!(".hf-{id}.part")));
+            let _ = download_metadata_path(&models, &id).and_then(|path| fs::remove_file(path).map_err(|error| error.to_string()));
             update_download_record(&state.downloads, &id, |record| {
                 record.status = "cancelled".into();
                 record.error = None;
