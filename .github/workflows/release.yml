@@ -193,9 +193,12 @@ jobs:
       - name: Install Vulkan SDK for the optional AMD / Intel / NVIDIA GPU runtime
         shell: pwsh
         run: |
-          $version = '1.4.357.0'
+          $version = '1.4.370.0'
           $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk-installer.exe'
           Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
+          $expectedSha256 = '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102'
+          $actualSha256 = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) { throw "Vulkan SDK checksum mismatch: $actualSha256" }
           & $installer --accept-licenses --default-answer --confirm-command install
           if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$version"
