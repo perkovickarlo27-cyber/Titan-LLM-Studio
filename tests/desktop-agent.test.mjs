@@ -9,6 +9,27 @@ const [rust, frontend, css] = await Promise.all([
   read('../native-app/frontend/src/style.css'),
 ]);
 
+
+test('local model discovery covers LM Studio folders, Hugging Face cache and Ollama GGUF blobs', () => {
+  assert.match(rust, /fn scan_local_models/);
+  assert.match(rust, /\.lmstudio\/models/);
+  assert.match(rust, /\.cache\/lm-studio\/models/);
+  assert.match(rust, /\.cache\/huggingface\/hub/);
+  assert.match(rust, /\.ollama\/models\/manifests/);
+  assert.match(rust, /scan_ollama_manifests/);
+  assert.match(rust, /application\/vnd\.ollama\.image\.model/);
+  assert.match(rust, /image\.adapter/);
+  assert.match(rust, /fn add_model_search_folder/);
+  assert.match(rust, /fn import_discovered_model/);
+  assert.match(rust, /local_discovered_models/);
+  assert.match(frontend, /id="scan-local-models"/);
+  assert.match(frontend, /id="add-model-folder"/);
+  assert.match(frontend, /invoke\('scan_local_models'/);
+  assert.match(frontend, /invoke\('import_discovered_model'/);
+  assert.match(frontend, /local_model_discover/);
+  assert.match(frontend, /local_model_import/);
+});
+
 test('Hugging Face discovery uses public Hub endpoints and does not require provider keys', () => {
   assert.match(rust, /fn hf_search_models/);
   assert.match(rust, /https:\/\/huggingface\.co\/api\/models/);
