@@ -217,7 +217,7 @@ test('Titan stores multiple conversation sessions locally and can resume or dele
 test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
   assert.match(frontend, /function toggleTheme/);
   assert.match(frontend, /localStorage\.setItem\('titan-theme'/);
-  assert.match(frontend, /TITAN OS/);
+  assert.match(frontend, /TITAN LLM STUDIO/);
   assert.match(frontend, /function playDesktopBrandIntro/);
   assert.match(css, /body\[data-theme="dark"\]/);
   assert.match(css, /@keyframes titan-os-title/);
