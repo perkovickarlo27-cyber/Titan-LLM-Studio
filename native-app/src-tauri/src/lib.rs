@@ -1523,6 +1523,57 @@ fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<L
     Ok(discovered)
 }
 
+
+fn safe_model_filename(name: &str, id: &str) -> String {
+    let clean = name.trim_end_matches(".gguf").chars()
+        .map(|character| if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') { character } else { '-' })
+        .take(72).collect::<String>()
+        .trim_matches(|character| character == '-' || character == '.').to_string();
+    let base = if clean.is_empty() { "local-model".into() } else { clean };
+    let suffix = id.chars().take(8).collect::<String>();
+    format!("{base}-{suffix}.gguf")
+}
+
+#[tauri::command]
+fn import_discovered_model(id: String, app: AppHandle, state: State<'_, AppState>) -> Result<ModelInfo, String> {
+    let discovery = state.local_discovered_models.lock()
+        .map_err(|_| "Local model scan lock failed".to_string())?
+        .get(&id).cloned().ok_or("Local model discovery result is no longer available. Scan local model folders again.")?;
+    if !discovery.importable {
+        return Err(discovery.reason.unwrap_or_else(|| "This local model is not a standalone GGUF model.".into()));
+    }
+    let source = PathBuf::from(&discovery.path).canonicalize()
+        .map_err(|error| format!("The discovered model is no longer available: {error}"))?;
+    let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
+    if !metadata.is_file() || metadata.len() != discovery.size_bytes || verify_gguf_magic(&source).is_err() {
+        return Err("The discovered GGUF file changed or is no longer valid. Scan again before importing.".into());
+    }
+    let models = models_dir(&app)?;
+    validate_download_space(&models, metadata.len())?;
+    let mut file_name = safe_model_filename(&discovery.display_name, &discovery.id);
+    let mut final_path = models.join(&file_name);
+    if final_path.exists() {
+        file_name = format!("imported-{}", safe_model_filename(&discovery.display_name, &Uuid::new_v4().to_string()));
+        final_path = models.join(&file_name);
+    }
+    let temporary = models.join(format!(".local-{}.part", Uuid::new_v4()));
+    fs::copy(&source, &temporary).map_err(|error| format!("Could not copy discovered model into Titan: {error}"))?;
+    let copied_size = fs::metadata(&temporary).map_err(|error| error.to_string())?.len();
+    if copied_size != metadata.len() || verify_gguf_magic(&temporary).is_err() {
+        let _ = fs::remove_file(&temporary);
+        return Err("The local model changed during import. Titan discarded the incomplete copy.".into());
+    }
+    fs::rename(&temporary, &final_path).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("Could not finish importing the local model: {error}")
+    })?;
+    Ok(ModelInfo {
+        display_name: file_name.trim_end_matches(".gguf").to_string(),
+        file_name,
+        size_bytes: copied_size,
+    })
+}
+
 #[tauri::command]
 fn list_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
     let root = models_dir(&app)?; let mut models = Vec::new();
@@ -1803,7 +1854,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            get_hardware_profile, pick_project_folder, create_workspace_project, project_tree, project_read_file, project_search,
+            get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
             list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
