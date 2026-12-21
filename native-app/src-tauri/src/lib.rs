@@ -2391,15 +2391,15 @@ Shared Memory: 8,136 MB
     fn ollama_model_list_parsing_uses_real_model_ids_and_sizes() {
         let payload = serde_json::json!({
             "models": [
-                {"name":"qwen3:8b", "model":"qwen3:8b", "size": 5_100_000_000},
+                {"name":"qwen3:8b", "model":"qwen3:8b", "size": 5_100_000_000u64},
                 {"name":"llama3.2:latest", "size": 2_000_000_000},
-                {"name":"qwen3:8b", "size": 5_100_000_000}
+                {"name":"qwen3:8b", "size": 5_100_000_000u64}
             ]
         });
         let models = parse_external_runtime_models("ollama", &payload);
         assert_eq!(models.len(), 2);
         assert_eq!(models[0].model_id, "qwen3:8b");
-        assert_eq!(models[0].size_bytes, Some(5_100_000_000));
+        assert_eq!(models[0].size_bytes, Some(5_100_000_000u64));
         assert_eq!(models[1].model_id, "llama3.2:latest");
     }
 
