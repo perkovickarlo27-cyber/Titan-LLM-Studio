@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     net::TcpListener,
@@ -33,6 +33,7 @@ struct AppState {
     downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
     download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
     generations: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>>,
+    local_discovered_models: Mutex<HashMap<String, LocalModelDiscovery>>,
 }
 struct RuntimeProcess {
     child: Child,
@@ -50,6 +51,18 @@ struct ModelTransfer {
     file: fs::File,
     expected_bytes: u64,
     written_bytes: u64,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct LocalModelDiscovery {
+    id: String,
+    display_name: String,
+    size_bytes: u64,
+    source: String,
+    path: String,
+    importable: bool,
+    reason: Option<String>,
 }
 
 #[derive(Serialize)]
