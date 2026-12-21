@@ -215,8 +215,21 @@ fn gpu_runtime_binary(app: &AppHandle) -> Result<(PathBuf, String), String> {
 }
 
 fn list_runtime_devices(binary: &Path) -> Result<String, String> {
-    let output = Command::new(binary).arg("--list-devices")
-        .stdout(Stdio::piped()).stderr(Stdio::piped()).output()
+    let mut command = Command::new(binary);
+    command.arg("--list-devices").stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(target_os = "linux")]
+    if binary.file_name().and_then(|name| name.to_str()).map(|name| name.contains("vulkan")).unwrap_or(false) {
+        if let Some(resources) = binary.parent() {
+            let existing = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+            let combined = if existing.is_empty() {
+                resources.to_string_lossy().to_string()
+            } else {
+                format!("{}:{}", resources.display(), existing)
+            };
+            command.env("LD_LIBRARY_PATH", combined);
+        }
+    }
+    let output = command.output()
         .map_err(|error| format!("Could not enumerate runtime devices: {error}"))?;
     let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -511,7 +524,7 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "CPU information restricted".into());
     let logical_cpu_threads = system.cpus().len();
-    let physical_cpu_cores = system.physical_core_count();
+    let physical_cpu_cores = System::physical_core_count();
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
     let mut gpu_devices = detect_gpu_devices();
