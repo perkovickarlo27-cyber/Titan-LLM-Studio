@@ -1056,3 +1056,34 @@ body { font-size: 16px; line-height: 1.6; }
   .hardware-photo-secondary,.resource-meter>i span { animation:none !important; }
   .hardware-photo,.hardware-photo-secondary,.capability-grid>.capability,.capability-icon,.download-card,.build-platform-icon,.workflow-step .workflow-icon,.privacy-detail,.faq-list details { transition:none !important; transform:none !important; }
 }
+
+
+/* TITAN / MONOCHROME MOTION SYSTEM — website refresh */
+:root{--canvas:#f5f5f3;--surface:#fff;--surface-soft:#f0f0ed;--surface-deep:#e8e8e4;--ink:#151515;--ink-soft:#444;--ink-muted:#777;--line:#e3e3df;--line-strong:#c8c8c2;--brand:#171717;--brand-deep:#333;--brand-soft:#ededeb;--accent:#777;--green:#4b745c}
+.hero h1 span,.section-heading h2 em,.platform-intro h2 em,.privacy-copy h2 em,.closing-copy h2 em{color:var(--ink)}
+.eyebrow-line{background:var(--ink)}
+.button-primary{background:#171717;color:#fff;box-shadow:0 10px 24px rgba(0,0,0,.12)}
+.button-primary:hover{background:#333;box-shadow:0 16px 32px rgba(0,0,0,.16)}
+.button-quiet{border-color:var(--line-strong);color:var(--ink)}
+.button-quiet:hover{background:#f0f0ed;border-color:#999}
+.product-stage{isolation:isolate}
+.product-stage:before{content:"";position:absolute;z-index:-1;inset:2% -2% 3%;border-radius:28px;background:linear-gradient(90deg,rgba(8,8,8,.08),rgba(8,8,8,.24)),url("https://images.unsplash.com/photo-1507333009481-96e584d2b217?auto=format&fit=crop&w=1800&q=82") center/cover;filter:grayscale(1);opacity:.22;transform:scale(.98);animation:titan-stage-breathe 12s ease-in-out infinite alternate}
+.stage-grid{opacity:.2;background-image:linear-gradient(rgba(0,0,0,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.12) 1px,transparent 1px)}
+.orb-one,.orb-two{filter:grayscale(1);opacity:.3}
+.app-frame{border-color:#c9c9c3;box-shadow:0 32px 90px rgba(0,0,0,.16)}
+.app-titlebar{background:#f4f4f1}
+.capability{background:linear-gradient(145deg,#fff,#f8f8f6);border-color:#e2e2de;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease,border-color .35s ease}
+.capability:hover{transform:translateY(-6px);border-color:#aaa;box-shadow:0 22px 48px rgba(0,0,0,.09)}
+.capability-icon,.icon-blue,.icon-purple,.icon-green,.icon-amber{background:#ededeb;color:#171717}
+.section-label,.capability-index{color:#666}
+.js-motion .reveal{transition:opacity .8s cubic-bezier(.2,.75,.25,1),transform .8s cubic-bezier(.2,.75,.25,1)}
+.js-motion .capability:nth-child(2),.js-motion .workflow-step:nth-child(2){transition-delay:70ms}
+.js-motion .capability:nth-child(3),.js-motion .workflow-step:nth-child(3){transition-delay:140ms}
+.js-motion .capability:nth-child(4),.js-motion .workflow-step:nth-child(4){transition-delay:210ms}
+.workflow-icon{color:#eee;background:#191919;border-color:#191919}
+.privacy-layout{background:linear-gradient(135deg,#fafaf8,#fff);border-color:#deded9;box-shadow:0 22px 70px rgba(0,0,0,.045)}
+.download-card,.platform-card,.release-card{transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s ease,border-color .3s ease}
+.download-card:hover,.platform-card:hover,.release-card:hover{transform:translateY(-4px);box-shadow:0 18px 42px rgba(0,0,0,.08);border-color:#aaa}
+@keyframes titan-stage-breathe{from{transform:scale(.98) translateY(0);opacity:.17}to{transform:scale(1.015) translateY(-7px);opacity:.28}}
+@media(max-width:700px){.product-stage:before{inset:0;border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.product-stage:before{animation:none}.js-motion .reveal{transition:none;opacity:1;transform:none}.capability,.download-card,.platform-card,.release-card{transition:none}}
