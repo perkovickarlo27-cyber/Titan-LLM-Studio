@@ -354,8 +354,10 @@ async function connectExternalRuntime(provider,modelId){
     $('top-model-chip').textContent=result.modelName;
     $('chat-subtitle').textContent=`${result.modelName} · connected through the existing local ${runtime.displayName} server`;
     $('stop-runtime').disabled=false;
+    $('stop-runtime').textContent='Disconnect';
     $('run-benchmark').disabled=false;
     $('load-model').disabled=true;
+    renderExternalRuntimes();
     showView('chat');
     renderDashboard();
     toast(`Connected to ${runtime.displayName}. Prompts stay on this device.`);
@@ -720,7 +722,9 @@ async function loadModel(automatic=false){
     $('top-model-chip').textContent=result.model_name;
     $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
     $('stop-runtime').disabled=false;
+    $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=false;
+    renderExternalRuntimes();
     renderDashboard();
     toast('Local model loaded and runtime health-checked.');
   }catch(error){
@@ -741,7 +745,10 @@ async function stopRuntime(){
     $('top-model-chip').textContent='No model loaded';
     $('chat-subtitle').textContent='Load a local GGUF model or connect to Ollama / LM Studio to start a private AI session.';
     $('stop-runtime').disabled=true;
+    $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=true;
+    $('load-model').disabled=!state.selectedModel;
+    renderExternalRuntimes();
     renderDashboard();
     toast(disconnectedExternal?'Disconnected from the local server.':'Model unloaded.');
   }catch(error){toast(String(error));}
