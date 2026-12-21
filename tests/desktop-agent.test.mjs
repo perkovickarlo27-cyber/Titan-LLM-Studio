@@ -43,7 +43,7 @@ test('hardware inventory distinguishes detected GPUs from actual inference suppo
   assert.match(rust, /fn runtime_matches_gpu/);
   assert.match(rust, /if requested_gpu_layers > 0/);
   assert.match(frontend, /id="gpu-offload"/);
-  assert.match(frontend, /No usable GPU backend was enumerated/);
+  assert.match(frontend, /No usable Vulkan or Metal GPU backend was enumerated/);
   assert.match(frontend, /gpuLayers:/);
   assert.match(frontend, /supportedGpus/);
 });
