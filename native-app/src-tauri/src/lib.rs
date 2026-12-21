@@ -1,4 +1,5 @@
 use reqwest::{blocking::Client as BlockingClient, Client};
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -14,7 +15,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use sysinfo::{Disks, System};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(target_os = "android")]
 use tauri::path::BaseDirectory;
 use tauri_plugin_dialog::DialogExt;
