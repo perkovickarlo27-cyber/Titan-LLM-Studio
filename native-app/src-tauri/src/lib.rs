@@ -595,6 +595,429 @@ fn project_create_folder(path: String, state: State<'_, AppState>) -> Result<Val
     Ok(serde_json::json!({"createdFolder":path}))
 }
 
+
+fn validate_hf_repo_id(raw: &str) -> Result<(&str, &str), String> {
+    let parts: Vec<&str> = raw.split('/').collect();
+    if parts.len() != 2 || parts.iter().any(|part| {
+        part.is_empty() || *part == "." || *part == ".." ||
+        !part.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+    }) {
+        return Err("Invalid Hugging Face model ID. Expected owner/model.".into());
+    }
+    Ok((parts[0], parts[1]))
+}
+
+fn validate_hf_gguf_path(raw: &str) -> Result<PathBuf, String> {
+    let relative = safe_relative(raw)?;
+    if !relative.to_string_lossy().to_ascii_lowercase().ends_with(".gguf") {
+        return Err("Only GGUF files can be installed into Titan's local inference library.".into());
+    }
+    Ok(relative)
+}
+
+fn hf_resolve_url(repo_id: &str, filename: &str) -> Result<String, String> {
+    let (owner, model) = validate_hf_repo_id(repo_id)?;
+    let safe_file = validate_hf_gguf_path(filename)?;
+    let mut url = reqwest::Url::parse("https://huggingface.co/").map_err(|error| error.to_string())?;
+    {
+        let mut segments = url.path_segments_mut().map_err(|_| "Could not construct Hugging Face file URL")?;
+        segments.push(owner).push(model).push("resolve").push("main");
+        for component in safe_file.components() {
+            if let Component::Normal(value) = component {
+                let part = value.to_string_lossy();
+                segments.push(part.as_ref());
+            }
+        }
+    }
+    Ok(url.to_string())
+}
+
+#[tauri::command]
+async fn hf_search_models(query: String, limit: Option<u32>) -> Result<Vec<Value>, String> {
+    let query = query.trim();
+    if query.len() > 120 {
+        return Err("Search text is limited to 120 characters.".into());
+    }
+    let limit = limit.unwrap_or(30).clamp(1, 60).to_string();
+    let client = Client::builder()
+        .timeout(Duration::from_secs(25))
+        .user_agent("TitanLLMStudio/3.1 (public Hugging Face model discovery)")
+        .build().map_err(|error| error.to_string())?;
+    let mut request = client.get("https://huggingface.co/api/models")
+        .header("Accept", "application/json")
+        .query(&[
+            ("filter", "gguf"),
+            ("sort", "downloads"),
+            ("direction", "-1"),
+            ("limit", limit.as_str()),
+            ("full", "true"),
+        ]);
+    if !query.is_empty() {
+        request = request.query(&[("search", query)]);
+    }
+    let response = request.send().await.map_err(|error| format!("Hugging Face search failed: {error}"))?;
+    if response.status().as_u16() == 429 {
+        return Err("Hugging Face is rate-limiting public searches. Wait a moment and try again.".into());
+    }
+    if response.status().is_client_error() {
+        return Err(format!("Hugging Face rejected the public model search (HTTP {}).", response.status()));
+    }
+    if !response.status().is_success() {
+        return Err(format!("Hugging Face is unavailable (HTTP {}).", response.status()));
+    }
+    let value: Value = response.json().await
+        .map_err(|error| format!("Hugging Face returned invalid model metadata: {error}"))?;
+    value.as_array().cloned()
+        .ok_or_else(|| "Hugging Face returned an unexpected model list.".into())
+}
+
+#[tauri::command]
+async fn hf_model_files(repo_id: String) -> Result<Vec<Value>, String> {
+    let (owner, model) = validate_hf_repo_id(&repo_id)?;
+    let url = format!("https://huggingface.co/api/models/{owner}/{model}/tree/main");
+    let client = Client::builder()
+        .timeout(Duration::from_secs(25))
+        .user_agent("TitanLLMStudio/3.1 (public GGUF repository browser)")
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get(url)
+        .query(&[("recursive", "true"), ("expand", "true")])
+        .header("Accept", "application/json")
+        .send().await
+        .map_err(|error| format!("Could not read public Hugging Face repository files: {error}"))?;
+    if response.status().as_u16() == 401 || response.status().as_u16() == 403 {
+        return Err("This Hugging Face repository is private or gated. Titan can browse public repositories without an API key, but cannot bypass gated access.".into());
+    }
+    if response.status().as_u16() == 429 {
+        return Err("Hugging Face is rate-limiting file listings. Try again shortly.".into());
+    }
+    if !response.status().is_success() {
+        return Err(format!("Hugging Face repository file listing failed (HTTP {}).", response.status()));
+    }
+    let value: Value = response.json().await
+        .map_err(|error| format!("Invalid Hugging Face file metadata: {error}"))?;
+    let rows = value.as_array().ok_or("Hugging Face returned an unexpected file list.")?;
+    Ok(rows.iter().filter(|row| {
+        row.get("type").and_then(Value::as_str).unwrap_or("file") == "file" &&
+        row.get("path").and_then(Value::as_str)
+            .map(|path| path.to_ascii_lowercase().ends_with(".gguf"))
+            .unwrap_or(false)
+    }).cloned().collect())
+}
+
+fn update_download_record(
+    store: &Arc<Mutex<HashMap<String, DownloadInfo>>>,
+    id: &str,
+    update: impl FnOnce(&mut DownloadInfo),
+) {
+    if let Ok(mut records) = store.lock() {
+        if let Some(record) = records.get_mut(id) {
+            update(record);
+        }
+    }
+}
+
+fn content_range_total(value: Option<&reqwest::header::HeaderValue>) -> Option<u64> {
+    value?.to_str().ok()?.rsplit('/').next()?.parse::<u64>().ok()
+}
+
+fn verify_gguf_magic(path: &Path) -> Result<(), String> {
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("Could not validate downloaded model: {error}"))?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic)
+        .map_err(|_| "Downloaded file is incomplete and has no valid GGUF header.".to_string())?;
+    if &magic != b"GGUF" {
+        return Err("Downloaded file does not contain a GGUF header. It may be an HTML error page or an unsupported file.".into());
+    }
+    Ok(())
+}
+
+fn start_hf_download_worker(
+    id: String,
+    repo_id: String,
+    filename: String,
+    local_name: String,
+    temporary_path: PathBuf,
+    final_path: PathBuf,
+    downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
+    control: DownloadControl,
+) -> Result<(), String> {
+    let worker_downloads = downloads.clone();
+    let worker_control = control.clone();
+    thread::Builder::new().name("titan-huggingface-download".into()).spawn(move || {
+        worker_control.active.store(true, Ordering::SeqCst);
+        update_download_record(&worker_downloads, &id, |record| {
+            record.status = "downloading".into();
+            record.error = None;
+        });
+        let result: Result<(), String> = (|| {
+            let existing = fs::metadata(&temporary_path).map(|metadata| metadata.len()).unwrap_or(0);
+            let client = BlockingClient::builder()
+                .user_agent("TitanLLMStudio/3.1 (public GGUF model downloader)")
+                .connect_timeout(Duration::from_secs(25))
+                .timeout(Duration::from_secs(3600))
+                .build().map_err(|error| format!("Could not initialize secure downloader: {error}"))?;
+            let url = hf_resolve_url(&repo_id, &filename)?;
+            let mut request = client.get(url);
+            if existing > 0 {
+                request = request.header("Range", format!("bytes={existing}-"));
+            }
+            let mut response = request.send()
+                .map_err(|error| format!("Model download request failed: {error}"))?;
+            let status = response.status();
+            if status.as_u16() == 401 || status.as_u16() == 403 {
+                return Err("Hugging Face denied this file. It may be gated or require accepting a license. Titan does not bypass access restrictions.".into());
+            }
+            if status.as_u16() == 429 {
+                return Err("Hugging Face is rate-limiting this download. Retry later.".into());
+            }
+            if !status.is_success() {
+                return Err(format!("Hugging Face download failed (HTTP {status})."));
+            }
+            let resumed = existing > 0 && status.as_u16() == 206;
+            let mut downloaded = if resumed { existing } else { 0 };
+            let total = if resumed {
+                content_range_total(response.headers().get(reqwest::header::CONTENT_RANGE))
+            } else {
+                response.content_length()
+            };
+            let mut options = fs::OpenOptions::new();
+            options.create(true).write(true);
+            if resumed {
+                options.append(true);
+            } else {
+                options.truncate(true);
+            }
+            let mut file = options.open(&temporary_path)
+                .map_err(|error| format!("Could not open temporary model file: {error}"))?;
+            let mut last_sample = Instant::now();
+            let mut last_bytes = downloaded;
+            let mut buffer = vec![0u8; 1024 * 1024];
+            loop {
+                if worker_control.cancelled.load(Ordering::SeqCst) {
+                    break;
+                }
+                if worker_control.paused.load(Ordering::SeqCst) {
+                    update_download_record(&worker_downloads, &id, |record| {
+                        record.status = "paused".into();
+                        record.downloaded_bytes = downloaded;
+                    });
+                    thread::sleep(Duration::from_millis(180));
+                    continue;
+                }
+                let count = response.read(&mut buffer)
+                    .map_err(|error| format!("Network stream interrupted: {error}"))?;
+                if count == 0 {
+                    break;
+                }
+                file.write_all(&buffer[..count])
+                    .map_err(|error| format!("Could not write model data to disk: {error}"))?;
+                downloaded = downloaded.saturating_add(count as u64);
+                if last_sample.elapsed() >= Duration::from_millis(500) {
+                    let elapsed = last_sample.elapsed().as_secs_f64();
+                    let speed = if elapsed > 0.0 {
+                        (downloaded.saturating_sub(last_bytes) as f64 / elapsed) as u64
+                    } else {
+                        0
+                    };
+                    update_download_record(&worker_downloads, &id, |record| {
+                        record.downloaded_bytes = downloaded;
+                        record.total_bytes = total;
+                        record.speed_bytes_per_sec = Some(speed);
+                        record.status = "downloading".into();
+                    });
+                    last_sample = Instant::now();
+                    last_bytes = downloaded;
+                }
+            }
+            file.sync_all().map_err(|error| format!("Could not flush model file: {error}"))?;
+            drop(file);
+            if worker_control.cancelled.load(Ordering::SeqCst) {
+                let _ = fs::remove_file(&temporary_path);
+                update_download_record(&worker_downloads, &id, |record| {
+                    record.status = "cancelled".into();
+                    record.speed_bytes_per_sec = None;
+                });
+                return Ok(());
+            }
+            if worker_control.paused.load(Ordering::SeqCst) {
+                update_download_record(&worker_downloads, &id, |record| {
+                    record.status = "paused".into();
+                    record.downloaded_bytes = downloaded;
+                    record.speed_bytes_per_sec = None;
+                });
+                return Ok(());
+            }
+            if let Some(expected) = total {
+                if downloaded < expected {
+                    return Err(format!("Download ended early: {downloaded} of {expected} bytes. The partial file is retained so you can resume."));
+                }
+            }
+            verify_gguf_magic(&temporary_path)?;
+            if final_path.exists() {
+                return Err("A model with this local filename is already installed.".into());
+            }
+            fs::rename(&temporary_path, &final_path)
+                .map_err(|error| format!("Could not add the model to Titan Library: {error}"))?;
+            update_download_record(&worker_downloads, &id, |record| {
+                record.status = "completed".into();
+                record.downloaded_bytes = downloaded;
+                record.total_bytes = total.or(Some(downloaded));
+                record.speed_bytes_per_sec = Some(0);
+                record.error = None;
+            });
+            let _ = local_name;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            if worker_control.cancelled.load(Ordering::SeqCst) {
+                let _ = fs::remove_file(&temporary_path);
+                update_download_record(&worker_downloads, &id, |record| {
+                    record.status = "cancelled".into();
+                    record.error = None;
+                });
+            } else {
+                update_download_record(&worker_downloads, &id, |record| {
+                    record.status = "failed".into();
+                    record.error = Some(error);
+                    record.speed_bytes_per_sec = None;
+                });
+            }
+        }
+        worker_control.active.store(false, Ordering::SeqCst);
+    }).map_err(|error| format!("Could not start model download worker: {error}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn download_hf_model_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    repo_id: String,
+    filename: String,
+) -> Result<DownloadInfo, String> {
+    let _ = hf_resolve_url(&repo_id, &filename)?;
+    let models = models_dir(&app)?;
+    let repo_prefix = repo_id.replace('/', "--");
+    let relative = validate_hf_gguf_path(&filename)?;
+    let relative_name = relative.to_string_lossy().replace('/', "--").replace('\\', "--");
+    let local_name = format!("{repo_prefix}--{relative_name}");
+    let final_path = models.join(&local_name);
+    if final_path.exists() {
+        return Err("This model file is already installed in Titan Library.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let temporary_path = models.join(format!(".hf-{id}.part"));
+    let info = DownloadInfo {
+        id: id.clone(),
+        repo_id: repo_id.clone(),
+        filename: filename.clone(),
+        local_name: local_name.clone(),
+        status: "queued".into(),
+        downloaded_bytes: 0,
+        total_bytes: None,
+        speed_bytes_per_sec: None,
+        error: None,
+    };
+    let downloads = state.downloads.clone();
+    let control = DownloadControl::new();
+    state.download_controls.lock().map_err(|_| "Download control lock failed".to_string())?
+        .insert(id.clone(), control.clone());
+    state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
+        .insert(id.clone(), info.clone());
+    start_hf_download_worker(
+        id, repo_id, filename, local_name, temporary_path, final_path, downloads, control
+    )?;
+    Ok(info)
+}
+
+#[tauri::command]
+fn list_hf_downloads(state: State<'_, AppState>) -> Result<Vec<DownloadInfo>, String> {
+    let mut rows = state.downloads.lock()
+        .map_err(|_| "Download manager lock failed".to_string())?
+        .values().cloned().collect::<Vec<_>>();
+    rows.sort_by(|left, right| left.id.cmp(&right.id));
+    Ok(rows)
+}
+
+#[tauri::command]
+fn pause_hf_download(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let controls = state.download_controls.lock()
+        .map_err(|_| "Download control lock failed".to_string())?;
+    let control = controls.get(&id).ok_or("Download session not found.")?;
+    if !control.active.load(Ordering::SeqCst) {
+        return Err("This download is not currently active.".into());
+    }
+    control.paused.store(true, Ordering::SeqCst);
+    update_download_record(&state.downloads, &id, |record| record.status = "paused".into());
+    Ok(())
+}
+
+#[tauri::command]
+fn resume_hf_download(app: AppHandle, id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut controls = state.download_controls.lock()
+        .map_err(|_| "Download control lock failed".to_string())?;
+    let job = state.downloads.lock()
+        .map_err(|_| "Download manager lock failed".to_string())?
+        .get(&id).cloned().ok_or("Download session not found.")?;
+    if let Some(control) = controls.get(&id) {
+        if control.active.load(Ordering::SeqCst) {
+            control.paused.store(false, Ordering::SeqCst);
+            update_download_record(&state.downloads, &id, |record| record.status = "downloading".into());
+            return Ok(());
+        }
+    }
+    if job.status != "failed" && job.status != "paused" {
+        return Err("Only paused or failed downloads can be resumed.".into());
+    }
+    let models = models_dir(&app)?;
+    let relative = validate_hf_gguf_path(&job.filename)?;
+    let temporary_path = models.join(format!(".hf-{id}.part"));
+    let final_path = models.join(&job.local_name);
+    let control = DownloadControl::new();
+    controls.insert(id.clone(), control.clone());
+    update_download_record(&state.downloads, &id, |record| {
+        record.status = "queued".into();
+        record.error = None;
+    });
+    start_hf_download_worker(
+        id, job.repo_id, job.filename, job.local_name, temporary_path, final_path,
+        state.downloads.clone(), control
+    )
+}
+
+#[tauri::command]
+fn cancel_hf_download(id: String, app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let controls = state.download_controls.lock()
+        .map_err(|_| "Download control lock failed".to_string())?;
+    if let Some(control) = controls.get(&id) {
+        control.cancelled.store(true, Ordering::SeqCst);
+        if !control.active.load(Ordering::SeqCst) {
+            let _ = fs::remove_file(models_dir(&app)?.join(format!(".hf-{id}.part")));
+            update_download_record(&state.downloads, &id, |record| {
+                record.status = "cancelled".into();
+                record.error = None;
+            });
+        }
+        return Ok(());
+    }
+    Err("Download session not found.".into())
+}
+
+#[tauri::command]
+fn delete_local_model(app: AppHandle, file_name: String) -> Result<(), String> {
+    if file_name.contains('/') || file_name.contains('\\') ||
+        !file_name.to_ascii_lowercase().ends_with(".gguf")
+    {
+        return Err("Choose a GGUF model from Titan's installed model list.".into());
+    }
+    let path = models_dir(&app)?.join(file_name);
+    if !path.is_file() {
+        return Err("Installed model file was not found.".into());
+    }
+    fs::remove_file(path).map_err(|error| format!("Could not delete model: {error}"))
+}
+
 #[tauri::command]
 fn list_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
     let root = models_dir(&app)?; let mut models = Vec::new();
@@ -770,7 +1193,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
-            list_models, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat
+            list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");
