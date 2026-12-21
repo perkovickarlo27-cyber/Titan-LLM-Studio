@@ -118,7 +118,7 @@ test('Windows and Linux share resolved npm and Cargo lockfiles and build in lock
   assert.match(workflow, /cargo generate-lockfile/);
   assert.match(workflow, /npm install --prefix native-app --package-lock-only/);
   assert.equal((workflow.match(/name: titan-build-lockfiles/g) || []).length, 8);
-  assert.equal((workflow.match(/npm ci --no-audit --no-fund/g) || []).length, 7);
+  assert.equal((workflow.match(/npm ci --no-audit --no-fund/g) || []).length, 8);
   assert.equal((workflow.match(/-- --locked/g) || []).length, 7);
   assert.match(workflow, /libfuse2/);
 });
