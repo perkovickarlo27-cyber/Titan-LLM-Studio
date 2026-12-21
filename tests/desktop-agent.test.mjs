@@ -315,3 +315,13 @@ test('Titan exposes the exact number of native agent tools including Hugging Fac
   assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 18);
   assert.match(frontend, /⌘ Tools <span>18<\/span>/);
 });
+
+
+test('Task Effort selector changes the real local-agent model and tool budgets', () => {
+  assert.match(frontend, /id="agent-effort"/);
+  assert.match(frontend, /localStorage\.setItem\('titan-agent-effort'/);
+  assert.match(frontend, /auto:\{passes:6,maxTokens:2048/);
+  assert.match(frontend, /balanced:\{passes:10,maxTokens:3072/);
+  assert.match(frontend, /deep:\{passes:16,maxTokens:4096/);
+  assert.match(frontend, /maxTokens:effortProfile\.maxTokens/);
+});
