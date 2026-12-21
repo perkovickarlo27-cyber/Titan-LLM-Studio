@@ -84,6 +84,7 @@ test('desktop app has actual platform icon resources configured', async () => {
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   assert.ok(conf.bundle.icon.includes('icons/icon.ico'));
   assert.ok(conf.bundle.icon.includes('icons/128x128.png'));
+  assert.ok(conf.bundle.icon.includes('icons/icon.png'), 'Tauri generates the 512×512 Linux icon as icons/icon.png');
   assert.ok(conf.bundle.icon.includes('icons/icon.icns'));
   assert.equal(conf.productName, 'Titan LLM Studio');
   assert.equal(conf.app.windows[0].title, 'Titan LLM Studio');
