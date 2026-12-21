@@ -1,10 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
+import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 999, memory: [] };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null };
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -14,6 +15,9 @@ const TOOL_DEFS = [
   ['project_rename_file','Rename or move a project file to another relative path.',{type:'object',properties:{from:{type:'string'},to:{type:'string'}},required:['from','to'],additionalProperties:false}],
   ['project_delete_file','Delete a project file. Titan makes a backup rather than permanently removing it.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
   ['project_create_folder','Create a folder inside the opened project.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
+  ['hf_search_models','Search public ungated-capable Hugging Face GGUF repositories without an API key. Returns real public metadata only.',{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}],
+  ['hf_model_files','List actual GGUF files available in a public Hugging Face repository. Gated/private repositories are not bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
+  ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'}},required:['repo_id','filename'],additionalProperties:false}],
   ['system_get_hardware','Get the current machine hardware and detected inference devices.',{type:'object',properties:{},additionalProperties:false}],
   ['memory_save','Remember a useful fact for future chats in this local Titan profile.',{type:'object',properties:{fact:{type:'string'}},required:['fact'],additionalProperties:false}],
   ['memory_list','List facts saved in Titan Memory.',{type:'object',properties:{},additionalProperties:false}]
@@ -25,57 +29,106 @@ function icon(name){const paths={chat:'M4 5h16v11H8l-4 4z',models:'M4 4h16v16H4z
 function toast(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800);}
 function renderShell(){
   $('app').innerHTML=`${localStorage.getItem('titan-intro-seen') === 'true' ? '' : `
-    <section class="intro-screen" id="intro-screen" role="dialog" aria-modal="true" aria-labelledby="intro-title">
-      <div class="desktop-brand-intro" id="desktop-brand-intro" aria-hidden="true">
-        <div class="desktop-brand-intro-wordmark">Titan LLM Studio</div>
-        <div class="desktop-brand-intro-icon-card"><img src="/assets/titan-icon-512.png" alt=""></div>
-        <div class="desktop-brand-intro-caption">LOCAL AI · YOUR DESKTOP</div>
-      </div>
+    <section class="os-intro" id="os-intro" aria-label="Titan OS startup">
+      <div class="os-intro-title" id="os-intro-title">TITAN OS</div>
+      <div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div>
+      <div class="os-intro-caption" id="os-intro-caption">LOCAL AI · YOUR DESKTOP</div>
       <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
-      <div class="intro-copy">
-        <a class="intro-brand" href="#" aria-label="Titan LLM Studio">
-          <span class="intro-brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span>
-          <span><b>TITAN</b><small>LLM STUDIO</small></span>
-        </a>
-        <div class="intro-kicker"><i></i> YOUR PRIVATE LOCAL AI WORKSPACE</div>
-        <h1 id="intro-title">Local AI.<br><em>Real work.</em></h1>
-        <p class="intro-description">Run GGUF models on your own computer. Open the folders you choose, give the agent focused tools, and review file changes before they happen — all inside one desktop app.</p>
-        <div class="intro-actions">
-          <button class="intro-primary" id="intro-enter" type="button">Enter Titan workspace <span aria-hidden="true">↗</span></button>
-          <button class="intro-secondary" id="intro-models" type="button">Explore model library <span aria-hidden="true">→</span></button>
+    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models">${icon('models')}<span>Model Library</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
+  <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Agent Chat</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>11</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  <section class="view" id="view-models">
+    <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
+    <div class="model-tabs" role="tablist" aria-label="Model library sections">
+      <button class="model-tab active" type="button" role="tab" aria-selected="true" data-model-tab="discover">Discover</button>
+      <button class="model-tab" type="button" role="tab" aria-selected="false" data-model-tab="installed">Installed <span id="installed-count">0</span></button>
+      <button class="model-tab" type="button" role="tab" aria-selected="false" data-model-tab="downloads">Downloads <span id="download-count">0</span></button>
+    </div>
+    <section class="model-tab-panel active" id="model-tab-discover">
+      <form class="hf-search" id="hf-search-form">
+        <label class="sr-only" for="hf-search-input">Search Hugging Face models</label>
+        <input id="hf-search-input" type="search" placeholder="Search GGUF models — Qwen, Llama, Mistral, coding..." autocomplete="off">
+        <button class="button primary" type="submit" id="hf-search-button">Search Hugging Face</button>
+      </form>
+      <div class="hf-discovery-meta"><span id="hf-search-status">Popular public GGUF repositories · no API key required.</span><span class="hf-source">SOURCE: HUGGING FACE HUB</span></div>
+      <div class="hf-model-results" id="hf-model-results"><div class="empty-line">Search for a model, or load the popular public GGUF list.</div></div>
+      <section class="hf-model-detail" id="hf-model-detail" hidden>
+        <div class="hf-detail-head"><div><span class="eyebrow">REPOSITORY FILES</span><h2 id="hf-detail-title">Choose a model file</h2><p id="hf-detail-subtitle"></p></div><button class="button secondary" id="hf-detail-close" type="button">Close</button></div>
+        <div class="hf-file-list" id="hf-file-list"></div>
+      </section>
+    </section>
+    <section class="model-tab-panel" id="model-tab-installed" hidden>
+      <div class="installed-toolbar"><div><h2>Installed models</h2><p>GGUF files found in Titan's local model storage.</p></div><button class="button secondary" id="import-model" type="button">Import local GGUF</button></div>
+      <div class="installed-model-layout">
+        <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
+        <div class="panel model-settings"><span class="eyebrow">LOCAL INFERENCE</span><h2>Runtime settings</h2>
+          <div class="field"><label for="ctx-size">Context length</label><select id="ctx-size"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option></select></div>
+          <div class="field"><label for="threads">CPU threads</label><input id="threads" type="number" min="1" max="128" value="4"></div>
+          <div class="runtime-backend-note">CPU inference build · detected GPUs are not used for inference in this release.</div>
+          <button class="button primary wide" id="load-model" disabled>Load selected model</button>
+          <button class="button secondary wide" id="stop-runtime" disabled>Unload model</button>
+          <div class="runtime-status" id="runtime-status">Runtime is stopped.</div>
         </div>
-        <div class="intro-promises">
-          <span><i>✓</i> Runs on your computer</span>
-          <span><i>✓</i> Works in chosen folders</span>
-          <span><i>✓</i> You approve file changes</span>
-        </div>
-        <div class="intro-footnote"><span aria-hidden="true">ⓘ</span> Your models and project files stay on this device. Titan only accesses folders you select.</div>
       </div>
-      <div class="intro-stage" aria-label="Titan LLM Studio product preview">
-        <div class="intro-stage-top"><span><i></i> DEVICE-LOCAL WORKSPACE</span><span>ALPHA 0.5</span></div>
-        <div class="intro-emblem"><div class="intro-emblem-glow"></div><img src="/assets/titan-icon-512.png" alt="Titan emblem"></div>
-        <div class="intro-stage-copy"><small>MEET YOUR LOCAL AI WORKSPACE</small><strong>Models, projects<br>and tools. Together.</strong><span>ONE APP · YOUR HARDWARE · YOUR CONTROL</span></div>
-        <div class="intro-stage-bottom">
-          <div><span class="intro-mini-icon">⬡</span><span><b>GGUF MODELS</b><small>Run locally</small></span></div>
-          <div><span class="intro-mini-icon">⌘</span><span><b>PROJECT TOOLS</b><small>Permission-based</small></span></div>
-          <div><span class="intro-mini-icon">◈</span><span><b>YOUR FILES</b><small>Visible changes</small></span></div>
-        </div>
-        <div class="intro-stage-caption">TITAN LLM STUDIO <span>LOCAL AI · REAL WORK</span></div>
-      </div>
-    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="chat">${icon('chat')}<span>Chat</span></button><button class="nav" data-view="models">${icon('models')}<span>Model Library</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
-  <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Chat</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="local-badge"><i></i> ON DEVICE</span></div></header><section class="view active" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><button class="button secondary" id="clear-chat">New chat ↗</button></div><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>11</span></button><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
-  <section class="view" id="view-models"><div class="page-heading"><span class="eyebrow">LOCAL MODEL LIBRARY</span><h1>Bring your model.</h1><p>Import a GGUF model stored on this device. Titan estimates the memory budget before loading it with the native C++ runtime. Actual usage varies by model, context and backend.</p></div><div class="model-layout"><div class="panel model-import"><div class="panel-icon">⬡</div><h2>Local GGUF models</h2><p>Model weights stay inside Titan's private application storage. The app does not upload them.</p><button class="button primary" id="import-model">＋ Import GGUF model</button><div class="model-list" id="model-list"><div class="empty-line">No models imported yet.</div></div></div><div class="panel model-settings"><span class="eyebrow">RUNTIME CONFIGURATION</span><h2>Fit the model to your hardware.</h2><div class="field"><label for="ctx-size">Context length</label><select id="ctx-size"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option></select></div><div class="field"><label for="gpu-layers">GPU layers <small>Not available in this CPU-only release</small></label><input id="gpu-layers" type="number" min="0" max="999" value="0" disabled></div><div class="field"><label for="threads">CPU threads</label><input id="threads" type="number" min="1" max="128" value="4"></div><button class="button primary wide" id="load-model" disabled>Load selected model</button><button class="button secondary wide" id="stop-runtime" disabled>Unload model</button><div class="runtime-status" id="runtime-status">Runtime is stopped.</div></div></div></section>
+    </section>
+    <section class="model-tab-panel" id="model-tab-downloads" hidden>
+      <div class="installed-toolbar"><div><h2>Model downloads</h2><p>Live progress, speed and transfer controls for model downloads.</p></div><button class="button secondary" id="refresh-downloads" type="button">Refresh</button></div>
+      <div class="download-list" id="download-list"><div class="empty-line">No downloads yet. Discover a GGUF repository and choose a file.</div></div>
+    </section>
+  </section>
   <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><b id="preview-name">File preview</b><span>READ ONLY</span></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre></div></div></section>
   <section class="view" id="view-memory"><div class="page-heading"><span class="eyebrow">LOCAL PERSONALIZATION</span><h1>Titan Memory.</h1><p>Facts you explicitly ask Titan to remember stay in this app profile.</p></div><div class="panel memory-panel"><form id="memory-form"><input id="memory-input" placeholder="Remember that I prefer…"><button class="button primary" type="submit">Save memory</button></form><div id="memory-list"></div></div></section>
-  <section class="view" id="view-settings"><div class="page-heading"><span class="eyebrow">DEVICE & PRIVACY</span><h1>Settings.</h1><p>Hardware is detected locally. This desktop preview ships with the portable CPU inference backend; GPU offload is not enabled in this build.</p></div><div class="panel settings-panel"><div class="settings-title"><div><h2>Hardware profile</h2><p>CPU and memory are detected locally. Available inference backends depend on the installed runtime.</p></div><button class="button secondary" id="rescan">Rescan</button></div><div id="hardware-details" class="hardware-details"></div><div class="settings-divider"></div><div class="settings-title"><div><h2>Warm start</h2><p>Preload the app shell and restore your last model on launch when enabled.</p></div><label class="switch"><input type="checkbox" id="warm-start" checked><span></span></label></div><p class="sub-note">The app shell and tool metadata are preloaded. Warm start can restore your last model on higher-memory desktop systems; model weights stay unloaded by default on phones and lower-memory devices.</p></div></section>
+  <section class="view" id="view-settings"><div class="page-heading"><span class="eyebrow">DEVICE & PREFERENCES</span><h1>Settings.</h1><p>Choose how Titan looks and inspect the actual capabilities reported by the native runtime.</p></div>
+    <div class="panel settings-panel">
+      <div class="settings-title"><div><h2>Appearance</h2><p>Switch between a clean white workspace and a deep charcoal workspace.</p></div><button class="button secondary" id="settings-theme-toggle" type="button">Switch theme</button></div>
+      <div class="settings-divider"></div>
+      <div class="settings-title"><div><h2>Startup introduction</h2><p>Replay the Titan OS → logo → workspace startup sequence.</p></div><button class="button secondary" id="replay-intro" type="button">Replay intro</button></div>
+      <div class="settings-divider"></div>
+      <div class="settings-title"><div><h2>Hardware profile</h2><p>CPU, RAM and GPU inventory are read locally. GPU detection does not imply GPU inference support.</p></div><button class="button secondary" id="rescan" type="button">Rescan</button></div>
+      <div id="hardware-details" class="hardware-details"></div>
+      <div class="settings-divider"></div>
+      <div class="settings-title"><div><h2>Warm start</h2><p>Restore the last model on launch only when the current memory estimate is safe.</p></div><label class="switch"><input type="checkbox" id="warm-start" checked><span></span></label></div>
+      <p class="sub-note">Model weights remain on this device. Titan does not need a cloud AI provider key for local inference or public Hugging Face model discovery.</p>
+    </div>
+  </section><section class="view" id="view-tools">
+    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
+    <div class="tool-catalog" id="tool-catalog">
+      <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
+      <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Write actual files in the selected project, with confirmation and backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
+      <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU device inventory and the actual inference-backend status.</p></div><span class="tool-state">AVAILABLE</span></article>
+      <article class="tool-row"><div><b>Hugging Face model discovery</b><p>Search public GGUF repositories and inspect their real model files without an API key.</p></div><span class="tool-state">PUBLIC HUB</span></article>
+      <article class="tool-row"><div><b>Local memory</b><p>Save and retrieve facts in Titan's local application profile.</p></div><span class="tool-state">AVAILABLE</span></article>
+      <article class="tool-row"><div><b>General-purpose terminal</b><p>Not exposed to the model. Titan does not run arbitrary shell commands.</p></div><span class="tool-state">DISABLED</span></article>
+    </div>
+  </section>
+  <section class="view" id="view-benchmarks">
+    <div class="page-heading"><span class="eyebrow">MEASURED ON THIS DEVICE</span><h1>Benchmarks.</h1><p>Run a real local inference sample and measure model latency and generation speed. Results are not fabricated or comparable across different models and contexts.</p></div>
+    <div class="panel benchmark-panel">
+      <div class="benchmark-head"><div><h2>Local inference test</h2><p>Load a GGUF model before starting a benchmark.</p></div><button class="button primary" id="run-benchmark" type="button" disabled>Run benchmark</button></div>
+      <div id="benchmark-status" class="runtime-status">No benchmark has been run in this session.</div>
+      <div class="benchmark-results" id="benchmark-results"></div>
+    </div>
+  </section>
+
   </main><div id="toast" class="toast" role="status"></div>`;
-  $('intro-enter')?.addEventListener('click',()=>dismissIntro('chat'));
-  $('intro-models')?.addEventListener('click',()=>dismissIntro('models'));
   $('intro-skip')?.addEventListener('click',()=>dismissIntro('chat'));
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
-  $('chat-form').addEventListener('submit',sendMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});$('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);$('rescan').addEventListener('click',loadHardware);$('memory-form').addEventListener('submit',saveMemory);$('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));$('tools-toggle').addEventListener('click',()=>toast('Native tools are passed to the local model on each agent request.'));
+  $('chat-form').addEventListener('submit',sendMessage);$('clear-chat').addEventListener('click',()=>{state.messages=[];renderMessages();});
+  $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);
+  $('import-model').addEventListener('click',importModel);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
+  $('rescan').addEventListener('click',loadHardware);$('memory-form').addEventListener('submit',saveMemory);
+  $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
+  $('theme-toggle').addEventListener('click',toggleTheme);$('settings-theme-toggle').addEventListener('click',toggleTheme);
+  $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
+  $('tools-toggle').addEventListener('click',()=>showView('tools'));
+  $('hf-search-form').addEventListener('submit',searchHuggingFace);
+  $('hf-detail-close').addEventListener('click',()=>{$('hf-model-detail').hidden=true;});
+  $('refresh-downloads').addEventListener('click',refreshModelDownloads);
+  $('run-benchmark').addEventListener('click',runBenchmark);
+  document.querySelectorAll('[data-model-tab]').forEach(button=>button.addEventListener('click',()=>showModelTab(button.dataset.modelTab)));
+
   playDesktopBrandIntro();
+  showModelTab('discover');
 }
 function playDesktopBrandIntro(){
   const splash=$('desktop-brand-intro');
