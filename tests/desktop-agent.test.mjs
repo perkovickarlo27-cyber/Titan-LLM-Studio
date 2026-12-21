@@ -11,6 +11,16 @@ const [rust, frontend, css] = await Promise.all([
 
 
 
+
+test('model search folder settings use a Windows-safe replacement path and reject broad roots', () => {
+  assert.match(rust, /fn save_model_search_folders/);
+  assert.match(rust, /let backup = path\.with_extension\("json\.previous"\)/);
+  assert.match(rust, /fs::rename\(&path, &backup\)/);
+  assert.match(rust, /fs::rename\(&backup, &path\)/);
+  assert.match(rust, /let is_filesystem_root = path\.file_name\(\)\.is_none\(\)/);
+  assert.match(rust, /let is_home_root/);
+});
+
 test('custom model folders cannot target an entire drive or home directory', () => {
   assert.match(rust, /is_filesystem_root/);
   assert.match(rust, /is_home_root/);
