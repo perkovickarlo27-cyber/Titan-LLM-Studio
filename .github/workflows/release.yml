@@ -491,7 +491,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
     runs-on: ubuntu-latest
     steps:
