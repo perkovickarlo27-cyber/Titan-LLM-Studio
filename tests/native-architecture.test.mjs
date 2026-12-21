@@ -46,7 +46,8 @@ test('AI agent exposes project and memory tools without generic shell execution'
 test('incomplete GGUF imports close and remove their temporary fragment', () => {
   assert.match(rust, /if transfer\.written_bytes != transfer\.expected_bytes[\s\S]{0,400}drop\(transfer\.file\)[\s\S]{0,160}remove_file\(&temporary_path\)/);
   assert.match(rust, /Remove interrupted model-import fragments from a previous app session/);
-  assert.match(rust, /name\.starts_with\("\.import-"\) && name\.ends_with\("\.part"\)/);
+  assert.match(rust, /name\.starts_with\("\.import-"\) \|\| name\.starts_with\("\.local-"\)/);
+  assert.match(rust, /name\.ends_with\("\.part"\)/);
 });
 
 test('llama.cpp build scripts use the pinned stable tag by default', async () => {
