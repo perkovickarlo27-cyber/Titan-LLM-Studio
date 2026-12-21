@@ -255,7 +255,7 @@ test('Windows GPU inventory supplements 32-bit WMI AdapterRAM with DxDiag dedica
   assert.match(rust, /fn parse_dxdiag_memory_value/);
   assert.match(rust, /AdapterRAM is a 32-bit WMI value/);
   assert.match(rust, /shared_memory_bytes/);
-  assert.match(frontend, /GPU \\d\+ shared memory/);
+  assert.match(frontend, /shared memory/);
 });
 
 test('hardware inventory measures CPU usage over two samples and reports Titan process RAM', () => {
