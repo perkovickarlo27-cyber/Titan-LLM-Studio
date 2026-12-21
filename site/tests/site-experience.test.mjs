@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const [html, css, js, logo, headers] = await Promise.all([
+  read('../index.html'),
+  read('../site.css'),
+  read('../site.js'),
+  read('../titan-mark.svg'),
+  read('../_headers'),
+]);
+
+test('the website uses the official Titan brain-to-processor icon everywhere', () => {
+  assert.match(html, /rel="icon" href="titan-mark\.svg" type="image\/svg\+xml"/);
+  assert.match(html, /class="brand-symbol"><img src="titan-mark\.svg"/);
+  assert.match(html, /class="intro-icon-card"><img src="titan-mark\.svg"/);
+  assert.match(html, /class="closing-mark"><img src="titan-mark\.svg"/);
+  assert.doesNotMatch(html, /titan-mark\.png/);
+  assert.match(logo, /Titan LLM Studio brain-to-processor logo/);
+  assert.match(logo, /data:image\/png;base64,/);
+  assert.match(css, /\.brand-symbol\s*\{[^}]*background:\s*#fff/s);
+  assert.match(css, /\.closing-mark\s*\{[^}]*background:\s*#fff/s);
+});
+
+test('the scroll progress indicator is accessible and updates without blocking scrolling', () => {
+  assert.match(html, /id="scroll-progress" aria-hidden="true"/);
+  assert.match(js, /function setupScrollProgress\(\)/);
+  assert.match(js, /window\.addEventListener\('scroll', schedule, \{ passive: true \}\)/);
+  assert.match(js, /window\.requestAnimationFrame\(update\)/);
+  assert.match(css, /\.scroll-progress\s*\{[^}]*position:\s*fixed/s);
+});
+
+test('the new motion has reduced-motion support', () => {
+  assert.match(css, /@keyframes titan-hero-float/);
+  assert.match(css, /@keyframes titan-status-pulse/);
+  assert.match(css, /@keyframes titan-orbit/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(js, /prefers-reduced-motion/);
+});
+
+test('public installers still require a safe HTTPS URL and SHA-256 checksum', () => {
+  assert.match(js, /function isVerifiedAsset\(asset\)/);
+  assert.match(js, /asset\?\.status === 'published'[\s\S]*SHA256_PATTERN\.test/);
+});
+
+test('the website keeps strict static-site security headers', () => {
+  assert.match(headers, /object-src 'none'/);
+  assert.match(headers, /script-src 'self'/);
+  assert.match(headers, /connect-src 'self'/);
+  assert.match(html, /<script type="module" src="site\.js"><\/script>/);
+  assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/i);
+});
