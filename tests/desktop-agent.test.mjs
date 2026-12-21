@@ -296,3 +296,14 @@ test('model subnavigation activates only the selected Discover, Installed or Dow
   assert.match(frontend, /data-model-tab-nav="installed"/);
   assert.match(frontend, /data-model-tab-nav="downloads"/);
 });
+
+
+test('public Hugging Face model cards are read through a real anonymous README endpoint', () => {
+  assert.match(rust, /fn hf_model_card/);
+  assert.match(rust, /https:\/\/huggingface\.co\/\{owner\}\/\{model\}\/raw\/main\/README\.md/);
+  assert.match(rust, /512 \* 1024/);
+  assert.match(rust, /private or gated/);
+  assert.match(frontend, /id="hf-readme-open"/);
+  assert.match(frontend, /invoke\('hf_model_card'/);
+  assert.match(frontend, /hf_model_card/);
+});

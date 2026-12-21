@@ -148,6 +148,14 @@ impl DownloadControl {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct HuggingFaceModelCard {
+    repo_id: String,
+    source_url: String,
+    content: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct LocalRuntimeModel {
     model_id: String,
     size_bytes: Option<u64>,
@@ -948,6 +956,47 @@ async fn hf_search_models(query: String, limit: Option<u32>) -> Result<Vec<Value
         .map_err(|error| format!("Hugging Face returned invalid model metadata: {error}"))?;
     value.as_array().cloned()
         .ok_or_else(|| "Hugging Face returned an unexpected model list.".into())
+}
+
+
+#[tauri::command]
+async fn hf_model_card(repo_id: String) -> Result<HuggingFaceModelCard, String> {
+    let (owner, model) = validate_hf_repo_id(&repo_id)?;
+    let url = format!("https://huggingface.co/{owner}/{model}/raw/main/README.md");
+    let client = Client::builder()
+        .timeout(Duration::from_secs(20))
+        .user_agent("TitanLLMStudio/3.1 (public Hugging Face model card reader)")
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get(&url)
+        .header("Accept", "text/markdown, text/plain;q=0.9, */*;q=0.1")
+        .send().await
+        .map_err(|error| format!("Could not read the public Hugging Face model card: {error}"))?;
+    if response.status().as_u16() == 401 || response.status().as_u16() == 403 {
+        return Err("This model card is private or gated. Titan can read public model cards without an API key but cannot bypass gated access.".into());
+    }
+    if response.status().as_u16() == 404 {
+        return Err("This public repository does not expose README.md on its main branch.".into());
+    }
+    if response.status().as_u16() == 429 {
+        return Err("Hugging Face is rate-limiting model card reads. Try again shortly.".into());
+    }
+    if !response.status().is_success() {
+        return Err(format!("Hugging Face model card request failed (HTTP {}).", response.status()));
+    }
+    if response.content_length().is_some_and(|size| size > 512 * 1024) {
+        return Err("This model card is larger than Titan's 512 KiB preview limit.".into());
+    }
+    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
+    if bytes.len() > 512 * 1024 {
+        return Err("This model card is larger than Titan's 512 KiB preview limit.".into());
+    }
+    let content = String::from_utf8(bytes.to_vec())
+        .map_err(|_| "The model card is not valid UTF-8 text.".to_string())?;
+    Ok(HuggingFaceModelCard {
+        repo_id: format!("{owner}/{model}"),
+        source_url: url,
+        content,
+    })
 }
 
 #[tauri::command]
@@ -2299,7 +2348,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
-            list_models, hf_search_models, hf_model_files, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, discover_local_runtimes, start_external_runtime, start_runtime, stop_runtime, native_chat, cancel_native_chat
+            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, discover_local_runtimes, start_external_runtime, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");

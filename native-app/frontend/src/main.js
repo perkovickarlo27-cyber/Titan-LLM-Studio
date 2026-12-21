@@ -20,6 +20,7 @@ const TOOL_DEFS = [
   ['local_model_import','Import a GGUF model that Titan has just discovered locally. Ask the user to approve copying the model into Titan storage.',{type:'object',properties:{discovery_id:{type:'string'}},required:['discovery_id'],additionalProperties:false}],
   ['hf_search_models','Search public ungated-capable Hugging Face GGUF repositories without an API key. Returns real public metadata only.',{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}],
   ['hf_model_files','List actual GGUF files available in a public Hugging Face repository. Gated/private repositories are not bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
+  ['hf_model_card','Read the public README.md model card for a selected Hugging Face repository. The card is fetched as public documentation; gated/private content is never bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
   ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Pass the actual file size and public LFS SHA-256 from hf_model_files when available; ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'},expected_size_bytes:{type:'integer'},expected_sha256:{type:'string'}},required:['repo_id','filename','expected_size_bytes'],additionalProperties:false}],
   ['system_get_hardware','Get the current machine hardware and detected inference devices.',{type:'object',properties:{},additionalProperties:false}],
   ['local_runtime_discover','Detect models exposed by local Ollama and LM Studio API servers on this device. Only standard loopback endpoints are queried.',{type:'object',properties:{},additionalProperties:false}],
@@ -88,8 +89,9 @@ function renderShell(){
       <div class="hf-discovery-meta"><span id="hf-search-status">Popular public GGUF repositories · no API key required.</span><span class="hf-source">SOURCE: HUGGING FACE HUB</span></div>
       <div class="hf-model-results" id="hf-model-results"><div class="empty-line">Search for a model, or load the popular public GGUF list.</div></div>
       <section class="hf-model-detail" id="hf-model-detail" hidden>
-        <div class="hf-detail-head"><div><span class="eyebrow">REPOSITORY FILES</span><h2 id="hf-detail-title">Choose a model file</h2><p id="hf-detail-subtitle"></p></div><button class="button secondary" id="hf-detail-close" type="button">Close</button></div>
+        <div class="hf-detail-head"><div><span class="eyebrow">PUBLIC REPOSITORY</span><h2 id="hf-detail-title">Choose a model file</h2><p id="hf-detail-subtitle"></p></div><div class="hf-detail-actions"><button class="button secondary" id="hf-readme-open" type="button">Read model card</button><button class="button secondary" id="hf-detail-close" type="button">Close</button></div></div>
         <div class="hf-file-list" id="hf-file-list"></div>
+        <section class="hf-card-view" id="hf-card-view" hidden><div class="hf-card-view-head"><b>README.md · Model card</b><button class="button secondary" id="hf-card-close" type="button">Close card</button></div><pre id="hf-card-content" class="hf-card-content">Select Read model card to fetch the repository's public documentation.</pre></section>
       </section>
     </section>
     <section class="model-tab-panel" id="model-tab-installed" hidden>
@@ -170,6 +172,8 @@ function renderShell(){
   $('tools-toggle').addEventListener('click',()=>showView('tools'));
   $('hf-search-form').addEventListener('submit',searchHuggingFace);
   $('hf-detail-close').addEventListener('click',()=>{$('hf-model-detail').hidden=true;});
+  $('hf-readme-open').addEventListener('click',readHuggingFaceModelCard);
+  $('hf-card-close').addEventListener('click',()=>{$('hf-card-view').hidden=true;});
   $('refresh-downloads').addEventListener('click',refreshModelDownloads);
   $('refresh-local-runtimes').addEventListener('click',discoverLocalRuntimes);
   $('run-benchmark').addEventListener('click',runBenchmark);
@@ -425,6 +429,8 @@ async function openHuggingFaceModel(repoId){
   state.hfSelectedRepo=repoId;
   $('hf-model-detail').hidden=false;
   $('hf-detail-title').textContent=repoId;
+  $('hf-card-view').hidden=true;
+  $('hf-card-content').textContent='Select Read model card to fetch the repository\'s public documentation.';
   $('hf-detail-subtitle').textContent='Loading repository file list from the public Hugging Face Hub…';
   $('hf-file-list').innerHTML='<div class="empty-line">Loading actual repository files…</div>';
   try{
@@ -437,6 +443,19 @@ async function openHuggingFaceModel(repoId){
     $('hf-detail-subtitle').textContent=String(error);
     $('hf-file-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
   }
+}
+async function readHuggingFaceModelCard(){
+  if(!state.hfSelectedRepo)return;
+  $('hf-readme-open').disabled=true;
+  $('hf-card-content').textContent='Fetching the public README.md from Hugging Face…';
+  $('hf-card-view').hidden=false;
+  try{
+    const card=await invoke('hf_model_card',{repoId:state.hfSelectedRepo});
+    $('hf-card-content').textContent=card.content;
+    $('hf-detail-subtitle').textContent=`Public model card loaded · source: ${card.sourceUrl}`;
+  }catch(error){
+    $('hf-card-content').textContent=String(error.message||error);
+  }finally{$('hf-readme-open').disabled=false;}
 }
 function renderHuggingFaceFiles(){
   const root=$('hf-file-list');
@@ -1078,6 +1097,7 @@ LOCAL MODEL RESEARCH:
 - Use local_model_import only for a model returned by the latest local_model_discover call, and ask the user to confirm copying it into Titan storage.
 - Use hf_search_models to search actual public Hugging Face GGUF repositories.
 - Use hf_model_files to list real GGUF files in a selected repository.
+- Use hf_model_card to read the public README.md and understand model format, intended use, license and limitations before recommending a download.
 - Never claim a model is installed just because it exists on Hugging Face.
 - Do not bypass private/gated access or license restrictions.
 - A model download can be large; use hf_download_model_file only after explaining the target file and the app's confirmation step.
@@ -1143,6 +1163,7 @@ function agentToolLabel(name,args){
     local_runtime_discover:'Detect Ollama / LM Studio',
     hf_search_models:'Search Hugging Face',
     hf_model_files:'Inspect model files',
+    hf_model_card:'Read public model card',
     hf_download_model_file:'Download public model',
     system_get_hardware:'Inspect device hardware',
     memory_save:'Save Titan memory',
@@ -1236,6 +1257,7 @@ async function executeTool(name,args){const writes=['project_create_file','proje
  }
  case 'hf_search_models':return (await invoke('hf_search_models',{query:String(args.query||''),limit:20})).map(normalizeHuggingFaceModel);
  case 'hf_model_files':return (await invoke('hf_model_files',{repoId:String(args.repo_id||'')})).map(file=>normalizeGgufFiles([file])[0]).filter(Boolean);
+ case 'hf_model_card':return await invoke('hf_model_card',{repoId:String(args.repo_id||'')});
  case 'hf_download_model_file':{
    const repo=String(args.repo_id||''),filename=String(args.filename||'');
    if(!repo||!filename)throw new Error('A repository and GGUF filename are required.');

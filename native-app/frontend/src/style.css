@@ -775,3 +775,13 @@ body { font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif; fo
 .model-item small { font-size:11px; }
 @media(max-width:850px){.top-model-chip{display:none}.nav-subitem{margin-left:0;padding:7px 4px;justify-content:center}.nav-subitem span:last-child{display:none}}
 @media(max-width:540px){.agent-activity{margin-left:13px;margin-right:13px;padding:11px}.agent-activity-step{grid-template-columns:6px minmax(0,1fr)}.agent-activity-step>span{grid-column:2}.message-text,.welcome-card p,.page-heading p,.chat-heading p{font-size:13px}}
+
+
+/* Public model-card reader. */
+.hf-detail-actions { display:flex; align-items:center; gap:7px; }
+.hf-card-view { margin-top:14px; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--surface-raised); }
+.hf-card-view[hidden] { display:none !important; }
+.hf-card-view-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-bottom:1px solid var(--line); }
+.hf-card-view-head b { color:var(--ink); font-size:12px; }
+.hf-card-content { max-height:560px; overflow:auto; margin:0; padding:15px; color:var(--ink-soft); background:transparent; font-family:ui-monospace,"Cascadia Code",Consolas,monospace; font-size:11px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:600px){.hf-detail-actions{width:100%;flex-direction:column}.hf-detail-actions .button{width:100%}.hf-card-view-head{align-items:flex-start;flex-direction:column}}
