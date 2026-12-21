@@ -350,8 +350,8 @@ jobs:
           echo "VULKAN_HEADERS_DIR=$GITHUB_WORKSPACE/.build/vulkan-headers" >> "$GITHUB_ENV"
       - name: Build CPU fallback and Vulkan llama.cpp runtimes
         run: |
-          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build ./scripts/build-llama-runtime.sh
-          TITAN_BACKEND=vulkan TITAN_RUNTIME_FILENAME=llama-server-vulkan LLAMA_CPP_BUILD=.build/llama-vulkan-build ./scripts/build-llama-runtime.sh
+          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build bash ./scripts/build-llama-runtime.sh
+          TITAN_BACKEND=vulkan TITAN_RUNTIME_FILENAME=llama-server-vulkan LLAMA_CPP_BUILD=.build/llama-vulkan-build bash ./scripts/build-llama-runtime.sh
       - name: Install frontend dependencies and build AppImage + DEB
         working-directory: native-app
         run: |

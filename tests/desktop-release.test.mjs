@@ -141,6 +141,8 @@ test('Linux x64 Vulkan build uses Khronos headers that match the pinned SDK', as
   assert.match(workflow, /VULKAN_HEADERS_DIR=\$GITHUB_WORKSPACE\/\.build\/vulkan-headers/);
   assert.match(linuxScript, /-DVulkan_INCLUDE_DIR=\$VULKAN_HEADERS_DIR\/include/);
   assert.match(linuxScript, /Vulkan headers were not found under VULKAN_HEADERS_DIR/);
+  assert.match(workflow, /TITAN_BACKEND=cpu .* bash \.\/scripts\/build-llama-runtime\.sh/);
+  assert.match(workflow, /TITAN_BACKEND=vulkan .* bash \.\/scripts\/build-llama-runtime\.sh/);
 });
 
 test('Windows and Linux share resolved npm and Cargo lockfiles and build in locked mode', async () => {
