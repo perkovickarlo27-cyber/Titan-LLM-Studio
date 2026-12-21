@@ -57,6 +57,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run build
+          npx tauri icon frontend/public/assets/titan-icon-512.png
       - name: Compile the native Tauri backend on Linux
         run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
 
