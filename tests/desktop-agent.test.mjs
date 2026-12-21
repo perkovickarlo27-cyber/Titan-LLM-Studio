@@ -312,6 +312,6 @@ test('public Hugging Face model cards are read through a real anonymous README e
 test('Titan exposes the exact number of native agent tools including Hugging Face model cards', () => {
   const toolsBlock = frontend.match(/const TOOL_DEFS = \[([\s\S]*?)\]\.map/);
   assert.ok(toolsBlock);
-  assert.equal((toolsBlock[1].match(/\['[a-z_]+',/g)||[]).length, 18);
+  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 18);
   assert.match(frontend, /⌘ Tools <span>18<\/span>/);
 });
