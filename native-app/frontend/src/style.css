@@ -622,3 +622,41 @@ body[data-theme="dark"] .toast { background: #f1f2f3; color: #131416; }
   .dashboard-primary h2 { font-size: 25px; }
   .dashboard-stats { grid-template-columns: 1fr 1fr; }
 }
+
+
+/* Local model discovery — LM Studio, Hugging Face cache and Ollama GGUF imports. */
+.installed-actions { display:flex; flex-wrap:wrap; gap:7px; }
+.local-discovery-section {
+  max-width:1120px;
+  margin:0 auto 17px;
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface);
+}
+.local-discovery-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.local-discovery-head h3 { margin:0; color:var(--ink); font-size:13px; font-weight:700; }
+.local-discovery-head p { margin:4px 0 0; color:var(--muted); font-size:11px; line-height:1.55; }
+.local-discovery-head>span { flex:0 0 auto; border:1px solid var(--line); border-radius:5px; padding:4px 7px; color:var(--muted); background:var(--surface-muted); font-size:9px; text-transform:uppercase; letter-spacing:.08em; }
+.local-model-results { display:grid; gap:8px; }
+.local-model-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:11px; border:1px solid var(--line); border-radius:8px; background:var(--surface-muted); }
+.local-model-main { min-width:0; display:flex; align-items:flex-start; gap:10px; }
+.local-model-info { min-width:0; display:grid; gap:3px; }
+.local-model-info>b { color:var(--ink); font-size:12px; overflow-wrap:anywhere; }
+.local-model-info small { color:var(--muted); font-size:10px; line-height:1.5; }
+.local-model-info .local-model-path { opacity:.82; overflow-wrap:anywhere; }
+.local-model-info .local-model-reason { color:var(--success); }
+.local-model-warning { flex:0 0 auto; color:var(--warning); font-size:10px; font-weight:650; }
+.local-model-action { flex:0 0 auto; }
+.model-search-folders { display:grid; gap:5px; margin-top:12px; padding-top:11px; border-top:1px solid var(--line); color:var(--muted); font-size:10px; }
+.model-search-folder { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+.model-search-folder small { min-width:0; overflow-wrap:anywhere; }
+.model-search-folder button { border:1px solid var(--line); border-radius:5px; padding:4px 7px; color:var(--muted); background:var(--surface); font-size:9px; }
+.model-search-folder button:hover { color:var(--danger); border-color:var(--danger); }
+@media(max-width:700px){
+  .installed-actions { width:100%; }
+  .installed-actions .button { flex:1 1 auto; }
+  .local-model-row { align-items:flex-start; flex-direction:column; }
+  .local-model-action,.local-model-action .button { width:100%; }
+  .local-discovery-head { align-items:flex-start; }
+}
