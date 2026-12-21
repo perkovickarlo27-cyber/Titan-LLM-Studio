@@ -1043,11 +1043,17 @@ fn start_hf_download_worker(
                     return Err(format!("Downloaded size mismatch: received {downloaded} of {expected} bytes. The partial file is retained so you can resume."));
                 }
             }
-            verify_gguf_magic(&temporary_path)?;
+            if let Err(error) = verify_gguf_magic(&temporary_path) {
+                let _ = fs::remove_file(&temporary_path);
+                update_download_record(&worker_downloads, &id, |record| record.downloaded_bytes = 0);
+                return Err(format!("{error} The invalid partial file was removed; Resume will restart the download."));
+            }
             if let Some(expected) = expected_sha256.as_ref() {
                 let actual = format!("{:x}", hasher.finalize());
                 if !actual.eq_ignore_ascii_case(expected) {
-                    return Err(format!("SHA-256 mismatch for downloaded model. Expected {expected}, received {actual}. The partial file was retained only for diagnostics and will not be installed."));
+                    let _ = fs::remove_file(&temporary_path);
+                    update_download_record(&worker_downloads, &id, |record| record.downloaded_bytes = 0);
+                    return Err(format!("SHA-256 mismatch for downloaded model. Expected {expected}, received {actual}. The invalid partial file was removed; Resume will restart the download."));
                 }
             }
             if final_path.exists() {
@@ -1132,13 +1138,13 @@ fn download_hf_model_file(
         integrity_status: "pending".into(),
         error: None,
     };
-    persist_download_metadata(&models, &info)?;
     let downloads = state.downloads.clone();
     let active_count = state.downloads.lock().map_err(|_| "Download manager lock failed".to_string())?
         .values().filter(|item| item.status == "queued" || item.status == "downloading").count();
     if active_count >= 3 {
         return Err("Titan allows up to three simultaneous model downloads. Wait for one to finish or pause it.".into());
     }
+    persist_download_metadata(&models, &info)?;
     let control = DownloadControl::new();
     state.download_controls.lock().map_err(|_| "Download control lock failed".to_string())?
         .insert(id.clone(), control.clone());
