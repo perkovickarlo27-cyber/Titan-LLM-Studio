@@ -195,7 +195,7 @@ test('macOS desktop targets produce distinct Intel and Apple Silicon DMGs', asyn
 test('all native installers are generated from the official Titan desktop app icon', async () => {
   const workflow = await read('../.github/workflows/release.yml');
   const frontend = await read('../native-app/frontend/src/main.js');
-  assert.equal((workflow.match(/npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/g) || []).length, 7);
+  assert.equal((workflow.match(/npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/g) || []).length, 8);
   assert.doesNotMatch(workflow, /npx tauri icon \.\.\/site\/titan-mark\.png/);
   assert.match(frontend, /titan-icon-512\.png/);
 });
