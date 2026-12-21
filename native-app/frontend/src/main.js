@@ -223,7 +223,7 @@ function renderDashboard(){
 function renderLocalModelDiscovery(){
   const root=$('local-model-results');
   if(!root)return;
-  $('local-discovery-count').textContent=\`\${state.localModels.length} found\`;
+  $('local-discovery-count').textContent=`${state.localModels.length} found`;
   if(!state.localModels.length){
     root.innerHTML='<div class="empty-line">No compatible GGUF files found in the known or selected model folders. Add another folder or import a GGUF file directly.</div>';
   }else{
@@ -231,18 +231,18 @@ function renderLocalModelDiscovery(){
       const source=esc(model.source||'Local folder');
       const reason=model.importable?'Verified GGUF header · ready to import':esc(model.reason||'This model is not a standalone GGUF file.');
       const action=model.importable
-        ? \`<button class="button primary" type="button" data-import-discovered-model="\${esc(model.id)}">Import into Titan</button>\`
+        ? `<button class="button primary" type="button" data-import-discovered-model="${esc(model.id)}">Import into Titan</button>`
         : '<span class="local-model-warning">Not directly importable</span>';
-      return \`<article class="local-model-row">
-        <div class="local-model-main"><span class="model-symbol">⬡</span><div class="local-model-info"><b>\${esc(model.displayName)}</b><small>\${source} · \${bytes(model.sizeBytes)}</small><small class="local-model-path">\${esc(model.path)}</small><small class="local-model-reason">\${reason}</small></div></div>
-        <div class="local-model-action">\${action}</div>
-      </article>\`;
+      return `<article class="local-model-row">
+        <div class="local-model-main"><span class="model-symbol">⬡</span><div class="local-model-info"><b>${esc(model.displayName)}</b><small>${source} · ${bytes(model.sizeBytes)}</small><small class="local-model-path">${esc(model.path)}</small><small class="local-model-reason">${reason}</small></div></div>
+        <div class="local-model-action">${action}</div>
+      </article>`;
     }).join('');
     root.querySelectorAll('[data-import-discovered-model]').forEach(button=>button.addEventListener('click',()=>importDiscoveredLocalModel(button.dataset.importDiscoveredModel)));
   }
   const folders=$('model-search-folders');
   if(folders){
-    folders.innerHTML=state.modelFolders.length?'<span>Additional search folders:</span>'+state.modelFolders.map(path=>\`<div class="model-search-folder"><small>\${esc(path)}</small><button type="button" data-remove-model-folder="\${esc(path)}" aria-label="Remove model search folder">Remove</button></div>\`).join(''):'<span>No additional folders selected.</span>';
+    folders.innerHTML=state.modelFolders.length?'<span>Additional search folders:</span>'+state.modelFolders.map(path=>`<div class="model-search-folder"><small>${esc(path)}</small><button type="button" data-remove-model-folder="${esc(path)}" aria-label="Remove model search folder">Remove</button></div>`).join(''):'<span>No additional folders selected.</span>';
     folders.querySelectorAll('[data-remove-model-folder]').forEach(button=>button.addEventListener('click',()=>removeModelSearchFolder(button.dataset.removeModelFolder)));
   }
 }
@@ -282,14 +282,14 @@ async function importDiscoveredLocalModel(id){
   const model=state.localModels.find(item=>item.id===id);
   if(!model)return;
   if(!model.importable){toast(model.reason||'This model cannot be imported as a standalone GGUF.');return;}
-  const message=\`Import this local model into Titan?\\n\\n\${model.displayName}\\nSource: \${model.source}\\nSize: \${bytes(model.sizeBytes)}\\n\\nTitan will copy the model into its own library. The original file will remain unchanged.\`;
+  const message=`Import this local model into Titan?\\n\\n${model.displayName}\\nSource: ${model.source}\\nSize: ${bytes(model.sizeBytes)}\\n\\nTitan will copy the model into its own library. The original file will remain unchanged.`;
   if(!confirm(message))return;
   try{
     const imported=await invoke('import_discovered_model',{id});
     state.selectedModel=imported.fileName;
     await refreshModels();
     await scanLocalModels();
-    toast(\`Imported \${imported.displayName} into Titan.\`);
+    toast(`Imported ${imported.displayName} into Titan.`);
   }catch(error){toast(String(error));}
 }
 
