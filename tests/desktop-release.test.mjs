@@ -75,7 +75,7 @@ test('native_chat releases the runtime mutex before awaiting the local HTTP requ
   const command = rust.slice(start, end);
   assert.match(command, /let \(token, port\) = \{/);
   assert.match(command, /\(runtime\.token\.clone\(\), runtime\.port\)/);
-  assert.ok(command.indexOf('let (token, port)') < command.indexOf('.send().await'));
+  assert.ok(command.indexOf('let (token, port)') < command.indexOf('.send()'));
   assert.doesNotMatch(command, /MutexGuard/);
 });
 
@@ -148,7 +148,7 @@ test('GPU offload is exposed only through a real enumerated Vulkan or Metal back
   const scripts = await read('../scripts/build-llama-runtime.sh');
   assert.match(frontend, /id="gpu-offload"/);
   assert.match(frontend, /gpuLayers:/);
-  assert.match(frontend, /No usable GPU backend was enumerated/);
+  assert.match(frontend, /No usable Vulkan or Metal GPU backend was enumerated/);
   assert.match(rust, /fn gpu_runtime_binary/);
   assert.match(rust, /fn list_runtime_devices/);
   assert.match(rust, /device\.inference_supported/);
