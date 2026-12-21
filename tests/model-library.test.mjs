@@ -54,6 +54,17 @@ test('GGUF file filtering retains only downloadable GGUF files and their real si
   assert.equal(files[0].quantization, 'Q4_K_M');
 });
 
+test('GGUF model file metadata preserves only valid Hugging Face LFS SHA-256 checksums', () => {
+  const files = normalizeGgufFiles([
+    { type: 'file', path: 'model-Q4_K_M.gguf', size: 1000, lfs: { size: 1000, sha256: 'A'.repeat(64) } },
+    { type: 'file', path: 'model-Q5_K_M.gguf', size: 2000, lfs: { size: 2000, oid: 'sha256:' + 'b'.repeat(64) } },
+    { type: 'file', path: 'model-Q6_K.gguf', size: 3000, lfs: { size: 3000, sha256: 'not-a-checksum' } },
+  ]);
+  assert.equal(files[0].sha256, 'a'.repeat(64));
+  assert.equal(files[1].sha256, 'b'.repeat(64));
+  assert.equal(files[2].sha256, null);
+});
+
 test('memory estimates are explicit approximations and scale with model size and context', () => {
   const base = estimateModelMemory(4_000_000_000, 4096);
   const largerContext = estimateModelMemory(4_000_000_000, 8192);
