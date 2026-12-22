@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+
+const [rust, frontend, desktopCss, website, websiteCss, readme, architecture] = await Promise.all([
+  read('../native-app/src-tauri/src/lib.rs'),
+  read('../native-app/frontend/src/main.js'),
+  read('../native-app/frontend/src/titan-identity.css'),
+  read('../site/index.html'),
+  read('../site/identity.css'),
+  read('../README.md'),
+  read('../docs/ARCHITECTURE.md'),
+]);
+
+test('Titan source, UI copy and architecture do not retain an external Ollama integration', () => {
+  const source = [rust, frontend, website, readme, architecture].join('\n');
+  assert.doesNotMatch(source, /ollama/i);
+  assert.doesNotMatch(rust, /external_runtime_spec|discover_local_runtimes|connect_external_runtime/);
+});
+
+test('Windows child processes are hidden and GPU launch is gated by a dependency preflight', () => {
+  assert.match(rust, /CREATE_NO_WINDOW/);
+  assert.match(rust, /configure_hidden_command/);
+  assert.match(rust, /preflight_runtime/);
+  assert.match(rust, /libssl-3-x64\.dll/);
+  assert.match(rust, /libcrypto-3-x64\.dll/);
+});
+
+test('hardware values are normalized before entering the desktop header and dashboard', () => {
+  assert.match(frontend, /function formatBytes\(/);
+  assert.match(frontend, /function hardwareLabel\(/);
+  assert.match(frontend, /formatBytes\(h\.total_memory_bytes\)/);
+  assert.doesNotMatch(frontend, /Scanning hardware…/);
+  assert.doesNotMatch(frontend, /'Not available'/);
+});
+
+test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
+  assert.match(desktopCss, /--titan-canvas:\s*#faf9f5/i);
+  assert.match(desktopCss, /--titan-sidebar:\s*#f3f1ec/i);
+  assert.match(desktopCss, /--titan-accent:\s*#c96442/i);
+  assert.match(desktopCss, /body\[data-theme="dark"\]/);
+  assert.match(desktopCss, /--titan-canvas:\s*#1c1b1a/i);
+  assert.doesNotMatch(desktopCss, /anthropic-sans|anthropic-serif/i);
+});
+
+test('website uses the same Titan design language while keeping its own original product layout', () => {
+  assert.match(website, /identity\.css/);
+  assert.match(websiteCss, /--titan-canvas:\s*#faf9f5/i);
+  assert.match(websiteCss, /--titan-accent:\s*#c96442/i);
+  assert.match(websiteCss, /\.hero-copy/);
+  assert.match(websiteCss, /\.product-stage/);
+  assert.match(websiteCss, /\.download-card/);
+  assert.doesNotMatch(websiteCss, /anthropic-sans|anthropic-serif/i);
+});
