@@ -251,7 +251,15 @@ function playIntroSequence() {
   };
 
   const handleIntroKey = event => {
-    if (event.key === 'Escape') closeIntro();
+    if (event.key === 'Escape') {
+      closeIntro();
+      return;
+    }
+    // The skip control is the only focusable element while the intro is modal.
+    if (event.key === 'Tab' && skip) {
+      event.preventDefault();
+      skip.focus({ preventScroll: true });
+    }
   };
 
   intro.hidden = false;
