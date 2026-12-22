@@ -225,16 +225,44 @@ async function init() {
 function playIntroSequence() {
   const intro = $('intro-screen');
   if (!intro) return;
+
+  const skip = $('intro-skip');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  intro.hidden = false;
-  document.body.classList.add('intro-playing');
-  window.setTimeout(() => {
+  let closing = false;
+  let finishTimer = 0;
+  let hideTimer = 0;
+
+  const closeIntro = () => {
+    if (closing) return;
+    closing = true;
+    window.clearTimeout(finishTimer);
     intro.classList.add('is-leaving');
-    window.setTimeout(() => {
+    intro.setAttribute('aria-hidden', 'true');
+    if (skip) skip.disabled = true;
+
+    hideTimer = window.setTimeout(() => {
       intro.hidden = true;
       document.body.classList.remove('intro-playing');
-    }, reducedMotion ? 100 : 680);
-  }, reducedMotion ? 650 : 2750);
+      document.removeEventListener('keydown', handleIntroKey);
+      if (document.activeElement === skip) {
+        document.querySelector('.header-cta')?.focus({ preventScroll: true });
+      }
+    }, reducedMotion ? 40 : 560);
+  };
+
+  const handleIntroKey = event => {
+    if (event.key === 'Escape') closeIntro();
+  };
+
+  intro.hidden = false;
+  intro.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('intro-playing');
+  document.addEventListener('keydown', handleIntroKey);
+  skip?.addEventListener('click', closeIntro, { once: true });
+  skip?.focus({ preventScroll: true });
+
+  // The progress line is part of the intro sequence, not a real model-load indicator.
+  finishTimer = window.setTimeout(closeIntro, reducedMotion ? 650 : 3850);
 }
 
 function setupMobileNavigation() {
