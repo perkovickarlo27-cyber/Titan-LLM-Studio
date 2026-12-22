@@ -1212,9 +1212,9 @@ fn project_restore_backup(
     if metadata.len() > MAX_BACKUP_RESTORE_BYTES {
         return Err("This backup is larger than the 128 MB restore limit.".into());
     }
-    let mut backup_file = fs::File::open(&backup_path).map_err(|error| format!("Could not open backup for restore: {error}"))?;
+    let backup_handle = fs::File::open(&backup_path).map_err(|error| format!("Could not open backup for restore: {error}"))?;
     let mut bytes = Vec::new();
-    backup_file.take(MAX_BACKUP_RESTORE_BYTES + 1)
+    backup_handle.take(MAX_BACKUP_RESTORE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("Could not read backup for restore: {error}"))?;
     if bytes.len() as u64 > MAX_BACKUP_RESTORE_BYTES {
