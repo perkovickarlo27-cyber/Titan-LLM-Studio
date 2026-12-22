@@ -27,7 +27,7 @@ test('the website does not collect browser hardware or GPU telemetry', () => {
 
 test('desktop release scope explains CPU fallback and conditional Vulkan or Metal support accurately', () => {
   assert.match(html, /CPU fallback available/i);
-  assert.match(html, /Vulkan \/ Metal where supported/i);
+  assert.match(html, /Vulkan or Metal only when the matching runtime is included/i);
   assert.doesNotMatch(html, /GPU acceleration is not included/i);
   assert.ok(html.includes('The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel.'));
   assert.match(html, /Apple Silicon ARM64 support is coming soon/i);
@@ -78,7 +78,9 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(css, /@keyframes titan-intro-icon/);
   assert.match(html, /class="preview-window"/);
   assert.match(html, /class="preview-workspace"/);
-  assert.doesNotMatch(html, /images\.unsplash\.com|upload\.wikimedia\.org/);
+  assert.doesNotMatch(html, /images\\.unsplash\\.com/);
+  assert.match(html, /upload\\.wikimedia\\.org/);
+  assert.match(html, /850G3_Transparent_Touchscreen\\.png/);
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /Minimum hardware requirements/);
   assert.match(html, /property="og:image"/);
