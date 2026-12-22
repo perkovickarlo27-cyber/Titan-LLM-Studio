@@ -42,7 +42,7 @@ APP ICON
 The desktop app uses the same black brain-to-processor mark. Windows gets icon.ico, macOS icon.icns, and Linux gets PNG icons. The OS-visible product and shortcut name is Titan LLM Studio.
 
 IMAGE SOURCES AND PRIVACY
-The hero includes a CSS/HTML product-workspace preview and the Titan brand mark. The preview is illustrative, not a captured screenshot of the live desktop application. Three transparent product PNGs load from Wikimedia Commons and the page fonts load from Google Fonts. The privacy section discloses those third-party requests. The decorative Unsplash server-rack background has been removed.
+The hero includes a CSS/HTML product-workspace preview and the Titan brand mark. The preview is illustrative, not a captured screenshot of the live desktop application. Three transparent product PNGs load from Wikimedia Commons and the page fonts load from Google Fonts. The privacy section discloses those third-party requests. No Unsplash image is referenced by the current website HTML or CSS. See IMAGE-CREDITS.md for image attributions.
 
 CURRENT FEATURE LIMITS
 The published alpha.7 application includes a local GGUF model library, local inference, project file tools and explicit permission controls. Newer source-branch work adds hash-bound side-by-side file review, backup history/restore, safe Markdown chat, incremental streaming, TTFT-aware benchmarking and VRAM-aware GPU fallback; those changes require a later installer release. Computer Use (browser/desktop control), a general shell/terminal runner, Windows signing, Apple signing and notarization are not part of alpha.7. Do not describe those as shipped.

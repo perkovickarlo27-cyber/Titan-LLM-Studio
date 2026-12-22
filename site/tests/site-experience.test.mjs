@@ -76,6 +76,7 @@ test('the hero pairs a focused Titan workspace preview with licensed transparent
   assert.match(html, /Illustrative workspace preview — not a captured screenshot/);
   assert.match(html, /loads fonts from Google Fonts and transparent PNG product images from Wikimedia Commons/);
   assert.doesNotMatch(css, /images\.unsplash\.com/);
+  assert.doesNotMatch(await read('../IMAGE-CREDITS.md'), /unsplash\.com/i);
   assert.doesNotMatch(headers, /images\.unsplash\.com/);
 });
 

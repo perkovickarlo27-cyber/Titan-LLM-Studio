@@ -77,7 +77,7 @@ For Cloudflare Pages from the full source repository:
 - Output directory: `site`
 - Set `GITHUB_REPOSITORY` and `SITE_URL` in the build environment.
 
-For a custom production domain, set `SITE_URL` to the final HTTPS URL. The preparation script generates canonical metadata, Open Graph URLs, sitemap, robots and repository links. The site can also be hosted on GitHub Pages or Netlify using the included workflow/configuration.
+For a custom production domain, set `SITE_URL` to the final HTTPS URL. The preparation script generates canonical metadata, Open Graph URLs, sitemap, robots and repository links. The site can also be hosted on GitHub Pages or Netlify using the included workflow/configuration. The site loads three transparent product PNGs from Wikimedia Commons and DM Sans, DM Mono and Instrument Serif through Google Fonts. Those third-party requests are disclosed on the site; no analytics or chat/project data are sent to those services.
 
 ## Checks
 
