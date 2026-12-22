@@ -624,7 +624,7 @@ body[data-theme="dark"] .toast { background: #f1f2f3; color: #131416; }
 }
 
 
-/* Local model discovery — LM Studio, Hugging Face cache and Ollama GGUF imports. */
+/* Titan-local GGUF discovery and explicit folder imports. */
 .installed-actions { display:flex; flex-wrap:wrap; gap:7px; }
 .local-discovery-section {
   max-width:1120px;
@@ -706,40 +706,6 @@ body[data-theme="dark"] .toast { background: #f1f2f3; color: #131416; }
 }
 @keyframes titan-stream-cursor { to { visibility:hidden; } }
 @media(prefers-reduced-motion:reduce) { .streaming-cursor { animation:none; opacity:.65; } }
-
-
-/* Local runtime bridge: first-class Ollama and LM Studio connections. */
-.external-runtime-section {
-  max-width: 1120px;
-  margin: 10px auto 24px;
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-.external-runtime-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
-.external-runtime-head h3 { margin:0; color:var(--ink); font-size:16px; letter-spacing:-.02em; }
-.external-runtime-head p { margin:5px 0 0; max-width:670px; color:var(--muted); font-size:12px; line-height:1.6; }
-.external-runtime-status { margin:13px 0; color:var(--muted); font-size:12px; }
-.external-runtime-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.external-runtime-card { min-width:0; padding:14px; border:1px solid var(--line); border-radius:9px; background:var(--surface-raised); }
-.external-runtime-card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.external-runtime-card h4 { margin:0; color:var(--ink); font-size:14px; }
-.external-runtime-card-head small { display:block; margin-top:4px; color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
-.external-runtime-card>p { margin:10px 0; color:var(--muted); font-size:12px; line-height:1.5; }
-.external-runtime-pill { flex:0 0 auto; padding:4px 7px; border:1px solid var(--line); border-radius:5px; font-size:9px; font-weight:700; letter-spacing:.05em; }
-.external-runtime-pill.is-online { color:var(--success); background:var(--surface-muted); }
-.external-runtime-pill.is-offline { color:var(--muted); background:var(--surface-muted); }
-.external-runtime-models { display:grid; gap:7px; }
-.external-runtime-model { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:9px; border-top:1px solid var(--line); }
-.external-runtime-model>div { min-width:0; display:grid; gap:3px; }
-.external-runtime-model b { color:var(--ink-soft); font-size:12px; overflow-wrap:anywhere; }
-.external-runtime-model small { color:var(--muted); font-size:10px; }
-.external-runtime-model .button { flex:0 0 auto; padding:8px 10px; font-size:11px; }
-.external-runtime-section .empty-line { padding:10px 0; font-size:11px; }
-@media(max-width:1100px){.external-runtime-section{margin-left:20px;margin-right:20px}.external-runtime-list{grid-template-columns:1fr}}
-@media(max-width:540px){.external-runtime-section{margin-left:15px;margin-right:15px;padding:13px}.external-runtime-head{display:grid}.external-runtime-head .button{width:100%}.external-runtime-model{align-items:flex-start;flex-direction:column}.external-runtime-model .button{width:100%}}
-body[data-theme="dark"] .external-runtime-card { border-color:var(--line); }
 
 
 /* Agent workspace and navigation refinements. */
