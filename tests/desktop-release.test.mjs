@@ -108,7 +108,7 @@ test('Cargo, Tauri and the download manifest share the same alpha version', asyn
   const sitePkg = JSON.parse(await read('../package.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
   assert.match(cargo, /version = "3.0.0-alpha.7"/);
-  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.6');
+  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.7');
   assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6', '3.0.0-alpha.7'].includes(manifest.version), 'manifest remains on the last published release until alpha.6 installers are uploaded');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
