@@ -103,3 +103,16 @@ test('website intro plays on each page load and remains visible with reduced mot
   assert.match(css, /\.intro-screen\.is-leaving/);
   assert.match(css, /prefers-reduced-motion:reduce/);
 });
+
+
+test('editorial website copy and typography form one readable responsive system', () => {
+  assert.match(html, /Your models\.<br><span>Your workspace\.<\/span>/);
+  assert.match(html, /Clear support\.<br><em>No guessing\.<\/em>/);
+  assert.match(html, /id="compatibility-version"/);
+  assert.match(html, /Vulkan \/ Metal where supported/);
+  assert.match(css, /--font-serif: "Instrument Serif"/);
+  assert.match(css, /font: 400 clamp\(65px,7\.4vw,98px\)\/\.91 var\(--font-serif\)/);
+  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(js, /compatibilityVersion\.textContent/);
+});
