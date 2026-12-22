@@ -114,8 +114,10 @@ test('agent file writes use a side-by-side review and a content-hash-bound nativ
   assert.match(frontend, /invoke\('project_stage_write_file'/);
   assert.match(frontend, /invoke\('project_apply_staged_write'/);
   const tool = frontend.slice(frontend.indexOf('async function executeTool'), frontend.indexOf('function renderMemory'));
-  const writeGuard = tool.slice(0, tool.indexOf('switch(name)'));
-  assert.equal(writeGuard.includes('confirm('), false);
+  const confirmOnly = tool.slice(tool.indexOf('const confirmOnly'), tool.indexOf('switch(name)'));
+  assert.doesNotMatch(confirmOnly, /project_create_file|project_edit_file/);
+  assert.match(confirmOnly, /project_rename_file/);
+  assert.match(confirmOnly, /project_delete_file/);
   assert.ok(tool.includes('stageAndReviewProjectWrite(args.path,args.content,true)'));
   assert.ok(tool.includes('stageAndReviewProjectWrite(args.path,args.content,false)'));
 });
