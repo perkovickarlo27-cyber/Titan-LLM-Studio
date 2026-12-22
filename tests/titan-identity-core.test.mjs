@@ -89,7 +89,7 @@ test('benchmark reports measured TTFT, token rate and sampled peak RAM without i
   assert.match(rust, /tokensPerSecond/);
   assert.match(rust, /fn get_memory_snapshot\(/);
   assert.match(frontend, /get_memory_snapshot/);
-  assert.match(frontend, /Peak RAM during request/);
+  assert.match(frontend, /Peak system RAM during request/);
   assert.match(frontend, /VRAM peak telemetry is not exposed by the active driver/);
 });
 
