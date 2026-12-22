@@ -186,20 +186,20 @@
             <div class="build-copy"><b id="build-name">Detecting platform…</b><span id="build-desc">Choosing the right installer</span></div>
             <span class="build-size" id="build-size">—</span>
           </div>
-          <button class="download-button" id="download-button" type="button" disabled><span id="download-label">Checking availability…</span><b aria-hidden="true">↓</b></button>
+          <button class="download-button" id="download-button" type="button" disabled><span id="download-label">Checking availability…</span><b class="download-button-label" aria-hidden="true">GET</b></button>
           <p class="download-status" id="download-state" aria-live="polite">Checking the latest verified release for your device.</p>
           <div class="platform-picker">
             <button class="picker-toggle" id="all-builds-button" type="button" aria-expanded="false" aria-controls="all-builds">Choose another platform <span aria-hidden="true">⌄</span></button>
             <div class="platform-options" id="all-builds" hidden>
-              <button type="button" data-platform="windows-x64"><span><b>Windows x64</b><small>Intel / AMD 64-bit · EXE</small></span><i>↗</i></button>
-              <button type="button" data-platform="windows-arm64"><span><b>Windows ARM64</b><small>ARM 64-bit · EXE</small></span><i>↗</i></button>
-              <button type="button" data-platform="windows-x86"><span><b>Windows x86</b><small>Intel / AMD 32-bit · EXE</small></span><i>↗</i></button>
-              <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span><i>↗</i></button>
-              <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span><i>↗</i></button>
-              <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span><i>↗</i></button>
+              <button type="button" data-platform="windows-x64"><span><b>Windows x64</b><small>Intel / AMD 64-bit · EXE</small></span></button>
+              <button type="button" data-platform="windows-arm64"><span><b>Windows ARM64</b><small>ARM 64-bit · EXE</small></span></button>
+              <button type="button" data-platform="windows-x86"><span><b>Windows x86</b><small>Intel / AMD 32-bit · EXE</small></span></button>
+              <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span></button>
+              <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span></button>
+              <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span></button>
               <button type="button" class="platform-coming-soon" disabled aria-disabled="true"><span><b>macOS Apple Silicon</b><small>ARM64 · coming soon</small></span><i aria-hidden="true">SOON</i></button>
-              <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span><i>↗</i></button>
-              <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span><i>↗</i></button>
+              <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span></button>
+              <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span></button>
             </div>
             <div id="alternate-downloads" class="alternate-downloads" aria-live="polite"></div>
           </div>
@@ -209,8 +209,8 @@
           </div>
           <div class="download-foot"><span>✓ SHA-256 checksums on published builds</span><span>✓ Models are imported separately</span></div>
           <div class="download-resource-links">
-            <a data-release-link hidden target="_blank" rel="noopener noreferrer">Release notes <span aria-hidden="true">↗</span></a>
-            <a data-changelog-link hidden target="_blank" rel="noopener noreferrer">What changed <span aria-hidden="true">↗</span></a>
+            <a data-release-link hidden target="_blank" rel="noopener noreferrer">Release notes</a>
+            <a data-changelog-link hidden target="_blank" rel="noopener noreferrer">What changed</a>
           </div>
           <div class="release-version-row"><span id="release-version">VERSION 3.0.0-ALPHA.6</span><span id="release-channel">PREVIEW CHANNEL</span></div>
           <p class="package-note">A download is enabled only when the exact installer and its SHA-256 checksum have been published. Titan never substitutes a different processor architecture.</p>
