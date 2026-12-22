@@ -101,7 +101,7 @@ test('six available platform builds are counted and Apple Silicon is shown as co
   assert.equal(manifest.assets['macos-arm64'].status, 'coming_soon');
   assert.ok(html.includes('class="platform-coming-soon" disabled aria-disabled="true"'));
   assert.ok(html.includes('data-release-state="macos-arm64">Coming soon'));
-  assert.ok(html.includes('Apple Silicon ARM64 support is coming soon.'));
+  assert.ok(html.includes('Apple Silicon ARM64 is coming soon.'));
 });
 test('scroll reveals stay sharp and card hover does not make the layout jump', () => {
   assert.match(css, /\.js-motion \.reveal\{opacity:0;filter:none!important/);
