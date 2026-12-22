@@ -77,8 +77,9 @@ export function renderMarkdown(markdown=''){
         index++;
       }
       if(index<lines.length)index++;
-      const langAttr=language? ` class="language-${language}" data-language="${language.toUpperCase()}"`:'';
-      output.push(`<pre class="code-block"${langAttr}><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+      const langClass=language?` language-${language}`:'';
+      const langAttr=language?` data-language="${language.toUpperCase()}"`:'';
+      output.push(`<pre class="code-block${langClass}"${langAttr}><code>${escapeHtml(code.join('\n'))}</code></pre>`);
       continue;
     }
 
