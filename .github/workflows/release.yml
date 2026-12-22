@@ -8,7 +8,12 @@ on:
         default: v3.0.0-alpha.7
         type: string
       publish_release:
-        description: Publish a GitHub Release after every platform build succeeds
+        description: Publish a GitHub Release after every required platform build succeeds
+        required: false
+        default: false
+        type: boolean
+      build_macos_arm64:
+        description: Attempt the experimental Apple Silicon build (not required for the release)
         required: false
         default: false
         type: boolean
@@ -79,7 +84,7 @@ jobs:
         run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
 
   resolve-lockfiles:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check]
     runs-on: ubuntu-latest
     steps:
@@ -101,7 +106,7 @@ jobs:
           if-no-files-found: error
 
   windows-x86:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     # Build 32-bit binaries on the Windows x64 hosted runner using Win32 MSVC.
     runs-on: windows-latest
@@ -178,7 +183,7 @@ jobs:
           if-no-files-found: error
 
   windows-x64:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: windows-latest
     env:
@@ -262,7 +267,7 @@ jobs:
           if-no-files-found: error
 
   windows-arm64:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     # GitHub standard ARM64 runners are available for public repositories.
     runs-on: windows-11-arm
@@ -327,7 +332,7 @@ jobs:
           if-no-files-found: error
 
   linux-x64:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: ubuntu-22.04
     env:
@@ -399,7 +404,7 @@ jobs:
           if-no-files-found: error
 
   linux-arm64:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     # Ubuntu 22.04 ARM64 matches the x64 glibc/WebKitGTK baseline.
     runs-on: ubuntu-22.04-arm
@@ -461,7 +466,7 @@ jobs:
 
 
   macos-x64:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: macos-15-intel
     env:
@@ -515,7 +520,8 @@ jobs:
           if-no-files-found: error
 
   macos-arm64:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    # Experimental until the Apple Silicon runner and package are validated. The website shows Coming soon.
+    if: github.event_name == 'workflow_dispatch' && inputs.build_macos_arm64 == true
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: macos-15
     env:
@@ -569,12 +575,40 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && startsWith(github.ref, 'refs/heads/release/'))
-    needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
+    # Run a visible, successful no-op on PRs; publish real assets only for an explicit release event
+    # and only after every required platform build has succeeded.
+    if: >-
+      always() &&
+      (
+        github.event_name == 'pull_request' ||
+        startsWith(github.ref, 'refs/tags/') ||
+        (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) ||
+        (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && startsWith(github.ref, 'refs/heads/release/'))
+      ) &&
+      (
+        needs.quality.result == 'success' &&
+        needs.native-check.result == 'success' &&
+        needs.resolve-lockfiles.result == 'success' &&
+        needs.windows-x86.result == 'success' &&
+        needs.windows-x64.result == 'success' &&
+        needs.windows-arm64.result == 'success' &&
+        needs.linux-x64.result == 'success' &&
+        needs.linux-arm64.result == 'success' &&
+        needs.macos-x64.result == 'success'
+      )
+    needs: [quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64]
     runs-on: ubuntu-latest
     steps:
+      - name: Verify the release gate without publishing from a pull request
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "Required CI builds have completed."
+          echo "Pull request validation only: no GitHub Release will be created and the website manifest will not be changed."
+
       - uses: actions/checkout@v4
+        if: github.event_name != 'pull_request'
       - name: Resolve release tag
+        if: github.event_name != 'pull_request'
         id: release_meta
         shell: bash
         run: |
@@ -583,21 +617,24 @@ jobs:
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
           else
-            tag="v3.0.0-alpha.7"
+            tag="${{ inputs.release_tag || 'v3.0.0-alpha.7' }}"
           fi
           echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           pattern: titan-studio-*
           path: release-assets
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request'
         with:
           tag_name: ${{ steps.release_meta.outputs.tag_name }}
           target_commitish: main
           files: release-assets/**/*
           generate_release_notes: true
       - name: Sync public desktop download manifest
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -612,4 +649,5 @@ jobs:
           git commit -m "Publish Titan LLM Studio desktop ${RELEASE_TAG} downloads" || exit 0
           git push origin main
       - name: Report website refresh requirement
+        if: github.event_name != 'pull_request'
         run: echo 'Release manifest verified and committed. The static Cloudflare Pages deployment is refreshed separately after release verification.'

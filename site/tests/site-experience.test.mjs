@@ -80,13 +80,15 @@ test('the website has multiple purposeful image, hover and staggered motion inte
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
 
-test('all seven exact platform targets are represented and the release status reports package counts', async () => {
+test('six available platform builds are counted and Apple Silicon is shown as coming soon', async () => {
   const manifest = JSON.parse(await read('../release-manifest.json'));
   const expected = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
   assert.deepEqual(Object.keys(manifest.assets).sort(), expected.sort());
-  assert.match(js, /SUPPORTED_PLATFORMS/);
-  assert.match(js, /\$\{published\}\/7 platform builds/);
-  assert.match(html, /data-release-state="macos-arm64"/);
+  assert.ok(js.includes("const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64'];"));
+  assert.ok(js.includes('${published}/${SUPPORTED_PLATFORMS.length} available platform builds'));
+  assert.equal(manifest.assets['macos-arm64'].status, 'coming_soon');
+  assert.ok(html.includes('class="platform-coming-soon" disabled aria-disabled="true"'));
+  assert.ok(html.includes('data-release-state="macos-arm64">Coming soon'));
 });
 test('scroll reveals stay sharp and card hover does not make the layout jump', () => {
   assert.match(css, /\.js-motion \.reveal\{opacity:0;filter:none!important/);

@@ -29,24 +29,13 @@ test('custom model folders cannot target an entire drive or home directory', () 
 });
 
 
-test('Ollama discovery displays the manifest model name rather than the opaque blob hash', () => {
-  assert.match(rust, /model\.display_name = label\.clone\(\)/);
-  assert.match(rust, /format!\("Ollama · \{label\}"\)/);
-  assert.match(rust, /name\.starts_with\("\.local-"\)/);
-});
-
-test('local model discovery covers LM Studio folders, Hugging Face cache and Ollama GGUF blobs', () => {
+test('Titan local model discovery validates GGUF files from its own and user-selected sources', () => {
   assert.match(rust, /fn scan_local_models/);
-  assert.match(rust, /\.lmstudio\/models/);
-  assert.match(rust, /\.cache\/lm-studio\/models/);
   assert.match(rust, /\.cache\/huggingface\/hub/);
-  assert.match(rust, /\.ollama\/models\/manifests/);
-  assert.match(rust, /scan_ollama_manifests/);
-  assert.match(rust, /application\/vnd\.ollama\.image\.model/);
-  assert.match(rust, /image\.adapter/);
   assert.match(rust, /fn add_model_search_folder/);
   assert.match(rust, /fn import_discovered_model/);
   assert.match(rust, /local_discovered_models/);
+  assert.equal(rust.toLowerCase().includes(['oll','ama'].join('')), false);
   assert.match(frontend, /id="scan-local-models"/);
   assert.match(frontend, /id="add-model-folder"/);
   assert.match(frontend, /invoke\('scan_local_models'/);
@@ -238,13 +227,14 @@ test('Titan desktop presents its managed local inference engine without external
   assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
 });
 
-test('external runtime API hosts are fixed to loopback and never supplied by the model', () => {
-  assert.match(rust, /http:\/\/127\.0\.0\.1:11434/);
-  assert.match(rust, /http:\/\/127\.0\.0\.1:1234/);
-  assert.match(rust, /fn external_runtime_spec\(provider: &str\)/);
-  assert.doesNotMatch(rust, /fn start_external_runtime\([\s\S]{0,500}base_url: String/);
+test('Titan Core owns a loopback-only inference worker with a per-session token', () => {
+  assert.match(rust, /fn start_runtime/);
+  assert.match(rust, /TcpListener::bind\(\("127\.0\.0\.1", 0\)\)/);
+  assert.match(rust, /\.arg\("--host"\)\.arg\("127\.0\.0\.1"\)/);
+  assert.match(rust, /\.arg\("--api-key"\)\.arg\(&token\)/);
+  assert.match(rust, /base_url: format!\("http:\/\/127\.0\.0\.1:\{port\}"\)/);
+  assert.doesNotMatch(rust, /external_runtime_spec|discover_local_runtimes|connect_external_runtime/);
 });
-
 
 test('Windows GPU inventory supplements 32-bit WMI AdapterRAM with DxDiag dedicated and shared memory', () => {
   assert.match(rust, /fn read_dxdiag_gpu_memory/);
@@ -336,6 +326,6 @@ test('desktop startup intro plays on each cold launch and has a complete animate
 test('desktop final visual system removes remote stock photography and uses a consistent monochrome workspace', () => {
   assert.match(css, /Titan desktop — calm, editorial workspace system/);
   assert.match(css, /\.dashboard-primary\{position:relative;min-height:260px/);
-  assert.match(css, /background:#f3f3f0/);
+  assert.match(css, /background:#f3f3f3/);
   assert.match(css, /\.effort-control select\{min-width:135px/);
 });

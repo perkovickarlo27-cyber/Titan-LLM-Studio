@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f5ef">
+  <meta name="theme-color" content="#fafafa">
   <meta name="description" content="A calm, local-first desktop workspace for GGUF models, selected project folders and AI tools you control. Your models stay on your machine.">
   <link rel="canonical" href="https://titan-llm-studio.pages.dev/">
   <meta property="og:url" content="https://titan-llm-studio.pages.dev/">
@@ -26,6 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="identity.css">
 </head>
 <body>
   <div class="intro-screen" id="intro-screen" aria-hidden="true" hidden>
@@ -54,6 +55,7 @@
       <a href="#faq">FAQ</a>
     </nav>
     <a class="header-cta" href="#platforms">Get Titan <span aria-hidden="true">↗</span></a>
+    <button class="site-theme-toggle" id="site-theme-toggle" type="button" aria-label="Switch to dark theme">Dark</button>
     <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-navigation" aria-label="Open navigation">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
@@ -150,7 +152,7 @@
         </div>
 
         <div class="download-card reveal">
-          <div class="release-status" id="release-status" role="status"><i aria-hidden="true"></i><span>v3.0.0-alpha.6 · checking verified installers</span></div>
+          <div class="release-status" id="release-status" role="status"><i aria-hidden="true"></i><span>v3.0.0-alpha.7 · checking verified installers</span></div>
           <div class="download-card-top">
             <div><div class="card-overline">MATCHED TO THIS DEVICE</div><h3 id="recommended-title">Finding your build</h3></div>
             <span class="match-tag">AUTO MATCH</span>
@@ -158,7 +160,7 @@
           <div class="build-choice">
             <div class="build-platform-icon" id="build-icon">◈</div>
             <div class="build-copy"><b id="build-name">Detecting platform…</b><span id="build-desc">Choosing the right installer</span></div>
-            <span class="build-size" id="build-size">—</span>
+            <span class="build-size" id="build-size">Checking</span>
           </div>
           <button class="download-button" id="download-button" type="button" disabled><span id="download-label">Checking availability…</span><b aria-hidden="true">↓</b></button>
           <p class="download-status" id="download-state" aria-live="polite">Checking the latest verified release for your device.</p>
@@ -171,7 +173,7 @@
               <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span><i>↗</i></button>
               <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span><i>↗</i></button>
               <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span><i>↗</i></button>
-              <button type="button" data-platform="macos-arm64"><span><b>macOS Apple Silicon</b><small>ARM64 · DMG</small></span><i>↗</i></button>
+              <button type="button" class="platform-coming-soon" disabled aria-disabled="true"><span><b>macOS Apple Silicon</b><small>ARM64 · coming soon</small></span><i aria-hidden="true">SOON</i></button>
               <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span><i>↗</i></button>
               <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span><i>↗</i></button>
             </div>
@@ -186,7 +188,7 @@
             <a data-release-link hidden target="_blank" rel="noopener noreferrer">Release notes <span aria-hidden="true">↗</span></a>
             <a data-changelog-link hidden target="_blank" rel="noopener noreferrer">What changed <span aria-hidden="true">↗</span></a>
           </div>
-          <div class="release-version-row"><span id="release-version">VERSION 3.0.0-ALPHA.6</span><span id="release-channel">PREVIEW CHANNEL</span></div>
+          <div class="release-version-row"><span id="release-version">VERSION 3.0.0-ALPHA.7</span><span id="release-channel">PREVIEW CHANNEL</span></div>
           <p class="package-note">A download is enabled only when the exact installer and its SHA-256 checksum have been published. Titan never substitutes a different processor architecture.</p>
         </div>
       </div>
@@ -205,7 +207,7 @@
           <div class="mini-tree" role="img" aria-label="Example project file tree"><div><i>▾</i> titan-project</div><div class="tree-child"><i>▾</i> src</div><div class="tree-file"><i>◇</i> main.cpp <small>2.4 KB</small></div><div class="tree-file"><i>◇</i> engine.hpp <small>1.1 KB</small></div><div><i>▸</i> assets</div></div>
         </article>
         <article class="capability reveal">
-          <div class="capability-top"><span class="capability-icon icon-purple">ϟ</span><span class="capability-index">INFERENCE ENGINE</span></div>
+          <div class="capability-top"><span class="capability-icon icon-purple">ϟ</span><span class="capability-index">TITAN CORE ENGINE</span></div>
           <h3>Run your own models.</h3>
           <p>Load compatible GGUF models through the bundled llama.cpp runtime. Prompts are handled locally, with CPU fallback and supported GPU backends where available.</p>
           <div class="runtime-diagram"><span>MODEL</span><i>→</i><b>LOCAL RUNTIME</b><i>→</i><span>RESPONSE</span></div>
@@ -279,8 +281,8 @@
             <span class="compatibility-state" data-release-state="macos-x64">Checking…</span>
           </div>
           <div class="compatibility-row">
-            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer</small></div>
-            <span class="compatibility-state" data-release-state="macos-arm64">Checking…</span>
+            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer planned</small></div>
+            <span class="compatibility-state is-coming-soon" data-release-state="macos-arm64">Coming soon</span>
           </div>
           <div class="compatibility-row">
             <div><b>Linux x86 / ARMHF</b><small>32-bit Linux packages are not part of this preview</small></div>

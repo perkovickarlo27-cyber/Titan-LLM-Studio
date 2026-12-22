@@ -3,7 +3,7 @@ import { platformLabels, platformFromHints } from './platform-detect.js';
 import { safeExternalDownloadUrl } from './download-safety.js';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
-const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
+const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64'];
 
 async function detectDevice() {
   const hints = { platform: navigator.userAgentData?.platform || navigator.platform || '' };
@@ -52,15 +52,22 @@ function updateReleaseStatus(manifest, unavailable = false) {
   root.classList.toggle('is-error', unavailable);
   root.querySelector('span').textContent = unavailable
     ? 'Could not load release information · refresh to retry'
-    : `${version} · ${published}/7 platform builds · ${published + alternates} verified installer packages`;
+    : `${version} · ${published}/${SUPPORTED_PLATFORMS.length} available platform builds · ${published + alternates} verified installer packages`;
 }
 
 function updateCompatibilityStatuses(manifest, unavailable = false) {
   document.querySelectorAll('[data-release-state]').forEach(node => {
+    if (node.dataset.releaseState === 'macos-arm64') {
+      node.textContent = 'Coming soon';
+      node.classList.remove('is-available');
+      node.classList.add('is-coming-soon');
+      return;
+    }
     const asset = manifest?.assets?.[node.dataset.releaseState];
     const available = !unavailable && isVerifiedAsset(asset);
-    node.textContent = unavailable ? 'Status unavailable' : (available ? 'Available' : 'Not published');
+    node.textContent = unavailable ? 'Release check failed' : (available ? 'Available' : 'Not published');
     node.classList.toggle('is-available', available);
+    node.classList.remove('is-coming-soon');
   });
 }
 
@@ -71,33 +78,38 @@ function escapeHtml(value = '') {
 function setBuild(device, manifest, key = device.key, manifestUnavailable = false) {
   const labelData = platformLabels[key] || null;
   const [label, detail, icon] = labelData || ['Platform not supported', 'No exact platform match is available.', '◈'];
-  const asset = key ? manifest?.assets?.[key] : null;
-  const supportedTarget = Boolean(key && Object.hasOwn(manifest?.assets || {}, key));
-  const available = !manifestUnavailable && isVerifiedAsset(asset);
+  const comingSoon = key === 'macos-arm64';
+  const asset = key && !comingSoon ? manifest?.assets?.[key] : null;
+  const supportedTarget = Boolean(key && !comingSoon && Object.hasOwn(manifest?.assets || {}, key));
+  const available = !comingSoon && !manifestUnavailable && isVerifiedAsset(asset);
 
   $('recommended-title').textContent = key && key === device.key ? 'Your recommended package' : 'Selected platform package';
   $('build-name').textContent = label;
-  $('build-desc').textContent = asset?.format || detail;
+  $('build-desc').textContent = comingSoon ? 'Apple Silicon · ARM64 · coming soon' : (asset?.format || detail);
   $('build-icon').textContent = icon;
-  $('build-size').textContent = available ? (asset.size || 'Ready') : '—';
+  $('build-size').textContent = comingSoon ? 'Coming soon' : (available ? (asset.size || 'Published') : 'Not published');
 
   const button = $('download-button');
   button.disabled = !available;
   $('download-label').textContent = available
     ? `Download for ${label}`
-    : manifestUnavailable
-      ? 'Release information unavailable'
-      : supportedTarget
-        ? 'Installer not published yet'
-        : 'No installer for this CPU target';
+    : comingSoon
+      ? 'Coming soon'
+      : manifestUnavailable
+        ? 'Release information unavailable'
+        : supportedTarget
+          ? 'Installer not published yet'
+          : 'No installer for this CPU target';
 
   $('download-state').textContent = manifestUnavailable
     ? 'Release information could not be loaded. Check your connection and refresh this page.'
-    : available
-      ? `Version ${manifest.version} · SHA-256 verified in the release manifest. This download matches ${label}.`
-      : supportedTarget
-        ? `${label} is recognized, but its exact installer is not published yet. Titan will not substitute x86, x64 or ARM64 installers for one another.`
-        : `${label}: no matching release target is configured. Choose only a package built for this exact OS and CPU architecture.`;
+    : comingSoon
+      ? 'The macOS Apple Silicon build is coming soon. Titan will not substitute the Intel DMG for an ARM64 device.'
+      : available
+        ? `Version ${manifest.version} · SHA-256 verified in the release manifest. This download matches ${label}.`
+        : supportedTarget
+          ? `${label} is recognized, but its exact installer is not published yet. Titan will not substitute x86, x64 or ARM64 installers for one another.`
+          : `${label}: no matching release target is configured. Choose only a package built for this exact OS and CPU architecture.`;
   $('download-state').dataset.ready = String(available);
 
   updateReleaseStatus(manifest, manifestUnavailable);
@@ -225,6 +237,26 @@ function playIntroSequence() {
   }, reducedMotion ? 650 : 2750);
 }
 
+function setupThemeControl() {
+  const button = $('site-theme-toggle');
+  if (!button) return;
+  const stored = localStorage.getItem('titan-site-theme');
+  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  const apply = theme => {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.body.dataset.theme = next;
+    button.textContent = next === 'dark' ? 'Light' : 'Dark';
+    button.setAttribute('aria-label', next === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    button.setAttribute('aria-pressed', String(next === 'dark'));
+  };
+  apply(stored || (prefersDark ? 'dark' : 'light'));
+  button.addEventListener('click', () => {
+    const next = document.body.dataset.theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('titan-site-theme', next);
+    apply(next);
+  });
+}
+
 function setupMobileNavigation() {
   const toggle = $('mobile-menu-toggle');
   const panel = $('mobile-navigation');
@@ -248,6 +280,7 @@ function setupMobileNavigation() {
 
 playIntroSequence();
 setupMobileNavigation();
+setupThemeControl();
 init().catch(error => {
   $('detected-title').textContent = 'Select your platform';
   $('detected-detail').textContent = error.message || 'Try a supported desktop or mobile browser.';
