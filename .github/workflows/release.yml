@@ -5,10 +5,10 @@ on:
       release_tag:
         description: Release tag to create (must match the app version)
         required: true
-        default: v3.0.0-alpha.6
+        default: v3.0.0-alpha.7
         type: string
       publish_release:
-        description: Publish a GitHub Release after every platform build succeeds (release branches only)
+        description: Publish a GitHub Release after every platform build succeeds
         required: false
         default: false
         type: boolean
@@ -16,6 +16,10 @@ on:
     branches: [main]
     paths:
       - 'native-app/frontend/**'
+      - 'native-app/package.json'
+      - 'native-app/src-tauri/**'
+      - 'site/**'
+      - 'scripts/**'
       - 'tests/**'
       - '.github/workflows/release.yml'
   push:
@@ -44,7 +48,7 @@ jobs:
           node-version: '22'
       - name: Validate release tag against the app version
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
+          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || `v${github.ref_name}` }}
         run: node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); if (process.env.RELEASE_TAG !== 'v' + p.version) { console.error('Tag must be v' + p.version); process.exit(1); }"
       - name: Run source and platform tests
         run: |
