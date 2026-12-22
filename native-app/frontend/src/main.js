@@ -1334,7 +1334,7 @@ function renderMemory(){
     const categories=['general','preferences','projects','coding','workflow','research'];
     const options=categories.map(value=>`<option value="${value}" ${selected===value?'selected':''}>${value[0].toUpperCase()+value.slice(1)}</option>`).join('');
     return `<article class="memory-item" data-memory-id="${esc(entry.id)}"><div class="memory-entry-content"><textarea class="memory-edit-fact" rows="2" aria-label="Edit saved memory">${esc(entry.fact)}</textarea><div class="memory-entry-meta"><span>${esc(selected)}</span><select class="memory-edit-category" aria-label="Memory category">${options}</select></div></div><div class="memory-entry-actions"><button class="button secondary" type="button" data-save-memory="${esc(entry.id)}">Save</button><button class="button secondary" type="button" data-delete-memory="${esc(entry.id)}">Delete</button></div></article>`;
-  }).join(''):'<div class="empty-line">${state.memory.length?'No memories match this search.':'No saved memories yet. Add a fact above and Titan will keep it locally.'}</div>';
+  }).join(''):`<div class="empty-line">${state.memory.length?'No memories match this search.':'No saved memories yet. Add a fact above and Titan will keep it locally.'}</div>`;
   root.querySelectorAll('[data-save-memory]').forEach(button=>button.addEventListener('click',async()=>{
     const item=button.closest('[data-memory-id]');
     if(!item)return;
