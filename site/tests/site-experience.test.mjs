@@ -133,11 +133,12 @@ test('the cinematic intro is accessible, skippable, replayed on each page load a
 test('product copy is specific, readable and preserves accurate runtime claims', () => {
   assert.match(html, /Local AI\.<br><span>Real work\.<\/span>/);
   assert.match(html, /Your project, not your whole drive\./);
-  assert.match(html, /Know what will change\./);
+  assert.match(html, /Stay in control of project changes\./);
   assert.match(html, /role="dialog"/);
   assert.match(html, /id="compatibility-version"/);
   assert.match(html, /Vulkan or Metal only when/);
-  assert.match(html, /Apple Silicon ARM64 is coming soon/);
+  assert.match(html, /macOS Apple Silicon/);
+  assert.match(html, /data-release-state="macos-arm64"/);
   assert.doesNotMatch(html, /Clear support\.<br><em>No guessing/);
   assert.match(css, /--font-serif: "Instrument Serif"/);
   assert.match(css, /font: 400 clamp\(65px,7\.4vw,98px\)\/\.91 var\(--font-serif\)/);
