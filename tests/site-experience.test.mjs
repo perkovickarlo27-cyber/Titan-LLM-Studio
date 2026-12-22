@@ -80,7 +80,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(html, /class="preview-workspace"/);
   assert.ok(!html.includes('images.unsplash.com'), 'the current website uses the approved transparent product PNGs, not stock hero photos');
   assert.ok(html.includes('upload.wikimedia.org'));
-  assert.match(html, /MacBook_Pro_transparency\\.png/);
+  assert.ok(html.includes('MacBook_Pro_transparency.png'));
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /Minimum hardware requirements/);
   assert.match(html, /property="og:image"/);
