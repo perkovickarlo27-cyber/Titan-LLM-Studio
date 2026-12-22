@@ -100,6 +100,8 @@ test('agent file writes use a side-by-side review and a content-hash-bound nativ
   assert.match(rust, /pending_project_changes/);
   assert.match(rust, /fn project_stage_write_file/);
   assert.match(rust, /fn project_apply_staged_write/);
+  assert.doesNotMatch(rust, /fn project_write_file\\(/);
+  assert.doesNotMatch(rust, /\\bproject_write_file,/);
   assert.match(rust, /approved_sha256/);
   assert.match(rust, /original_sha256/);
   const apply = rust.slice(rust.indexOf('fn project_apply_staged_write'), rust.indexOf('fn project_write_file'));

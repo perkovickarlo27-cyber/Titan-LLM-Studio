@@ -1048,37 +1048,6 @@ fn project_apply_staged_write(
 }
 
 #[tauri::command]
-fn project_write_file(path: String, content: String, state: State<'_, AppState>) -> Result<Value, String> {
-    if content.len() > 2_000_000 { return Err("File content exceeds the 2 MB safety limit.".into()); }
-    let root = root_path(&state)?; let relative = safe_relative(&path)?;
-    let target = checked_target(&root, &relative, true)?;
-    if !is_text_file_path(&target) {
-        return Err("Binary files cannot be edited as text. Choose a text/source/configuration file instead.".into());
-    }
-    if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
-    let backup = if target.exists() { Some(backup_file(&root, &target, "edit")?) } else { None };
-    let temp = target.with_extension(format!("titan-tmp-{}", Uuid::new_v4()));
-    { let mut file = fs::File::create(&temp).map_err(|e| e.to_string())?; file.write_all(content.as_bytes()).map_err(|e| e.to_string())?; file.sync_all().map_err(|e| e.to_string())?; }
-    if target.exists() {
-        // Move the old file aside first: std::fs::rename cannot replace an existing
-        // destination on Windows. If the new move fails, restore the original.
-        let displaced = target.with_extension(format!("titan-old-{}", Uuid::new_v4()));
-        fs::rename(&target, &displaced).map_err(|e| { let _=fs::remove_file(&temp); format!("Could not stage the existing file for replacement: {e}") })?;
-        if let Err(error) = fs::rename(&temp, &target) {
-            let restore = fs::rename(&displaced, &target);
-            let _ = fs::remove_file(&temp);
-            return Err(match restore {
-                Ok(()) => format!("Could not replace file; the original file was restored: {error}"),
-                Err(restore_error) => format!("Could not replace file ({error}) and automatic rollback failed ({restore_error}). A backup is available in .titan-backups."),
-            });
-        }
-        let _ = fs::remove_file(&displaced);
-    } else {
-        fs::rename(&temp, &target).map_err(|e| { let _=fs::remove_file(&temp); e.to_string() })?;
-    }
-    Ok(serde_json::json!({"written":path,"bytes":content.len(),"backup":backup.map(|p|p.to_string_lossy().to_string())}))
-}
-#[tauri::command]
 fn project_rename_file(from: String, to: String, state: State<'_, AppState>) -> Result<Value, String> {
     let root = root_path(&state)?; let src = checked_target(&root, &safe_relative(&from)?, false)?; let dst = checked_target(&root, &safe_relative(&to)?, true)?;
     if dst.exists() { return Err("Destination already exists; choose another filename.".into()); }
@@ -2572,7 +2541,7 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
-            project_write_file, project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
+            project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
             project_rename_file, project_delete_file, project_create_folder,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
