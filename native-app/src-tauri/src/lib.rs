@@ -2217,6 +2217,8 @@ async fn native_chat(
         body["tool_choice"] = Value::String("auto".into());
     }
     let request = async {
+        let generation_started = Instant::now();
+        let mut first_token_ms: Option<u128> = None;
         let mut request = client
             .post(format!("{base_url}/v1/chat/completions"))
             .json(&body);
@@ -2245,17 +2247,30 @@ async fn native_chat(
                 if line.last() == Some(&b'\n') { line.pop(); }
                 if line.last() == Some(&b'\r') { line.pop(); }
                 let line = String::from_utf8_lossy(&line);
+                let previous_content_len = content.len();
                 if process_chat_sse_line(&line, &app, &id, &mut content, &mut tool_calls, &mut usage)? {
                     done = true;
-                    break;
                 }
+                if first_token_ms.is_none() && content.len() > previous_content_len {
+                    first_token_ms = Some(generation_started.elapsed().as_millis());
+                }
+                if done { break; }
             }
             if done { break; }
         }
         if !done && !pending.is_empty() {
             let line = String::from_utf8_lossy(&pending);
+            let previous_content_len = content.len();
             let _ = process_chat_sse_line(&line, &app, &id, &mut content, &mut tool_calls, &mut usage)?;
+            if first_token_ms.is_none() && content.len() > previous_content_len {
+                first_token_ms = Some(generation_started.elapsed().as_millis());
+            }
         }
+        let elapsed_ms = generation_started.elapsed().as_millis();
+        let completion_tokens = usage.as_ref().and_then(|value| value.get("completion_tokens")).and_then(Value::as_u64);
+        let generation_window_ms = first_token_ms.map(|first| elapsed_ms.saturating_sub(first)).unwrap_or(0);
+        let tokens_per_second = completion_tokens.filter(|tokens| *tokens > 0).filter(|_| generation_window_ms > 0)
+            .map(|tokens| tokens as f64 / (generation_window_ms as f64 / 1000.0));
         let mut message = serde_json::json!({
             "role":"assistant",
             "content": if content.is_empty() { Value::Null } else { Value::String(content) }
@@ -2266,6 +2281,12 @@ async fn native_chat(
             message["tool_calls"] = Value::Array(ordered.into_iter().map(|(_, call)| call).collect());
         }
         let mut result = serde_json::json!({"choices":[{"message":message}]});
+        result["titanMetrics"] = serde_json::json!({
+            "elapsedMs": elapsed_ms,
+            "timeToFirstTokenMs": first_token_ms,
+            "completionTokens": completion_tokens,
+            "tokensPerSecond": tokens_per_second
+        });
         if let Some(usage) = usage { result["usage"] = usage; }
         Ok(result)
     };
