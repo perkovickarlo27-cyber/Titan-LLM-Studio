@@ -104,8 +104,9 @@ test('agent file writes use a side-by-side review and a content-hash-bound nativ
   assert.match(rust, /original_sha256/);
   const apply = rust.slice(rust.indexOf('fn project_apply_staged_write'), rust.indexOf('fn project_write_file'));
   assert.match(apply, /pending_project_changes[\s\S]{0,400}\.remove\(&operation_id\)/);
-  assert.match(apply, /approved_sha256 != staged\.content_sha256/);
-  assert.match(apply, /current_hash != staged\.original_sha256/);
+  assert.match(apply, /approval_hash_matches/);
+  assert.match(apply, /original_file_hash_matches/);
+  assert.match(rust, /fn staged_approval_rejects_tampered_content_and_changed_original_files/);
   assert.match(rust, /project_stage_write_file[\s\S]*project_apply_staged_write/);
   assert.match(frontend, /id="project-change-review"/);
   assert.match(frontend, /function reviewProjectChange/);

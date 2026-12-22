@@ -648,6 +648,14 @@ fn sha256_hex(bytes: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
 }
 
+fn approval_hash_matches(approved_sha256: &str, content: &str, expected_sha256: &str) -> bool {
+    approved_sha256 == expected_sha256 && sha256_hex(content.as_bytes()) == expected_sha256
+}
+
+fn original_file_hash_matches(current_sha256: Option<&str>, original_sha256: Option<&str>) -> bool {
+    current_sha256 == original_sha256
+}
+
 // Resolve an existing or new file without creating parent folders. Staging must have
 // no project side-effects until the user approves the exact contents.
 fn checked_target_readonly(root: &Path, relative: &Path) -> Result<PathBuf, String> {
@@ -982,8 +990,7 @@ fn project_apply_staged_write(
         .map_err(|_| "Project approval state lock failed".to_string())?
         .remove(&operation_id)
         .ok_or("This project change is no longer pending. Stage it again for review.")?;
-    let actual_sha256 = sha256_hex(staged.content.as_bytes());
-    if approved_sha256 != staged.content_sha256 || actual_sha256 != staged.content_sha256 {
+    if !approval_hash_matches(&approved_sha256, &staged.content, &staged.content_sha256) {
         return Err("Approval hash does not match the exact proposed file contents. No file was changed.".into());
     }
     let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
@@ -997,7 +1004,7 @@ fn project_apply_staged_write(
     } else {
         None
     };
-    if current_hash != staged.original_sha256 {
+    if !original_file_hash_matches(current_hash.as_deref(), staged.original_sha256.as_deref()) {
         return Err("The original file changed after review. Titan refused to overwrite it; stage a fresh proposal.".into());
     }
     let backup = if target.exists() {
@@ -2662,6 +2669,19 @@ Shared Memory: 8,136 MB
     fn staged_change_sha256_is_stable_and_content_sensitive() {
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert_ne!(sha256_hex(b"approved"), sha256_hex(b"tampered"));
+    }
+
+    #[test]
+    fn staged_approval_rejects_tampered_content_and_changed_original_files() {
+        let original = sha256_hex(b"before");
+        let proposed = sha256_hex(b"after");
+        assert!(approval_hash_matches(&proposed, "after", &proposed));
+        assert!(!approval_hash_matches(&proposed, "tampered", &proposed));
+        assert!(!approval_hash_matches(&original, "after", &proposed));
+        assert!(original_file_hash_matches(Some(&original), Some(&original)));
+        assert!(!original_file_hash_matches(Some(&sha256_hex(b"edited elsewhere")), Some(&original)));
+        assert!(original_file_hash_matches(None, None));
+        assert!(!original_file_hash_matches(Some(&original), None));
     }
 
     #[test]
