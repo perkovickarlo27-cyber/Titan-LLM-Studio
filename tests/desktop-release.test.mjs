@@ -266,5 +266,5 @@ test('desktop preview builds every platform without publishing a release', async
   const publish = workflow.slice(workflow.indexOf('  publish:'));
   assert.doesNotMatch(publish, /refs\/heads\/preview/);
   assert.match(publish, /inputs\.publish_release == true/);
-  assert.match(workflow, /tag_name: \$\{\{ inputs\.release_tag \|\| .*'v3\.0\.0-alpha\.7'/);
+  assert.match(workflow, /tag_name: \\\${\\{ steps\\.release_meta\\.outputs\\.tag_name \\}\\}/);
 });
