@@ -173,7 +173,7 @@
               <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span><i>↗</i></button>
               <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span><i>↗</i></button>
               <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span><i>↗</i></button>
-              <button type="button" data-platform="macos-arm64"><span><b>macOS Apple Silicon</b><small>ARM64 · DMG</small></span><i>↗</i></button>
+              <button type="button" class="platform-coming-soon" disabled aria-disabled="true"><span><b>macOS Apple Silicon</b><small>ARM64 · coming soon</small></span><i aria-hidden="true">SOON</i></button>
               <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span><i>↗</i></button>
               <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span><i>↗</i></button>
             </div>
@@ -281,8 +281,8 @@
             <span class="compatibility-state" data-release-state="macos-x64">Checking…</span>
           </div>
           <div class="compatibility-row">
-            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer</small></div>
-            <span class="compatibility-state" data-release-state="macos-arm64">Checking…</span>
+            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer planned</small></div>
+            <span class="compatibility-state is-coming-soon" data-release-state="macos-arm64">Coming soon</span>
           </div>
           <div class="compatibility-row">
             <div><b>Linux x86 / ARMHF</b><small>32-bit Linux packages are not part of this preview</small></div>
