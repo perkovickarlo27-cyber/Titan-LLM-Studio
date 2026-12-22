@@ -171,7 +171,7 @@
               <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span><i>↗</i></button>
               <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span><i>↗</i></button>
               <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span><i>↗</i></button>
-              <button type="button" data-platform="macos-arm64"><span><b>macOS Apple Silicon</b><small>ARM64 · DMG</small></span><i>↗</i></button>
+              <button type="button" class="platform-coming-soon" disabled aria-disabled="true"><span><b>macOS Apple Silicon</b><small>ARM64 · coming soon</small></span><i aria-hidden="true">SOON</i></button>
               <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span><i>↗</i></button>
               <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span><i>↗</i></button>
             </div>
@@ -279,8 +279,8 @@
             <span class="compatibility-state" data-release-state="macos-x64">Checking…</span>
           </div>
           <div class="compatibility-row">
-            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer</small></div>
-            <span class="compatibility-state" data-release-state="macos-arm64">Checking…</span>
+            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer planned</small></div>
+            <span class="compatibility-state is-coming-soon" data-release-state="macos-arm64">Coming soon</span>
           </div>
           <div class="compatibility-row">
             <div><b>Linux x86 / ARMHF</b><small>32-bit Linux packages are not part of this preview</small></div>
@@ -293,11 +293,11 @@
           <div class="fact-row"><span>Model format</span><b>Local GGUF import</b></div>
           <div class="fact-row"><span>CPU inference</span><b>CPU fallback available</b></div>
           <div class="fact-row"><span>GPU inference</span><b>Vulkan / Metal where supported</b></div>
-          <div class="fact-row"><span>macOS desktop</span><b>Intel x64 · Apple Silicon</b></div>
+          <div class="fact-row"><span>macOS desktop</span><b>Intel x64 · Apple Silicon coming soon</b></div>
           <div class="fact-row"><span>Android / iOS</span><b>Not part of this desktop release</b></div>
           <div class="fact-row"><span>Windows CPU targets</span><b>x86 · x64 · ARM64</b></div>
           <div class="fact-row"><span>Linux CPU targets</span><b>x64 · ARM64</b></div>
-          <div class="fact-row"><span>macOS CPU targets</span><b>Intel x64 · ARM64</b></div>
+          <div class="fact-row"><span>macOS CPU targets</span><b>Intel x64 · ARM64 coming soon</b></div>
           <div class="fact-row"><span>32-bit Windows</span><b>Smaller models recommended</b></div>
           <div class="fact-row"><span>Minimum hardware requirements</span><b>Being validated</b></div>
           <p class="compatibility-footnote">We do not invent minimum RAM, CPU or storage figures. Requirements will be published after representative installer and model testing. Memory use depends on model size, quantization and context length; 32-bit Windows has a tighter address-space limit.</p>
@@ -345,7 +345,7 @@
         </details>
         <details>
           <summary>Which desktop operating systems are supported?</summary>
-          <p>The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel and Apple Silicon. Linux 32-bit packages are not included. Android and iOS are not part of this desktop release.</p>
+          <p>The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel. Apple Silicon ARM64 support is coming soon. Linux 32-bit packages are not included. Android and iOS are not part of this desktop release.</p>
         </details>
       </div>
     </section>
