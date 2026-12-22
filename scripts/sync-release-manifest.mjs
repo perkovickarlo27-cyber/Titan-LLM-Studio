@@ -57,6 +57,17 @@ async function mapAsset(asset, format) {
 }
 
 for (const [key, matcher] of Object.entries(primaryMatchers)) {
+  if (key === 'macos-arm64') {
+    manifest.assets[key] = {
+      name: '',
+      url: '',
+      size: '',
+      sha256: '',
+      status: 'coming_soon',
+      format: 'macOS Apple Silicon · ARM64 DMG · coming soon',
+    };
+    continue;
+  }
   const asset = releaseAssets.find(item => matcher.test(item.name));
   if (!asset) throw new Error(`Required release asset missing for ${key}`);
   manifest.assets[key] = await mapAsset(asset, matcher.format);
@@ -70,4 +81,4 @@ for (const [key, matcher] of Object.entries(alternateMatchers)) {
 }
 
 await writeFile(new URL('../site/release-manifest.json', import.meta.url), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`Updated checksum-verified desktop downloads for ${manifest.version}: Windows x86, x64 and ARM64; Linux x64 and ARM64; macOS Intel and Apple Silicon.`);
+console.log(`Updated checksum-verified desktop downloads for ${manifest.version}: Windows x86, x64 and ARM64; Linux x64 and ARM64; macOS Intel (Apple Silicon coming soon).`);
