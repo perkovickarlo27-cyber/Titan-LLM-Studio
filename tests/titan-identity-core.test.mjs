@@ -4,11 +4,13 @@ import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [rust, frontend, desktopCss, website, websiteCss, readme, architecture] = await Promise.all([
+const [rust, frontend, baseDesktopCss, desktopCss, website, baseWebsiteCss, websiteCss, readme, architecture] = await Promise.all([
   read('../native-app/src-tauri/src/lib.rs'),
   read('../native-app/frontend/src/main.js'),
+  read('../native-app/frontend/src/style.css'),
   read('../native-app/frontend/src/titan-identity.css'),
   read('../site/index.html'),
+  read('../site/site.css'),
   read('../site/identity.css'),
   read('../README.md'),
   read('../docs/ARCHITECTURE.md'),
@@ -114,7 +116,7 @@ test('website uses the same Titan design language while keeping its own original
 
 
 test('Titan keeps the desktop and website strictly monochrome in light and dark themes', () => {
-  const styles = desktopCss + '\n' + websiteCss;
+  const styles = baseDesktopCss + '\n' + desktopCss + '\n' + baseWebsiteCss + '\n' + websiteCss;
   const coloredHex = [...new Set([...styles.matchAll(/#([0-9a-f]{6})\b/gi)]
     .filter(([, value]) => value.slice(0, 2) !== value.slice(2, 4) || value.slice(2, 4) !== value.slice(4, 6))
     .map(([, value]) => '#' + value.toLowerCase()))];
