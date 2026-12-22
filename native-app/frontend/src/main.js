@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
+import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -485,32 +486,73 @@ async function refreshModelDownloads(){
     if($('download-list'))$('download-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
   }
 }
+async function runBenchmarkRequest(promptText){
+  const generationId=crypto.randomUUID();
+  let firstTokenAt=null;
+  const unlisten=await listen('titan-generation-chunk',event=>{
+    const payload=event.payload||{};
+    if(payload.generationId===generationId&&typeof payload.content==='string'&&payload.content.length&&firstTokenAt===null)
+      firstTokenAt=performance.now();
+  });
+  const started=performance.now();
+  try{
+    const result=await invoke('native_chat',{
+      messages:[{role:'user',content:promptText}],
+      tools:[],
+      maxTokens:128,
+      generationId
+    });
+    const totalLatencyMs=performance.now()-started;
+    const usage=result.usage||{};
+    return calculateBenchmarkSample({
+      totalLatencyMs,
+      ttftMs:firstTokenAt===null?null:firstTokenAt-started,
+      promptTokens:usage.prompt_tokens,
+      completionTokens:usage.completion_tokens
+    });
+  }finally{
+    unlisten();
+  }
+}
 async function runBenchmark(){
   if(!state.loaded){toast('Load a local model before benchmarking.');showView('models');showModelTab('installed');return;}
   const button=$('run-benchmark');
   button.disabled=true;
-  $('benchmark-status').textContent='Running a short prompt through the active local model…';
+  $('benchmark-status').textContent='Warming up the local runtime, then measuring TTFT and token throughput…';
   $('benchmark-results').innerHTML='';
-  const started=performance.now();
+  const prompt='Reply with one short sentence confirming that the local model is running.';
   try{
-    const result=await invoke('native_chat',{messages:[{role:'user',content:'Reply with a short sentence confirming that the local model is running.'}],tools:[],maxTokens:128});
-    const elapsed=performance.now()-started;
-    const usage=result.usage||{};
-    const completion=Number(usage.completion_tokens)||null;
-    const prompt=Number(usage.prompt_tokens)||null;
-    const tokensPerSecond=completion&&elapsed>0?completion/(elapsed/1000):null;
+    // The warm-up is intentionally excluded from the published sample set.
+    await runBenchmarkRequest(prompt);
+    const samples=[];
+    for(let index=0;index<3;index++){
+      $('benchmark-status').textContent=`Measured run ${index+1} of 3…`;
+      samples.push(await runBenchmarkRequest(prompt));
+    }
+    const summary=summarizeBenchmarkSamples(samples);
+    const display=(value,digits=2)=>Number.isFinite(value)?value.toFixed(digits):'Not reported by runtime';
     const rows=[
-      ['Total request latency',`${(elapsed/1000).toFixed(2)} s`],
-      ['Prompt tokens',prompt??'Not reported by runtime'],
-      ['Generated tokens',completion??'Not reported by runtime'],
-      ['Generation speed',tokensPerSecond?`${tokensPerSecond.toFixed(2)} tokens/s`:'Not reported by runtime'],
+      ['Measured runs',summary.sampleCount],
+      ['Median time to first token',summary.medianTtftMs===null?'Not reported':`${display(summary.medianTtftMs)} ms`],
+      ['Median prompt throughput (TTFT-based)',summary.medianPromptTokensPerSecond===null?'Not reported':`${display(summary.medianPromptTokensPerSecond)} tokens/s`],
+      ['Median generation speed',summary.medianGenerationTokensPerSecond===null?'Not reported':`${display(summary.medianGenerationTokensPerSecond)} tokens/s`],
+      ['Median total request latency',`${display(summary.medianTotalLatencyMs)} ms`],
+      ['p95 total request latency',`${display(summary.p95TotalLatencyMs)} ms`],
+      ['Median prompt tokens',summary.medianPromptTokens??'Not reported'],
+      ['Median generated tokens',summary.medianCompletionTokens??'Not reported'],
       ['Active model',$('composer-model').textContent],
-      ['Measurement','Single local request · not a standardized benchmark']
+      ['Context size',`${state.context.toLocaleString()} tokens`],
+      ['Inference backend',state.hardware?.gpuBackendStatus||'Runtime status unavailable'],
+      ['Measurement','1 warm-up + 3 measured local requests · not a standardized cross-device benchmark']
     ];
     $('benchmark-results').innerHTML=rows.map(([label,value])=>`<div class="benchmark-result"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
-    $('benchmark-status').textContent='Benchmark completed using the currently loaded local model.';
-  }catch(error){$('benchmark-status').textContent=String(error);toast(String(error));}
-  finally{button.disabled=!state.loaded;}
+    $('benchmark-status').textContent='Benchmark completed. Prompt and generation throughput are calculated from separate measured intervals.';
+  }catch(error){
+    $('benchmark-status').textContent=String(error);
+    toast(String(error));
+  }finally{
+    button.disabled=!state.loaded;
+  }
 }
 
 function showView(view){
