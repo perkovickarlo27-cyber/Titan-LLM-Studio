@@ -83,6 +83,16 @@ test('Titan Memory is persisted by the native layer and exposes search, categori
   assert.match(frontend, /data-save-memory=/);
 });
 
+test('benchmark reports measured TTFT, token rate and sampled peak RAM without inventing VRAM peaks', () => {
+  assert.match(rust, /titanMetrics/);
+  assert.match(rust, /timeToFirstTokenMs/);
+  assert.match(rust, /tokensPerSecond/);
+  assert.match(rust, /fn get_memory_snapshot\(/);
+  assert.match(frontend, /get_memory_snapshot/);
+  assert.match(frontend, /Peak RAM during request/);
+  assert.match(frontend, /VRAM peak telemetry is not exposed by the active driver/);
+});
+
 test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
   assert.match(desktopCss, /--titan-canvas:\s*#faf9f5/i);
   assert.match(desktopCss, /--titan-sidebar:\s*#f3f1ec/i);
