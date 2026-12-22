@@ -146,7 +146,7 @@ function setBuild(device, manifest, key = device.key, manifestUnavailable = fals
   if (alternateRoot) {
     const ready = alternates.filter(isVerifiedAsset);
     alternateRoot.innerHTML = ready.length
-      ? `<div class="alternate-title">Other formats</div>${ready.map(item => `<a class="alternate-link" href="${safeUrl(item.url)}" download="${escapeHtml(item.name || '')}" rel="noopener noreferrer"><span>${escapeHtml(item.format || item.name)}</span><small>${escapeHtml(item.size || 'Download')} ↗</small></a>`).join('')}`
+      ? `<div class="alternate-title">Other formats</div>${ready.map(item => `<a class="alternate-link" href="${safeUrl(item.url)}" download="${escapeHtml(item.name || '')}" rel="noopener noreferrer"><span>${escapeHtml(item.format || item.name)}</span><small>${escapeHtml(item.size || 'Download')}</small></a>`).join('')}`
       : (key?.startsWith('linux-') ? '<div class="alternate-empty">The matching DEB package will appear here only after its checksum-verified release is published.</div>' : '');
   }
 }
