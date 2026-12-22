@@ -194,7 +194,9 @@ test('GPU offload is exposed only through a real enumerated Vulkan or Metal back
   const scripts = await read('../scripts/build-llama-runtime.sh');
   assert.match(frontend, /id="gpu-offload"/);
   assert.match(frontend, /gpuLayers:/);
-  assert.match(frontend, /No usable Vulkan or Metal GPU backend was enumerated/);
+  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
+  assert.match(frontend, /chooseGpuOffload/);
+  assert.match(frontend, /gpuBackendStatus/);
   assert.match(rust, /fn gpu_runtime_binary/);
   assert.match(rust, /fn list_runtime_devices/);
   assert.match(rust, /device\.inference_supported/);
