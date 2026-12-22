@@ -158,7 +158,7 @@ test('project task runner exposes only approved fixed tasks without a shell or a
   assert.doesNotMatch(runner, /Command::new\(["'](?:sh|bash|powershell|cmd(?:\.exe)?)["']/i);
   assert.match(frontend, /project_run_task/);
   assert.match(frontend, /project task/);
-  assert.match(frontend, /Run this project code under your user account/);
+  assert.match(frontend, /This will execute project code under your user account/);
   assert.match(frontend, /confirm\(/);
   assert.match(frontend, /invoke\('project_run_task'/);
 });
