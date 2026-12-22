@@ -21,8 +21,26 @@ test('download portal exposes Windows, Linux and macOS desktop targets built by 
   assert.doesNotMatch(workflow, /tauri android build --apk/);
 });
 
-test('download manifest only marks real HTTPS release assets with valid SHA-256 as published', () => {
-  for (const asset of [...Object.values(manifest.assets), ...Object.values(manifest.alternates).flat()]) {
+test('download manifest only marks verified HTTPS assets as published and Apple Silicon as coming soon', () => {
+  for (const [key, asset] of Object.entries(manifest.assets)) {
+    if (asset.status === 'published') {
+      assert.match(asset.url, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//);
+      assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
+      assert.ok(asset.name);
+      assert.ok(asset.size);
+    } else if (asset.status === 'coming_soon') {
+      assert.equal(key, 'macos-arm64');
+      assert.equal(asset.url, '');
+      assert.equal(asset.sha256, '');
+      assert.equal(asset.name, '');
+      assert.match(asset.format, /coming soon/i);
+    } else {
+      assert.equal(asset.status, 'not-published');
+      assert.equal(asset.url, '');
+      assert.equal(asset.sha256, '');
+    }
+  }
+  for (const asset of Object.values(manifest.alternates).flat()) {
     if (asset.status === 'published') {
       assert.match(asset.url, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//);
       assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
@@ -47,6 +65,8 @@ test('release sync maps architecture-specific assets and requires checksums for 
   assert.match(script, /\.deb/);
   assert.match(script, /Missing SHA-256 sidecar/);
   assert.match(script, /Required DEB package missing/);
+  assert.match(script, /key === 'macos-arm64'/);
+  assert.match(script, /status: 'coming_soon'/);
 });
 
 test('app and website versions stay aligned for the native alpha release', async () => {
