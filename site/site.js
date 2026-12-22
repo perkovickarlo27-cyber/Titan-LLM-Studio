@@ -225,6 +225,26 @@ function playIntroSequence() {
   }, reducedMotion ? 650 : 2750);
 }
 
+function setupThemeControl() {
+  const button = $('site-theme-toggle');
+  if (!button) return;
+  const stored = localStorage.getItem('titan-site-theme');
+  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  const apply = theme => {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.body.dataset.theme = next;
+    button.textContent = next === 'dark' ? 'Light' : 'Dark';
+    button.setAttribute('aria-label', next === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    button.setAttribute('aria-pressed', String(next === 'dark'));
+  };
+  apply(stored || (prefersDark ? 'dark' : 'light'));
+  button.addEventListener('click', () => {
+    const next = document.body.dataset.theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('titan-site-theme', next);
+    apply(next);
+  });
+}
+
 function setupMobileNavigation() {
   const toggle = $('mobile-menu-toggle');
   const panel = $('mobile-navigation');
@@ -248,6 +268,7 @@ function setupMobileNavigation() {
 
 playIntroSequence();
 setupMobileNavigation();
+setupThemeControl();
 init().catch(error => {
   $('detected-title').textContent = 'Select your platform';
   $('detected-detail').textContent = error.message || 'Try a supported desktop or mobile browser.';
