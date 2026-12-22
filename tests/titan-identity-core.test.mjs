@@ -51,13 +51,24 @@ test('Tauri camelCase contracts are normalized once before the desktop uses tele
 
 test('desktop exposes Titan Core restart and in-app runtime logs without a terminal window', () => {
   assert.match(rust, /fn read_runtime_logs\(/);
-  assert.match(rust, /runtime\/llama-server\.log/);
+  assert.match(rust, /\.join\("logs"\)\.join\("llama-server\.log"\)/);
   assert.match(frontend, /id="restart-runtime-sidebar"/);
   assert.match(frontend, /id="runtime-logs-open"/);
   assert.match(frontend, /invoke\('read_runtime_logs'\)/);
   assert.match(frontend, /function restartRuntime/);
   assert.match(frontend, /function openRuntimeLogs/);
   assert.match(frontend, /id="runtime-log-overlay"/);
+});
+
+test('website offers a persistent Titan-native dark theme without copying Claude branding', () => {
+  assert.match(website, /id="site-theme-toggle"/);
+  assert.match(website, /identity\.css/);
+  assert.match(websiteCss, /function/); // keep stylesheet parseable as a raw CSS token string below
+  assert.match(websiteCss, /body\[data-theme="dark"\]/);
+  assert.match(websiteCss, /--titan-canvas:#1c1b1a/i);
+  assert.match(websiteCss, /--titan-accent:#d97757/i);
+  assert.match(websiteCss, /\.site-theme-toggle/);
+  assert.doesNotMatch(websiteCss, /anthropic-sans|anthropic-serif/i);
 });
 
 test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
