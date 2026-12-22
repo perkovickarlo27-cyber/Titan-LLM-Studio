@@ -6,7 +6,7 @@
 - Added a local-first agent workflow with native project tools, explicit file-change approvals, a code editor, persistent local conversation history and cancellable generation.
 - Added live token streaming from the local llama.cpp server while preserving native tool-call aggregation.
 - Added public Hugging Face GGUF discovery without an API key, real file listings, model metadata and disk-aware resumable downloads with optional LFS SHA-256 verification.
-- Added local GGUF discovery for LM Studio directories, Hugging Face cache folders, Ollama manifests and user-selected model folders; only verified GGUF weights are offered for direct import.
+- Added local GGUF discovery for the public Hugging Face cache and user-selected folders; only verified GGUF weights are offered for direct import.
 - Improved CPU/RAM/GPU inventory and added Vulkan/Metal runtime selection only when the bundled runtime enumerates a matching usable GPU; CPU fallback remains available.
 - Added local benchmark measurements and improved model compatibility estimates.
 - Added regression tests and a native Tauri/Rust compile check to the CI pipeline.
