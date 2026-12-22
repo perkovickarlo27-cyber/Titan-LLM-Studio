@@ -858,7 +858,7 @@ function persistConversations(){
 function loadConversationState(){
   try{
     const saved=JSON.parse(localStorage.getItem('titan-conversations')||'[]');
-    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages):[];
+    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages)):[];
     const active=localStorage.getItem('titan-active-conversation')||'';
     const record=state.conversations.find(item=>item.id===active);
     if(record){
