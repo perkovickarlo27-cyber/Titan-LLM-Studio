@@ -615,21 +615,21 @@ async function loadHardware(){
       ['Operating system',`${hardwareLabel(h.os,'Operating system pending')} / ${hardwareLabel(h.arch,'Architecture pending')}`],
       ['Processor',hardwareLabel(h.cpuName,'Processor details pending')],
       ['CPU manufacturer',hardwareLabel(h.cpuVendor,'Manufacturer not reported')],
-      ['Physical cores',h.physicalCpuCores??'Unknown'],
-      ['Logical threads',h.logicalCpuThreads??h.cpuCores??'Unknown'],
-      ['CPU usage',Number.isFinite(h.cpuUsagePercent)?`${h.cpuUsagePercent.toFixed(1)}%`:'Unavailable'],
+      ['Physical cores',h.physicalCpuCores??'Physical core count not reported by OS'],
+      ['Logical threads',h.logicalCpuThreads??h.cpuCores??'Logical thread count not reported by OS'],
+      ['CPU usage',Number.isFinite(h.cpuUsagePercent)?`${h.cpuUsagePercent.toFixed(1)}%` :'CPU usage sample not provided by OS'],
       ['Installed memory',bytes(h.totalMemoryBytes)],
       ['Used memory',bytes(h.usedMemoryBytes)],
       ['Available memory',bytes(h.availableMemoryBytes)],
-      ['Titan process memory',h.processMemoryBytes?bytes(h.processMemoryBytes):'Unavailable'],
+      ['Titan process memory',h.processMemoryBytes?bytes(h.processMemoryBytes):'Process memory not reported by OS'],
       ['Inference backend',hardwareLabel(h.gpuBackendStatus,'GPU backend status pending')],
-      ['llama.cpp devices',h.inferenceDevices||'Not reported']
+      ['llama.cpp devices',hardwareLabel(h.inferenceDevices,'No device list returned by the inference worker')]
     ];
     for(const [index,gpu] of (h.gpuDevices||[]).entries()){
       rows.push([`GPU ${index+1}`,gpu.name]);
-      rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicatedMemoryBytes?bytes(gpu.dedicatedMemoryBytes):'VRAM unavailable'}`]);
-      rows.push([`GPU ${index+1} shared memory`,gpu.sharedMemoryBytes?bytes(gpu.sharedMemoryBytes):'Not reported separately']);
-      rows.push([`GPU ${index+1} driver / detection`,`${gpu.driverVersion||'Driver unknown'} · ${gpu.detectionMethod}`]);
+      rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicatedMemoryBytes?bytes(gpu.dedicatedMemoryBytes):'Dedicated VRAM not exposed by driver'}`]);
+      rows.push([`GPU ${index+1} shared memory`,gpu.sharedMemoryBytes?bytes(gpu.sharedMemoryBytes):'Shared memory not exposed by driver']);
+      rows.push([`GPU ${index+1} driver / detection`,`${gpu.driverVersion||'Driver version not exposed'} · ${gpu.detectionMethod}`]);
       rows.push([`GPU ${index+1} inference`,gpu.inferenceSupported?'Backend supported':'Detected only · no GPU inference in this build']);
     }
     if(!(h.gpuDevices||[]).length)rows.push(['GPU inventory','No GPU device could be enumerated by the operating system']);
