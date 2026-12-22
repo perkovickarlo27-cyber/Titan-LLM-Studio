@@ -78,7 +78,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(css, /@keyframes titan-intro-icon/);
   assert.match(html, /class="preview-window"/);
   assert.match(html, /class="preview-workspace"/);
-  assert.doesNotMatch(html, /images\\.unsplash\\.com/);
+  assert.ok(!html.includes('images.unsplash.com'), 'the current website uses the approved transparent product PNGs, not stock hero photos');
   assert.match(html, /upload\\.wikimedia\\.org/);
   assert.match(html, /850G3_Transparent_Touchscreen\\.png/);
   assert.match(html, /name="twitter:card"/);
