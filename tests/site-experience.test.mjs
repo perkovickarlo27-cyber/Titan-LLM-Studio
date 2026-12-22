@@ -29,7 +29,7 @@ test('desktop release scope explains CPU fallback and conditional Vulkan or Meta
   assert.match(html, /CPU fallback available/i);
   assert.match(html, /Vulkan \/ Metal where supported/i);
   assert.doesNotMatch(html, /GPU acceleration is not included/i);
-  assert.match(html, /Windows x86, x64 and ARM64[\\s\\S]*Linux x64 and ARM64[\\s\\S]*macOS Intel/i);
+  assert.ok(html.includes('The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel.'));
   assert.match(html, /Apple Silicon ARM64 support is coming soon/i);
   assert.match(html, /Android and iOS are not part of this desktop release/);
   assert.match(html, /GGUF/i);
