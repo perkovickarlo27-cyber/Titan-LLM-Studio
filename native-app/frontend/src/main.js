@@ -542,7 +542,7 @@ async function runBenchmark(){
       ['Median generated tokens',summary.medianCompletionTokens??'Not reported'],
       ['Active model',$('composer-model').textContent],
       ['Context size',`${state.context.toLocaleString()} tokens`],
-      ['Inference backend',state.hardware?.gpuBackendStatus||'Runtime status unavailable'],
+      ['Inference backend',state.hardware?.gpu_backend_status||'Runtime status unavailable'],
       ['Measurement','1 warm-up + 3 measured local requests · not a standardized cross-device benchmark']
     ];
     $('benchmark-results').innerHTML=rows.map(([label,value])=>`<div class="benchmark-result"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');

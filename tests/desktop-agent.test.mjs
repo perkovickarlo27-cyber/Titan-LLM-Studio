@@ -344,3 +344,15 @@ test('desktop final visual system removes remote stock photography and uses a co
   assert.match(css, /background:#f3f3f0/);
   assert.match(css, /\.effort-control select\{min-width:135px/);
 });
+
+
+test('benchmark reports the actual runtime backend and uses streamed token timing', () => {
+  assert.match(frontend, /listen\('titan-generation-chunk'/);
+  assert.match(frontend, /payload\.generationId===generationId/);
+  assert.match(frontend, /ttftMs:firstTokenAt===null\?null:firstTokenAt-started/);
+  assert.match(frontend, /usage\.prompt_tokens/);
+  assert.match(frontend, /usage\.completion_tokens/);
+  assert.match(frontend, /state\.hardware\?\.gpu_backend_status/);
+  assert.doesNotMatch(frontend, /gpuBackendStatus/);
+  assert.match(frontend, /1 warm-up \+ 3 measured local requests/);
+});
