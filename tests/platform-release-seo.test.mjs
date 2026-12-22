@@ -58,16 +58,17 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
 
 test('CI builds required desktop installers and keeps Apple Silicon opt-in', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  assert.match(workflow, /windows-arm64:[\\s\\S]*windows-11-arm/);
-  assert.match(workflow, /linux-arm64:[\\s\\S]*ubuntu-22\\.04-arm/);
+  assert.ok(workflow.includes('windows-arm64:'));
+  assert.ok(workflow.includes('runs-on: windows-11-arm'));
+  assert.ok(workflow.includes('runs-on: ubuntu-22.04-arm'));
   assert.match(workflow, /tauri build --bundles nsis/);
   assert.match(workflow, /tauri build --bundles appimage,deb/);
-  assert.match(workflow, /macos-15-intel/);
-  assert.match(workflow, /build_macos_arm64:/);
-  assert.match(workflow, /inputs\\.build_macos_arm64 == true/);
+  assert.ok(workflow.includes('runs-on: macos-15-intel'));
+  assert.ok(workflow.includes('build_macos_arm64:'));
+  assert.ok(workflow.includes('inputs.build_macos_arm64 == true'));
   assert.match(workflow, /tauri build --bundles dmg/);
-  assert.match(workflow, /needs: \\[quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64\\]/);
-  assert.doesNotMatch(workflow.slice(workflow.indexOf('  publish:')), /macos-arm64/);
+  assert.ok(workflow.includes('needs: [quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64]'));
+  assert.equal(workflow.slice(workflow.indexOf('  publish:')).includes('macos-arm64'), false);
 });
 
 test('release sync requires matching ARM64 and x64 installer files and checksum sidecars', async () => {
