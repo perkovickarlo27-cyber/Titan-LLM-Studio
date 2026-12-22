@@ -32,9 +32,21 @@ test('Windows child processes are hidden and GPU launch is gated by a dependency
 test('hardware values are normalized before entering the desktop header and dashboard', () => {
   assert.match(frontend, /function formatBytes\(/);
   assert.match(frontend, /function hardwareLabel\(/);
-  assert.match(frontend, /bytes\(h\.total_memory_bytes\)/);
+  assert.match(frontend, /bytes\(h\.totalMemoryBytes\)/);
   assert.doesNotMatch(frontend, /Scanning hardware…/);
   assert.doesNotMatch(frontend, /'Not available'/);
+});
+
+test('Tauri camelCase contracts are normalized once before the desktop uses telemetry and models', () => {
+  assert.match(frontend, /function normalizeHardwareProfile\(/);
+  assert.match(frontend, /state\.hardware=normalizeHardwareProfile\(/);
+  assert.match(frontend, /function normalizeInstalledModel\(/);
+  assert.match(frontend, /state\.models=\(await invoke\('list_models'\)\)\.map\(normalizeInstalledModel\)/);
+  assert.match(frontend, /h\.cpuName/);
+  assert.match(frontend, /h\.totalMemoryBytes/);
+  assert.match(frontend, /h\.gpuDevices/);
+  assert.match(frontend, /result\.modelName/);
+  assert.match(frontend, /result\.startupMs/);
 });
 
 test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
