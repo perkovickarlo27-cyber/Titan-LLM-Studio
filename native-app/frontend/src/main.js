@@ -514,30 +514,61 @@ async function runBenchmark(){
   if(!state.loaded){toast('Load a local model before benchmarking.');showView('models');showModelTab('installed');return;}
   const button=$('run-benchmark');
   button.disabled=true;
-  $('benchmark-status').textContent='Running a short prompt through the active local model…';
+  $('benchmark-status').textContent='Sampling memory and measuring the active local model…';
   $('benchmark-results').innerHTML='';
-  const started=performance.now();
+  const wallStart=performance.now();
+  const peak={used:0,process:0,available:null,samples:0};
+  let sampling=false;
+  const sampleMemory=async()=>{
+    if(sampling)return;
+    sampling=true;
+    try{
+      const snapshot=await invoke('get_memory_snapshot');
+      peak.used=Math.max(peak.used,Number(snapshot.usedMemoryBytes)||0);
+      peak.process=Math.max(peak.process,Number(snapshot.processMemoryBytes)||0);
+      const free=Number(snapshot.availableMemoryBytes);
+      if(Number.isFinite(free))peak.available=peak.available===null?free:Math.min(peak.available,free);
+      peak.samples++;
+    }catch(error){console.warn('Titan Core memory sample:',error);}
+    finally{sampling=false;}
+  };
+  await sampleMemory();
+  const sampler=window.setInterval(sampleMemory,500);
   try{
     const result=await invoke('native_chat',{messages:[{role:'user',content:'Reply with a short sentence confirming that the local model is running.'}],tools:[],maxTokens:128});
-    const elapsed=performance.now()-started;
+    const wallElapsed=performance.now()-wallStart;
+    const metrics=result.titanMetrics||{};
     const usage=result.usage||{};
     const completion=Number(usage.completion_tokens)||null;
     const prompt=Number(usage.prompt_tokens)||null;
-    const tokensPerSecond=completion&&elapsed>0?completion/(elapsed/1000):null;
+    const ttft=Number(metrics.timeToFirstTokenMs);
+    const elapsed=Number(metrics.elapsedMs)>0?Number(metrics.elapsedMs):wallElapsed;
+    const tokensPerSecond=Number(metrics.tokensPerSecond);
+    await sampleMemory();
     const rows=[
       ['Total request latency',`${(elapsed/1000).toFixed(2)} s`],
-      ['Prompt tokens',prompt??'Not reported by runtime'],
-      ['Generated tokens',completion??'Not reported by runtime'],
-      ['Generation speed',tokensPerSecond?`${tokensPerSecond.toFixed(2)} tokens/s`:'Not reported by runtime'],
+      ['Time to first token',Number.isFinite(ttft)?`${ttft.toFixed(0)} ms`:'No text token returned'],
+      ['Prompt tokens',prompt??'Token usage not reported'],
+      ['Generated tokens',completion??'Token usage not reported'],
+      ['Generation speed',Number.isFinite(tokensPerSecond)&&tokensPerSecond>0?`${tokensPerSecond.toFixed(2)} tokens/s`:'Token rate not reported'],
+      ['Peak system RAM during request',peak.samples?bytes(peak.used):'No memory samples returned'],
+      ['Peak Titan process RAM',peak.process?bytes(peak.process):'Process memory not reported by OS'],
+      ['Lowest available system RAM',peak.available!==null?bytes(peak.available):'No memory samples returned'],
+      ['Memory samples',String(peak.samples)],
+      ['VRAM peak','VRAM peak telemetry is not exposed by the active driver.'],
       ['Active model',$('composer-model').textContent],
-      ['Measurement','Single local request · not a standardized benchmark']
+      ['Measurement','Single local inference request · not a standardized multi-run benchmark']
     ];
     $('benchmark-results').innerHTML=rows.map(([label,value])=>`<div class="benchmark-result"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
-    $('benchmark-status').textContent='Benchmark completed using the currently loaded local model.';
+    $('benchmark-status').textContent='Measured from the active local inference stream. RAM peaks are sampled during this request; VRAM usage is not fabricated when the driver does not expose it.';
   }catch(error){$('benchmark-status').textContent=String(error);toast(String(error));}
-  finally{button.disabled=!state.loaded;}
+  finally{
+    window.clearInterval(sampler);
+    if(sampling)await new Promise(resolve=>setTimeout(resolve,50));
+    await sampleMemory();
+    button.disabled=!state.loaded;
+  }
 }
-
 function showView(view){
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${view}`));
   document.querySelectorAll('[data-view]').forEach(button=>{
