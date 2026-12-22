@@ -70,6 +70,19 @@ test('website offers a persistent Titan-native dark theme without copying Claude
   assert.doesNotMatch(websiteCss, /anthropic-sans|anthropic-serif/i);
 });
 
+test('Titan Memory is persisted by the native layer and exposes search, categories, edit and delete', () => {
+  assert.match(rust, /struct MemoryEntry/);
+  assert.match(rust, /fn list_memory\(/);
+  assert.match(rust, /fn save_memory\(/);
+  assert.match(rust, /fn delete_memory\(/);
+  assert.match(frontend, /invoke\('list_memory'\)/);
+  assert.match(frontend, /invoke\('save_memory'/);
+  assert.match(frontend, /invoke\('delete_memory'/);
+  assert.match(frontend, /id="memory-search"/);
+  assert.match(frontend, /id="memory-category-filter"/);
+  assert.match(frontend, /data-save-memory=/);
+});
+
 test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
   assert.match(desktopCss, /--titan-canvas:\s*#faf9f5/i);
   assert.match(desktopCss, /--titan-sidebar:\s*#f3f1ec/i);
