@@ -37,9 +37,10 @@ function cpuDecision(reason,extra={}){
 }
 
 /**
- * Full GPU offload is attempted only when a conservative model+KV+runtime estimate
- * fits in a known device memory budget with a safety reserve. Partial layer counts
- * are deliberately not guessed because Titan does not yet read model layer metadata.
+ * Full GPU offload is attempted only when a coarse model-size/context heuristic fits
+ * within a reported device-memory budget after a reserve. This is not architecture-aware,
+ * does not read live free VRAM and is not a guarantee against allocation failure. Partial
+ * layer counts are not guessed because Titan does not yet parse GGUF layer metadata.
  */
 export function chooseGpuOffload({
   choice='auto',
@@ -77,13 +78,13 @@ export function chooseGpuOffload({
   const deviceName=String(best.device.name||'Supported GPU');
   const capacityMessage=`${deviceName}: ${best.memoryType} ${best.capacityBytes} bytes, ${best.usableBytes} bytes usable after a ${Math.round(best.reserveRatio*100)}% safety reserve.`;
   if(!fits){
-    const message=`Estimated model working set ${estimateBytes} bytes does not fit the safe GPU budget of ${best.usableBytes} bytes. ${capacityMessage} Auto will use CPU; choose a smaller model or shorter context for GPU inference.`;
+    const message=`Heuristic model working-set estimate ${estimateBytes} bytes exceeds the GPU budget estimate of ${best.usableBytes} bytes. ${capacityMessage} Auto will use CPU; choose a smaller model or shorter context for GPU inference.`;
     return explicit
       ?{mode:'unavailable',gpuLayers:0,error:message,message,estimatedBytes:estimateBytes,usableBytes:best.usableBytes,deviceName}
       :cpuDecision(message,{estimatedBytes:estimateBytes,usableBytes:best.usableBytes,deviceName});
   }
 
-  const message=`Full GPU offload is estimated to fit on ${deviceName}: ${estimateBytes} bytes estimated, ${best.usableBytes} bytes usable after reserve. This is a conservative estimate, not a live free-VRAM measurement.`;
+  const message=`Heuristic preflight estimate suggests full GPU offload may fit on ${deviceName}: ${estimateBytes} bytes estimated, ${best.usableBytes} bytes after reserve. This is not architecture-aware or a live free-VRAM reading; runtime allocation can still fail and use the CPU fallback.`;
   return {
     mode:'gpu',
     gpuLayers:999,

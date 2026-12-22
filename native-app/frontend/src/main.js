@@ -716,10 +716,10 @@ function getGpuOffloadDecision(){
 }
 function describeGpuDecision(decision){
   if(decision.mode==='gpu'){
-    return `${decision.deviceName}: estimated working set ${bytes(decision.estimatedBytes)} / ${bytes(decision.usableBytes)} safe budget. Full GPU offload selected; this is an estimate, not a live free-VRAM reading.`;
+    return `${decision.deviceName}: heuristic working-set estimate ${bytes(decision.estimatedBytes)} / ${bytes(decision.usableBytes)} budget after reserve. Full GPU offload is being attempted; this is not a GGUF-architecture-aware or live free-VRAM reading, and allocation can still fail.`;
   }
   if(Number.isFinite(decision.estimatedBytes)&&Number.isFinite(decision.usableBytes)){
-    return `${decision.deviceName||'Supported GPU'}: estimated working set ${bytes(decision.estimatedBytes)} exceeds safe budget ${bytes(decision.usableBytes)}. Auto will use CPU.`;
+    return `${decision.deviceName||'Supported GPU'}: heuristic working-set estimate ${bytes(decision.estimatedBytes)} exceeds budget estimate ${bytes(decision.usableBytes)}. Auto will use CPU.`;
   }
   return decision.message||decision.reason||'GPU memory budget is unavailable; Auto will use CPU.';
 }

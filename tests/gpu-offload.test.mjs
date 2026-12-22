@@ -11,7 +11,7 @@ const gpu=(overrides={})=>({
   ...overrides
 });
 
-test('Auto uses full GPU offload only when the conservative working set fits with reserve',()=>{
+test('Auto uses full GPU offload only when the heuristic working set fits with reserve',()=>{
   const decision=chooseGpuOffload({
     choice:'auto',
     modelBytes:3*gib,
@@ -36,7 +36,7 @@ test('Auto falls back to CPU when model working set does not fit reported VRAM',
   });
   assert.equal(decision.mode,'cpu');
   assert.equal(decision.gpuLayers,0);
-  assert.match(decision.message,/does not fit the safe GPU budget/);
+  assert.match(decision.message,/exceeds the GPU budget estimate/);
 });
 
 test('explicit GPU choice refuses an unsafe full offload instead of guessing layer count',()=>{
@@ -49,7 +49,7 @@ test('explicit GPU choice refuses an unsafe full offload instead of guessing lay
   });
   assert.equal(decision.mode,'unavailable');
   assert.equal(decision.gpuLayers,0);
-  assert.match(decision.error,/does not fit the safe GPU budget/);
+  assert.match(decision.error,/exceeds the GPU budget estimate/);
 });
 
 test('shared-memory GPUs use the smaller of reported shared memory and free system memory',()=>{
