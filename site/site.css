@@ -2399,3 +2399,9 @@ body { color: #171717; background: #fff; }
   .intro-device, .intro-eyebrow, .intro-copy h1, .intro-description, .intro-progress, .intro-caption { opacity: 1; transform: none; }
   .intro-progress span { transform: scaleX(1); }
 }
+
+@media (max-width: 700px) {
+  .capability>p, .wide-capability-copy>p { font-size: 14px; line-height: 1.72; }
+  .workflow-step p { font-size: 13px; line-height: 1.72; }
+  .privacy-detail p { font-size: 12px; line-height: 1.7; }
+}
