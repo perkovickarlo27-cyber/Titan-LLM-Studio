@@ -35,10 +35,13 @@ test('GGUF import is chunked instead of copying a multi-gigabyte model through o
   assert.match(frontend, /append_model_import_chunk/);
 });
 
-test('AI agent exposes project and memory tools without generic shell execution', () => {
+test('AI agent exposes project, staged approval and memory tools without generic shell execution', () => {
   assert.match(frontend, /project_list_tree/);
   assert.match(frontend, /project_read_file/);
-  assert.match(frontend, /project_write_file/);
+  assert.match(frontend, /project_stage_write_file/);
+  assert.match(frontend, /project_apply_staged_write/);
+  assert.match(frontend, /project_discard_staged_write/);
+  assert.match(rust, /project_stage_write_file, project_discard_staged_write, project_apply_staged_write/);
   assert.match(frontend, /memory_save/);
   assert.doesNotMatch(frontend, /shell_exec|run_command|execute_terminal/);
 });

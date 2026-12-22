@@ -158,15 +158,20 @@ test('the model library exposes Discover, Installed and Downloads with real nati
   assert.match(frontend, /data-cancel-download/);
 });
 
-test('project file editor writes through native project permissions and confirmations', () => {
+test('project file editor uses side-by-side staged review and native hash-bound approval', () => {
   assert.match(frontend, /id="preview-editor"/);
   assert.match(frontend, /async function saveProjectFile/);
-  assert.match(frontend, /invoke\('project_write_file'/);
-  assert.match(frontend, /Save the edited contents/);
+  assert.match(frontend, /id="project-change-review"/);
+  assert.match(frontend, /function stageAndReviewProjectWrite/);
+  assert.match(frontend, /invoke\('project_stage_write_file'/);
+  assert.match(frontend, /invoke\('project_apply_staged_write'/);
+  assert.match(frontend, /invoke\('project_discard_staged_write'/);
   assert.match(frontend, /async function renameProjectFile/);
   assert.match(frontend, /async function deleteProjectFile/);
   assert.match(frontend, /async function createProjectFolder/);
   assert.match(rust, /fn safe_relative/);
+  assert.match(rust, /fn project_stage_write_file/);
+  assert.match(rust, /fn project_apply_staged_write/);
 });
 
 
