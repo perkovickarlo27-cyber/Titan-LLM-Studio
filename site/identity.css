@@ -154,3 +154,58 @@ body{background:var(--titan-canvas);color:var(--titan-ink);font-family:var(--tit
 @media(max-width:980px){.wrap{width:calc(100% - 48px)}.hero{grid-template-columns:1fr;gap:32px;padding-top:52px}.hero-copy{max-width:720px}.product-stage{max-width:800px;margin:0 auto;width:100%}.platform-layout{grid-template-columns:1fr;gap:28px}.platform-intro{max-width:680px}.capability-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.wrap{width:calc(100% - 32px)}.site-header{height:66px}.hero{padding-top:39px;padding-bottom:35px;min-height:0}.hero h1{font-size:56px}.hero-description{font-size:14px}.preview-body{min-height:320px}.preview-workspace{padding:13px}.preview-message{margin-top:10px}.principles-band{grid-template-columns:1fr 1fr;gap:22px 14px}.platform-section{padding:54px 0}.download-card{padding:17px}.capabilities-section,.compatibility-section,.privacy-section{padding-top:58px;padding-bottom:58px}.section-heading h2,.platform-intro h2,.privacy-copy h2{font-size:44px}.capability-grid{grid-template-columns:1fr}.workflow-section{padding:58px 0}.workflow-step{grid-template-columns:32px 38px 1fr}.workflow-arrow{display:none}.compatibility-grid{grid-template-columns:1fr}.privacy-layout{grid-template-columns:1fr}.closing-section{padding:22px 18px;grid-template-columns:44px 1fr}.closing-copy h2{font-size:31px}.closing-section .button{grid-column:1/-1}.site-footer{flex-direction:column;align-items:flex-start;gap:18px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+
+/* Optional theme control is Titan's own website preference, not a copied app header. */
+:root{color-scheme:light}
+.site-theme-toggle{min-height:36px;padding:7px 11px;border:1px solid var(--titan-line);border-radius:10px;background:transparent;color:#655e55;font:600 11px var(--titan-sans);cursor:pointer}
+.site-theme-toggle:hover{background:#f1ece4;border-color:#d5cbbd}
+body[data-theme="dark"]{
+ color-scheme:dark;--titan-canvas:#1c1b1a;--titan-sidebar:#151413;--titan-paper:#262523;
+ --titan-ink:#eceae4;--titan-muted:#a7a197;--titan-line:#393733;
+ --titan-accent:#d97757;--titan-accent-dark:#e48a6b;--titan-accent-soft:#3a2923;
+ background:var(--titan-canvas);color:var(--titan-ink)
+}
+body[data-theme="dark"] .site-header{background:rgba(28,27,26,.96);border-color:var(--titan-line)}
+body[data-theme="dark"] .brand,body[data-theme="dark"] .main-nav a{color:var(--titan-ink)}
+body[data-theme="dark"] .brand-symbol{background:#262523;border-color:var(--titan-line)}
+body[data-theme="dark"] .site-theme-toggle{border-color:var(--titan-line);color:#d5cec3}
+body[data-theme="dark"] .site-theme-toggle:hover{background:#302e2a}
+body[data-theme="dark"] .hero h1,body[data-theme="dark"] .section-heading h2,body[data-theme="dark"] .platform-intro h2,
+body[data-theme="dark"] .privacy-copy h2,body[data-theme="dark"] .closing-copy h2{color:var(--titan-ink)}
+body[data-theme="dark"] .hero-description,body[data-theme="dark"] .hero-note{color:#b8b0a5}
+body[data-theme="dark"] .hero-kicker,body[data-theme="dark"] .hero-meta{color:#c2a08f}
+body[data-theme="dark"] .preview-window{background:#262523;border-color:#4a453e}
+body[data-theme="dark"] .preview-titlebar,body[data-theme="dark"] .preview-sidebar{background:#211f1d;border-color:#393733}
+body[data-theme="dark"] .preview-body{background:#292724}
+body[data-theme="dark"] .preview-workspace-head strong,body[data-theme="dark"] .preview-message,
+body[data-theme="dark"] .preview-tool-row,body[data-theme="dark"] .preview-project b{color:#e7e1d8}
+body[data-theme="dark"] .preview-project,body[data-theme="dark"] .preview-tool,body[data-theme="dark"] .preview-composer{background:#302e2a;border-color:#49443d;color:#c7beb2}
+body[data-theme="dark"] .principles-band{border-color:var(--titan-line)}
+body[data-theme="dark"] .principle-item p,body[data-theme="dark"] .preview-caption{color:#aaa196}
+body[data-theme="dark"] .platform-section,body[data-theme="dark"] .capability-wide{background:#211f1d;border-color:#393733}
+body[data-theme="dark"] .download-card,body[data-theme="dark"] .device-card,body[data-theme="dark"] .capability,
+body[data-theme="dark"] .compatibility-panel{background:#262523;border-color:#403c36;color:var(--titan-ink)}
+body[data-theme="dark"] .device-copy b,body[data-theme="dark"] .download-card h3,body[data-theme="dark"] .capability h3,
+body[data-theme="dark"] .compatibility-row b,body[data-theme="dark"] .fact-row b,
+body[data-theme="dark"] .privacy-detail b,body[data-theme="dark"] .faq-question{color:#eceae4}
+body[data-theme="dark"] .device-copy span,body[data-theme="dark"] .download-status,body[data-theme="dark"] .capability p,
+body[data-theme="dark"] .compatibility-row small,body[data-theme="dark"] .compatibility-footnote,
+body[data-theme="dark"] .privacy-copy p,body[data-theme="dark"] .privacy-detail p,body[data-theme="dark"] .faq-answer{color:#aaa196}
+body[data-theme="dark"] .release-status,body[data-theme="dark"] .build-choice,
+body[data-theme="dark"] .mini-tree,body[data-theme="dark"] .resource-meter,body[data-theme="dark"] .runtime-diagram,
+body[data-theme="dark"] .privacy-callout{background:#302e2a;border-color:#49443d;color:#d7d0c6}
+body[data-theme="dark"] .build-copy b,body[data-theme="dark"] .build-copy span,
+body[data-theme="dark"] .checksum-row code,body[data-theme="dark"] .privacy-callout b{color:#e4ded5}
+body[data-theme="dark"] .workflow-section{background:#131211}
+body[data-theme="dark"] .workflow-heading h2,body[data-theme="dark"] .workflow-step h3{color:#eee9e0}
+body[data-theme="dark"] .workflow-step p{color:#aaa197}
+body[data-theme="dark"] .workflow-step{border-color:#393733}
+body[data-theme="dark"] .closing-section{background:#292622;border-color:#464037}
+body[data-theme="dark"] .closing-mark{background:#302e2a;border-color:#49443d}
+body[data-theme="dark"] .site-footer,body[data-theme="dark"] .site-footer a{color:#a9a196;border-color:var(--titan-line)}
+body[data-theme="dark"] .faq-list,body[data-theme="dark"] .faq-item{border-color:var(--titan-line)}
+body[data-theme="dark"] .button-quiet{background:#292724;color:#e8e2d8;border-color:#504a42}
+body[data-theme="dark"] .button-quiet:hover{background:#36322d;border-color:#68584c}
+body[data-theme="dark"] .intro-screen{background:#151413}
+@media(max-width:640px){.site-theme-toggle{min-height:34px;padding:6px 9px}}
