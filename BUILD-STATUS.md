@@ -59,7 +59,7 @@ These features require a later release and are not included in the already-publi
 
 ## Not shipped yet
 
-- General-purpose terminal/shell execution sandbox.
+- General-purpose terminal/shell execution sandbox. The pending source branch has only a fixed allowlist of Node/Cargo project tasks behind explicit approval; those tasks execute project code under the user account and are not an OS sandbox. They are not included in the published alpha.7 installer.
 - Browser Use and Desktop Computer Use.
 - macOS/Linux desktop-control adapters.
 - Windows Authenticode signing.

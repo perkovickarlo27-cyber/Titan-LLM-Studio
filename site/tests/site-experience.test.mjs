@@ -151,3 +151,12 @@ test('product copy is specific, readable and preserves accurate runtime claims',
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(js, /compatibilityVersion\.textContent/);
 });
+
+
+test('the website does not show a stale alpha.6 release fallback and describes fixed tasks without claiming a shell',()=>{
+  assert.equal(html.includes('v3.0.0-alpha.6'),false);
+  assert.match(html,/Checking published installers/);
+  assert.ok(html.includes('three fixed project tasks (Node tests, Cargo check and Cargo library tests)'));
+  assert.match(html,/not an OS sandbox/);
+  assert.match(html,/do not accept arbitrary shell commands/);
+});
