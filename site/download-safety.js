@@ -2,7 +2,7 @@
  * Allow only Titan installer assets from this repository's canonical GitHub release path.
  * HTTPS alone is not a trust boundary: arbitrary third-party hosts are rejected.
  */
-const TITAN_RELEASE_PREFIX = '/perkovickarl27-cyber/Titan-LLM-Studio/releases/download/';
+const TITAN_RELEASE_PREFIX = '/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/';
 
 function isTitanReleaseAssetPath(pathname) {
   if (typeof pathname !== 'string' || !pathname.startsWith(TITAN_RELEASE_PREFIX)) return false;
