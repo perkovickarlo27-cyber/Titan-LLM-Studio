@@ -210,13 +210,8 @@ async function init() {
 
 function playIntroSequence() {
   const intro = $('intro-screen');
-  if (!intro || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  let alreadyPlayed = false;
-  try {
-    alreadyPlayed = sessionStorage.getItem('titan-llm-studio-intro') === 'played';
-    if (!alreadyPlayed) sessionStorage.setItem('titan-llm-studio-intro', 'played');
-  } catch { /* Storage may be unavailable in private or restricted contexts. */ }
-  if (alreadyPlayed) return;
+  if (!intro) return;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   intro.hidden = false;
   document.body.classList.add('intro-playing');
   window.setTimeout(() => {
@@ -224,8 +219,8 @@ function playIntroSequence() {
     window.setTimeout(() => {
       intro.hidden = true;
       document.body.classList.remove('intro-playing');
-    }, 680);
-  }, 2350);
+    }, reducedMotion ? 100 : 680);
+  }, reducedMotion ? 650 : 2750);
 }
 
 function setupMobileNavigation() {

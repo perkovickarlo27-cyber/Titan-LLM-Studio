@@ -217,7 +217,7 @@ test('Titan stores multiple conversation sessions locally and can resume or dele
 test('desktop uses persistent light/dark themes and the Titan OS intro sequence', () => {
   assert.match(frontend, /function toggleTheme/);
   assert.match(frontend, /localStorage\.setItem\('titan-theme'/);
-  assert.match(frontend, /TITAN OS/);
+  assert.match(frontend, /TITAN LLM STUDIO/);
   assert.match(frontend, /function playDesktopBrandIntro/);
   assert.match(css, /body\[data-theme="dark"\]/);
   assert.match(css, /@keyframes titan-os-title/);
@@ -314,11 +314,28 @@ test('Titan exposes the exact number of native agent tools including Hugging Fac
 });
 
 
-test('Task Effort selector changes the real local-agent model and tool budgets', () => {
-  assert.match(frontend, /id="agent-effort"/);
+test('LOW through ULTRA and ULTRA CODE change the actual local-agent budgets and workflow', () => {
+  for (const mode of ['low','medium','high','extreme','rampage','ultra','ultra-code']) assert.match(frontend, new RegExp('value="'+mode+'"'));
   assert.match(frontend, /localStorage\.setItem\('titan-agent-effort'/);
-  assert.match(frontend, /auto:\{passes:6,maxTokens:2048/);
-  assert.match(frontend, /balanced:\{passes:10,maxTokens:3072/);
-  assert.match(frontend, /deep:\{passes:16,maxTokens:4096/);
+  for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\{passes:'));
+  assert.match(frontend, /'ultra-code':\{passes:32,maxTokens:8192/);
+  assert.match(frontend, /ULTRA CODE CODING-AGENT MODE/);
   assert.match(frontend, /maxTokens:effortProfile\.maxTokens/);
+  assert.match(frontend, /Never claim to execute a shell, terminal, build or test command/);
+});
+
+test('desktop startup intro plays on each cold launch and has a complete animated identity sequence', () => {
+  assert.match(frontend, /function playDesktopBrandIntro\(replay=false\)/);
+  assert.doesNotMatch(frontend, /if\(seen&&!replay\)/);
+  assert.match(frontend, /os-intro-progress/);
+  assert.match(css, /@keyframes titan-intro-progress/);
+  assert.match(css, /os-intro-kicker/);
+  assert.match(css, /prefers-reduced-motion:reduce/);
+});
+
+test('desktop final visual system removes remote stock photography and uses a consistent monochrome workspace', () => {
+  assert.match(css, /Titan desktop — calm, editorial workspace system/);
+  assert.match(css, /\.dashboard-primary\{position:relative;min-height:260px/);
+  assert.match(css, /background:#f3f3f0/);
+  assert.match(css, /\.effort-control select\{min-width:135px/);
 });

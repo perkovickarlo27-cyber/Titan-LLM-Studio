@@ -5,13 +5,23 @@ on:
       release_tag:
         description: Release tag to create (must match the app version)
         required: true
-        default: v3.0.0-alpha.6
+        default: v3.0.0-alpha.7
         type: string
       publish_release:
-        description: Publish a GitHub Release after every platform build succeeds (release branches only)
+        description: Publish a GitHub Release after every platform build succeeds
         required: false
         default: false
         type: boolean
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native-app/frontend/**'
+      - 'native-app/package.json'
+      - 'native-app/src-tauri/**'
+      - 'site/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/release.yml'
   push:
     branches: [main, 'release/**', 'preview/**']
     tags: ['v*']
@@ -24,7 +34,6 @@ on:
       - 'scripts/build-llama-runtime.*'
       - 'scripts/sync-release-manifest.mjs'
       - 'tests/**'
-  create: {}
 permissions:
   contents: write
   actions: write
@@ -38,7 +47,7 @@ jobs:
           node-version: '22'
       - name: Validate release tag against the app version
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
+          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.7' }}
         run: node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); if (process.env.RELEASE_TAG !== 'v' + p.version) { console.error('Tag must be v' + p.version); process.exit(1); }"
       - name: Run source and platform tests
         run: |
@@ -565,6 +574,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Resolve release tag
+        id: release_meta
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
+            tag="v${GITHUB_REF#refs/heads/release/}"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          else
+            tag="v3.0.0-alpha.7"
+          fi
+          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           pattern: titan-studio-*
@@ -572,7 +593,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
           target_commitish: main
           files: release-assets/**/*
           generate_release_notes: true
@@ -580,7 +601,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.6' }}
+          RELEASE_TAG: ${{ steps.release_meta.outputs.tag_name }}
         run: |
           git fetch origin main
           git checkout -B main origin/main

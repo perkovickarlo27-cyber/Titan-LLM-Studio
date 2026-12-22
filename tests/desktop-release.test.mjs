@@ -52,11 +52,11 @@ test('Vite uses the real frontend folder as its build root and Tauri output dire
   assert.equal(conf.build.frontendDist, '../frontend/dist');
 });
 
-test('desktop first launch uses the Titan OS wordmark, official logo reveal and skip control', async () => {
+test('desktop first launch uses the Titan LLM Studio wordmark, official logo reveal and skip control', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
   const styles = await read('../native-app/frontend/src/style.css');
   assert.match(frontend, /id="os-intro"/);
-  assert.match(frontend, /TITAN OS/);
+  assert.match(frontend, /TITAN LLM STUDIO/);
   assert.match(frontend, /titan-icon-512\.png/);
   assert.match(frontend, /id="intro-skip"/);
   assert.match(frontend, /function playDesktopBrandIntro/);
@@ -107,9 +107,9 @@ test('Cargo, Tauri and the download manifest share the same alpha version', asyn
   const appPkg = JSON.parse(await read('../native-app/package.json'));
   const sitePkg = JSON.parse(await read('../package.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
-  assert.match(cargo, /version = "3\.0\.0-alpha\.6"/);
-  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.6');
-  assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6'].includes(manifest.version), 'manifest remains on the last published release until alpha.6 installers are uploaded');
+  assert.match(cargo, /version = "3.0.0-alpha.7"/);
+  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.7');
+  assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6', '3.0.0-alpha.7'].includes(manifest.version), 'manifest remains on the last published release until alpha.6 installers are uploaded');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
 });
@@ -266,5 +266,6 @@ test('desktop preview builds every platform without publishing a release', async
   const publish = workflow.slice(workflow.indexOf('  publish:'));
   assert.doesNotMatch(publish, /refs\/heads\/preview/);
   assert.match(publish, /inputs\.publish_release == true/);
-  assert.match(workflow, /tag_name: \$\{\{ inputs\.release_tag \|\| .*'v3\.0\.0-alpha\.6'/);
+  assert.ok(workflow.includes('GITHUB_REF#refs/heads/release/'));
+  assert.ok(workflow.includes('tag_name: ${{ steps.release_meta.outputs.tag_name }}'));
 });
