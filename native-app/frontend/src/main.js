@@ -4,6 +4,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
+import { chooseGpuOffload } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import './style.css';
 
@@ -106,7 +107,7 @@ function renderShell(){
         <div class="panel model-settings"><span class="eyebrow">TITAN LOCAL ENGINE</span><h2>Runtime settings</h2>
           <div class="field"><label for="ctx-size">Context length</label><select id="ctx-size"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option></select></div>
           <div class="field"><label for="threads">CPU threads</label><input id="threads" type="number" min="1" max="128" value="4"></div>
-          <div class="field"><label for="gpu-offload">Inference backend</label><select id="gpu-offload"><option value="auto" selected>Auto · use a supported GPU when available</option><option value="cpu">CPU only · maximum compatibility</option><option value="gpu">GPU · offload all supported layers</option></select></div>
+          <div class="field"><label for="gpu-offload">Inference backend</label><select id="gpu-offload"><option value="auto" selected>Auto · use a supported GPU when available</option><option value="cpu">CPU only · maximum compatibility</option><option value="gpu">GPU · full offload only when VRAM fits</option></select></div>
           <div class="runtime-backend-note" id="runtime-backend-note">Detecting supported inference backends…</div>
           <button class="button primary wide" id="load-model" disabled>Load selected model</button>
           <button class="button secondary wide" id="stop-runtime" disabled>Unload model</button>
@@ -182,7 +183,7 @@ function renderShell(){
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);$('toggle-project-backups').addEventListener('click',()=>{const panel=$('project-backups-panel');panel.hidden=!panel.hidden;if(!panel.hidden)refreshProjectBackups();});$('refresh-project-backups').addEventListener('click',refreshProjectBackups);
   $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');showModelTab(button.dataset.modelTabNav);}));
-  $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
+  $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',updateGpuBackendNote);$('ctx-size')?.addEventListener('change',updateGpuBackendNote);$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
   $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));$('settings-theme-toggle').addEventListener('click',toggleTheme);
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
@@ -240,9 +241,9 @@ function renderDashboard(){
   $('dashboard-model-summary').textContent=count?'Your local GGUF models are ready to select and load.':'Browse public GGUF models from Hugging Face or import a model already on this device.';
   $('dashboard-model-list').innerHTML=count?state.models.slice(0,3).map(model=>`<div><b>${esc(model.display_name)}</b><span>${bytes(model.size_bytes)}</span></div>`).join(''):'<span>No local model installed yet.</span>';
   const hardware=state.hardware;
-  $('dashboard-cpu').textContent=hardware?.cpu_name||'Not available';
-  $('dashboard-memory').textContent=hardware? `${bytes(hardware.available_memory_bytes)} free / ${bytes(hardware.total_memory_bytes)}`:'Not available';
-  const supported=(hardware?.gpu_devices||[]).filter(device=>device.inferenceSupported);
+  $('dashboard-cpu').textContent=hardware?.cpuName||'Not available';
+  $('dashboard-memory').textContent=hardware? `${bytes(hardware.availableMemoryBytes)} free / ${bytes(hardware.totalMemoryBytes)}`:'Not available';
+  const supported=(hardware?.gpuDevices||[]).filter(device=>device.inferenceSupported);
   $('dashboard-gpu').textContent=supported.length?supported.map(device=>device.name).join(', '):'CPU fallback';
   $('dashboard-runtime').textContent=state.loaded?$('composer-model').textContent:'Stopped';
 }
@@ -325,7 +326,7 @@ function setModelDiscoveryStatus(message,error=false){
   if(node){node.textContent=message;node.classList.toggle('is-error',error);}
 }
 function fitLabel(file){
-  const available=Number(state.hardware?.available_memory_bytes)||null;
+  const available=Number(state.hardware?.availableMemoryBytes)||null;
   const result=classifyModelFit(file.sizeBytes,available,Number($('ctx-size')?.value||8192));
   return ({'likely-fit':'Likely to fit · estimate','may-fit-with-limits':'Tight memory budget · estimate','likely-too-large':'Likely too large · estimate','unknown':'Compatibility unknown'})[result];
 }
@@ -544,7 +545,7 @@ async function runBenchmark(){
       ['Median generated tokens',summary.medianCompletionTokens??'Not reported'],
       ['Active model',$('composer-model').textContent],
       ['Context size',`${state.context.toLocaleString()} tokens`],
-      ['Inference backend',state.hardware?.gpu_backend_status||'Runtime status unavailable'],
+      ['Inference backend',state.hardware?.gpuBackendStatus||'Runtime status unavailable'],
       ['Measurement','1 warm-up + 3 measured local requests · not a standardized cross-device benchmark']
     ];
     $('benchmark-results').innerHTML=rows.map(([label,value])=>`<div class="benchmark-result"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
@@ -596,46 +597,47 @@ async function loadHardware(){
   try{
     state.hardware=await invoke('get_hardware_profile');
     const h=state.hardware;
-    $('hardware-chip').textContent=`${h.cpu_name} · ${bytes(h.total_memory_bytes)} RAM`;
+    $('hardware-chip').textContent=`${h.cpuName} · ${bytes(h.totalMemoryBytes)} RAM`;
     const rows=[
       ['Operating system',`${h.os} / ${h.arch}`],
-      ['Processor',h.cpu_name],
-      ['CPU manufacturer',h.cpu_vendor||'Unknown'],
-      ['Physical cores',h.physical_cpu_cores??'Unknown'],
-      ['Logical threads',h.logical_cpu_threads??h.cpu_cores??'Unknown'],
-      ['CPU usage',Number.isFinite(h.cpu_usage_percent)?`${h.cpu_usage_percent.toFixed(1)}%`:'Unavailable'],
-      ['Installed memory',bytes(h.total_memory_bytes)],
-      ['Used memory',bytes(h.used_memory_bytes)],
-      ['Available memory',bytes(h.available_memory_bytes)],
-      ['Titan process memory',h.process_memory_bytes?bytes(h.process_memory_bytes):'Unavailable'],
-      ['Inference backend',h.gpu_backend_status||'Status unavailable'],
-      ['llama.cpp devices',h.inference_devices||'Not reported']
+      ['Processor',h.cpuName],
+      ['CPU manufacturer',h.cpuVendor||'Unknown'],
+      ['Physical cores',h.physicalCpuCores??'Unknown'],
+      ['Logical threads',h.logicalCpuThreads??h.cpuCores??'Unknown'],
+      ['CPU usage',Number.isFinite(h.cpuUsagePercent)?`${h.cpuUsagePercent.toFixed(1)}%`:'Unavailable'],
+      ['Installed memory',bytes(h.totalMemoryBytes)],
+      ['Used memory',bytes(h.usedMemoryBytes)],
+      ['Available memory',bytes(h.availableMemoryBytes)],
+      ['Titan process memory',h.processMemoryBytes?bytes(h.processMemoryBytes):'Unavailable'],
+      ['Inference backend',h.gpuBackendStatus||'Status unavailable'],
+      ['llama.cpp devices',h.inferenceDevices||'Not reported']
     ];
-    for(const [index,gpu] of (h.gpu_devices||[]).entries()){
+    for(const [index,gpu] of (h.gpuDevices||[]).entries()){
       rows.push([`GPU ${index+1}`,gpu.name]);
-      rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicated_memory_bytes?bytes(gpu.dedicated_memory_bytes):'VRAM unavailable'}`]);
-      rows.push([`GPU ${index+1} shared memory`,gpu.shared_memory_bytes?bytes(gpu.shared_memory_bytes):'Not reported separately']);
-      rows.push([`GPU ${index+1} driver / detection`,`${gpu.driver_version||'Driver unknown'} · ${gpu.detection_method}`]);
+      rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicatedMemoryBytes?bytes(gpu.dedicatedMemoryBytes):'VRAM unavailable'}`]);
+      rows.push([`GPU ${index+1} shared memory`,gpu.sharedMemoryBytes?bytes(gpu.sharedMemoryBytes):'Not reported separately']);
+      rows.push([`GPU ${index+1} driver / detection`,`${gpu.driverVersion||'Driver unknown'} · ${gpu.detectionMethod}`]);
       rows.push([`GPU ${index+1} inference`,gpu.inference_supported?'Backend supported':'Detected only · no GPU inference in this build']);
     }
-    if(!(h.gpu_devices||[]).length)rows.push(['GPU inventory','No GPU device could be enumerated by the operating system']);
+    if(!(h.gpuDevices||[]).length)rows.push(['GPU inventory','No GPU device could be enumerated by the operating system']);
     $('hardware-details').innerHTML=rows.map(([key,value])=>`<div class="hw-row"><span>${esc(key)}</span><b>${esc(value)}</b></div>`).join('');
-    if($('threads'))$('threads').value=Math.max(1,Math.min(Number(h.logical_cpu_threads||h.cpu_cores)||4,32));
+    if($('threads'))$('threads').value=Math.max(1,Math.min(Number(h.logicalCpuThreads||h.cpuCores)||4,32));
     if(h.os==='android'){
       $('open-project').textContent='Folder picker unavailable';
       $('open-project').disabled=true;
       $('open-project-quick').textContent='＋ New Titan project';
     }
-    const supportedGpus=(h.gpu_devices||[]).filter(device=>device.inferenceSupported);
+    const supportedGpus=(h.gpuDevices||[]).filter(device=>device.inferenceSupported);
     const backendNote=$('runtime-backend-note');
-    if(backendNote)backendNote.textContent=h.gpu_backend_status||'Backend status unavailable.';
+    if(backendNote)backendNote.textContent=h.gpuBackendStatus||'Backend status unavailable.';
     const gpuChoice=$('gpu-offload');
     if(gpuChoice){
       const gpuOption=gpuChoice.querySelector('option[value="gpu"]');
       if(gpuOption)gpuOption.disabled=supportedGpus.length===0;
       if(supportedGpus.length===0&&gpuChoice.value==='gpu')gpuChoice.value='auto';
     }
-    state.gpuLayers=supportedGpus.length?999:0;
+    state.gpuLayers=0;
+    updateGpuBackendNote();
     renderDashboard();
   }catch(error){
     $('hardware-chip').textContent='Hardware scan unavailable';
@@ -643,7 +645,7 @@ async function loadHardware(){
     toast(String(error));
   }
 }
-async function refreshModels(){state.models=await invoke('list_models');renderModels();renderDashboard();}
+async function refreshModels(){state.models=await invoke('list_models');renderModels();renderDashboard();updateGpuBackendNote();}
 function renderModels(){
   const list=$('model-list');
   if(!list)return;
@@ -661,6 +663,7 @@ function renderModels(){
   list.querySelectorAll('[data-model]').forEach(button=>button.addEventListener('click',()=>{
     state.selectedModel=button.dataset.model;
     renderModels();
+    updateGpuBackendNote();
   }));
   list.querySelectorAll('[data-delete-model]').forEach(button=>button.addEventListener('click',async()=>{
     const filename=button.dataset.deleteModel;
@@ -700,35 +703,57 @@ async function importModel(){
     if(!String(e).toLowerCase().includes('cancel'))toast(String(e));
   }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'Runtime ready':'Runtime is stopped.';}
 }
+function getGpuOffloadDecision(){
+  const selected=state.models.find(model=>model.file_name===state.selectedModel);
+  return chooseGpuOffload({
+    choice:$('gpu-offload')?.value||'auto',
+    modelBytes:Number(selected?.size_bytes)||null,
+    contextTokens:Number($('ctx-size')?.value)||state.context,
+    gpuDevices:state.hardware?.gpuDevices||[],
+    availableMemoryBytes:Number(state.hardware?.availableMemoryBytes)||null
+  });
+}
+function describeGpuDecision(decision){
+  if(decision.mode==='gpu'){
+    return `${decision.deviceName}: estimated working set ${bytes(decision.estimatedBytes)} / ${bytes(decision.usableBytes)} safe budget. Full GPU offload selected; this is an estimate, not a live free-VRAM reading.`;
+  }
+  if(Number.isFinite(decision.estimatedBytes)&&Number.isFinite(decision.usableBytes)){
+    return `${decision.deviceName||'Supported GPU'}: estimated working set ${bytes(decision.estimatedBytes)} exceeds safe budget ${bytes(decision.usableBytes)}. Auto will use CPU.`;
+  }
+  return decision.message||decision.reason||'GPU memory budget is unavailable; Auto will use CPU.';
+}
+function updateGpuBackendNote(){
+  const note=$('runtime-backend-note');
+  if(!note)return;
+  note.textContent=describeGpuDecision(getGpuOffloadDecision());
+}
 async function loadModel(automatic=false){
   if(!state.selectedModel)return;
   try{
     const selected=state.models.find(model=>model.file_name===state.selectedModel);
     const context=Number($('ctx-size').value);
     const estimate=estimateModelMemory(Number(selected?.size_bytes)||null,context);
-    const available=Number(state.hardware?.available_memory_bytes)||0;
+    const available=Number(state.hardware?.availableMemoryBytes)||0;
     if(available&&estimate.totalBytes&&estimate.totalBytes>available*0.9){
       const warning=`This model may exceed currently available RAM.\\n\\nModel file: ${bytes(selected?.size_bytes||0)}\\nEstimated working set: ${bytes(estimate.totalBytes)}\\nAvailable RAM: ${bytes(available)}\\n\\nThe estimate is approximate and does not guarantee the model will load.`;
       if(automatic){$('runtime-status').textContent='Warm start skipped: the estimated model working set is above the safe memory budget.';return;}
       if(!confirm(warning))return;
     }
+    const gpuDecision=getGpuOffloadDecision();
+    if(gpuDecision.error)throw new Error(gpuDecision.error);
     $('runtime-status').textContent='Starting the local llama.cpp runtime and loading the model…';
     $('load-model').disabled=true;
     const result=await invoke('start_runtime',{
       modelFile:state.selectedModel,
       contextSize:context,
-      gpuLayers:(()=>{
-        const choice=$('gpu-offload')?.value||'auto';
-        const available=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);
-        if(choice==='gpu'&&!available)throw new Error('No usable Vulkan or Metal GPU backend was enumerated. Choose Auto for CPU fallback or CPU only.');
-        return choice==='cpu'?0:(available?999:0);
-      })(),
+      gpuLayers:gpuDecision.gpuLayers,
       threads:Number($('threads').value)
     });
+    state.gpuLayers=gpuDecision.gpuLayers;
     state.loaded=true;
     
     localStorage.setItem('titan-last-model',state.selectedModel);
-    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms`;
+    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(gpuDecision)}`;
     $('side-dot').classList.add('live');
     $('side-runtime').textContent='Runtime ready';
     $('composer-model').textContent=result.model_name;
@@ -1444,7 +1469,7 @@ async function init(){
   renderMessages();
   await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
   const saved=localStorage.getItem('titan-warm-start');
-  const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.total_memory_bytes||0)>=16*1024*1024*1024;
+  const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.totalMemoryBytes||0)>=16*1024*1024*1024;
   $('warm-start').checked=saved===null?safeDefault:saved==='true';
   const last=localStorage.getItem('titan-last-model');
   if(last&&state.models.some(model=>model.file_name===last))state.selectedModel=last;

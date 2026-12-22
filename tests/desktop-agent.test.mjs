@@ -352,8 +352,8 @@ test('benchmark reports the actual runtime backend and uses streamed token timin
   assert.match(frontend, /ttftMs:firstTokenAt===null\?null:firstTokenAt-started/);
   assert.match(frontend, /usage\.prompt_tokens/);
   assert.match(frontend, /usage\.completion_tokens/);
-  assert.match(frontend, /state\.hardware\?\.gpu_backend_status/);
-  assert.doesNotMatch(frontend, /gpuBackendStatus/);
+  assert.match(frontend, /state\.hardware\?\.gpuBackendStatus/);
+  assert.doesNotMatch(frontend, /gpu_backend_status/);
   assert.match(frontend, /1 warm-up \+ 3 measured local requests/);
 });
 
@@ -367,4 +367,21 @@ test('chat uses safe block Markdown and streams only the active message without 
   const streamListener = init.slice(init.indexOf("await listen('titan-generation-chunk'"), init.indexOf("applyTheme("));
   assert.match(streamListener, /scheduleStreamingMessageRender\(\)/);
   assert.doesNotMatch(streamListener, /renderMessages\(\)/);
+});
+
+
+test('hardware profile access follows the native camelCase serialization contract', () => {
+  assert.match(frontend, /hardware\?\.cpuName/);
+  assert.match(frontend, /hardware\?\.availableMemoryBytes/);
+  assert.match(frontend, /hardware\?\.gpuDevices/);
+  assert.match(frontend, /gpuBackendStatus/);
+  assert.doesNotMatch(frontend, /hardware\?\.cpu_name|hardware\?\.available_memory_bytes|hardware\?\.gpu_devices/);
+});
+
+test('GPU full offload is selected through a VRAM safety estimator, never a UI magic number', () => {
+  assert.match(frontend, /import \{ chooseGpuOffload \} from '\.\/gpu-offload\.js'/);
+  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
+  assert.match(frontend, /gpuLayers:gpuDecision\.gpuLayers/);
+  assert.match(frontend, /updateGpuBackendNote\(\)/);
+  assert.doesNotMatch(frontend, /return \(available\?999:0\)/);
 });
