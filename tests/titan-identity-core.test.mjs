@@ -49,6 +49,17 @@ test('Tauri camelCase contracts are normalized once before the desktop uses tele
   assert.match(frontend, /result\.startupMs/);
 });
 
+test('desktop exposes Titan Core restart and in-app runtime logs without a terminal window', () => {
+  assert.match(rust, /fn read_runtime_logs\(/);
+  assert.match(rust, /runtime\/llama-server\.log/);
+  assert.match(frontend, /id="restart-runtime-sidebar"/);
+  assert.match(frontend, /id="runtime-logs-open"/);
+  assert.match(frontend, /invoke\('read_runtime_logs'\)/);
+  assert.match(frontend, /function restartRuntime/);
+  assert.match(frontend, /function openRuntimeLogs/);
+  assert.match(frontend, /id="runtime-log-overlay"/);
+});
+
 test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
   assert.match(desktopCss, /--titan-canvas:\s*#faf9f5/i);
   assert.match(desktopCss, /--titan-sidebar:\s*#f3f1ec/i);
