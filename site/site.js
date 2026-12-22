@@ -18,7 +18,7 @@ async function detectDevice() {
   const [label, architectureDetail, icon] = details || [
     'Platform not identified',
     'This browser did not expose a reliable operating system and CPU architecture. Choose the exact target manually.',
-    '◈',
+    'OS',
   ];
   return {
     key,
@@ -77,7 +77,7 @@ function escapeHtml(value = '') {
 
 function setBuild(device, manifest, key = device.key, manifestUnavailable = false) {
   const labelData = platformLabels[key] || null;
-  const [label, detail, icon] = labelData || ['Platform not supported', 'No exact platform match is available.', '◈'];
+  const [label, detail, icon] = labelData || ['Platform not supported', 'No exact platform match is available.', 'BUILD'];
   const comingSoon = key === 'macos-arm64';
   const asset = key && !comingSoon ? manifest?.assets?.[key] : null;
   const supportedTarget = Boolean(key && !comingSoon && Object.hasOwn(manifest?.assets || {}, key));
