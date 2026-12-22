@@ -1,4 +1,4 @@
-TITAN LLM STUDIO WEBSITE — 3.0.0-alpha.6
+TITAN LLM STUDIO WEBSITE — 3.0.0-alpha.7
 
 STATIC WEBSITE
 No frontend framework build is needed for the website-only package. Run prepare-site.mjs before deployment to generate repository links and SEO metadata.
@@ -8,31 +8,41 @@ INCLUDED
 - site.css — responsive monochrome design system, readable typography and purposeful motion
 - site.js — intro sequence, section navigation, seven-platform matching, release lookup and checksum-gated downloads
 - platform-detect.js — conservative operating-system and CPU-architecture detection
-- download-safety.js — HTTPS release URL validation
-- release-manifest.json — populated only from verified GitHub release assets and SHA-256 sidecars
+- download-safety.js — HTTPS allowlist restricted to Titan's canonical GitHub release asset path
+- release-manifest.json — exact published release assets and SHA-256 values
 - titan-mark.png — Titan brain-to-processor logo, also used as favicon and touch icon
 - social-preview.png — 1200×630 Open Graph / social share image
 - IMAGE-CREDITS.md — source and license for the hero CPU photo
 
-DESKTOP TARGETS CONFIGURED IN SOURCE CI
-- Windows x86 (32-bit), x64 and ARM64 — separate NSIS EXE builds
+CURRENT RELEASE — v3.0.0-alpha.7
+https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v3.0.0-alpha.7
+
+PUBLISHED DESKTOP TARGETS
+- Windows x86, x64 and ARM64 — NSIS EXE
 - Linux x64 and ARM64 — AppImage and DEB packages
-- macOS Intel x64 and Apple Silicon ARM64 — separate DMG builds
-Linux x86 and ARMHF, Android and iOS are not part of this desktop release. The page explains unsupported targets rather than substituting another architecture's installer.
+- macOS Intel x64 and Apple Silicon ARM64 — separate DMGs
+All seven primary targets have published installers and checksum sidecars. Linux x86 and ARMHF, Android and iOS are not included in this desktop release. The page explains unsupported targets rather than substituting another architecture's installer.
+
+RUNTIME BACKEND MATRIX
+- Windows x64 and Linux x64: CPU fallback plus Vulkan runtime variants.
+- macOS Intel and Apple Silicon: CPU fallback plus Metal runtime variants.
+- Windows x86, Windows ARM64 and Linux ARM64: CPU runtime.
+Titan uses a GPU backend only when a matching usable device is enumerated. Detecting a graphics adapter alone does not mean GPU inference is active.
 
 DEPLOY
-- GitHub Pages: use the full source repository. The site workflow runs prepare-site.mjs and publishes site/. It derives the default Pages URL from GITHUB_REPOSITORY; set SITE_URL for a custom HTTPS domain.
+- Cloudflare Pages from the full source repository: build command `node site/prepare-site.mjs`; output directory `site`. Set GITHUB_REPOSITORY and SITE_URL.
+- GitHub Pages: use the full source repository and site workflow. It derives the default Pages URL from GITHUB_REPOSITORY; set SITE_URL for a custom HTTPS domain.
 - Netlify from the full source repository: root netlify.toml prepares metadata and publishes site/. Set SITE_URL for a custom domain.
-- Cloudflare Pages from the full source repository: build command `node site/prepare-site.mjs`; output directory `site`. Set GITHUB_REPOSITORY and SITE_URL in the build environment.
 - Website-only package: run `node prepare-site.mjs` with GITHUB_REPOSITORY and SITE_URL set, then publish the folder root.
 
 RELEASE STATE
-This source archive does not include compiled installers. The website keeps download buttons disabled until each exact OS/CPU package and valid SHA-256 checksum is attached to a GitHub Release and synchronized into release-manifest.json. No made-up CPU, RAM or storage requirements are shown.
+Installers are published separately from this static website. The manifest lists the exact GitHub asset URL, file name, displayed size and SHA-256 string. Website validation confirms the URL is in the canonical Titan release path and the SHA-256 has the expected format; it does not hash the downloaded installer in the browser. Users can verify the installer locally with their OS SHA-256 utility.
 
 APP ICON
 The desktop app uses the same black brain-to-processor mark. Windows gets icon.ico, macOS icon.icns, and Linux gets PNG icons. The OS-visible product and shortcut name is Titan LLM Studio.
 
 IMAGE SOURCES
-The hero uses a CSS/HTML product-workspace preview and the Titan brand mark. No stock photography is used in the hero.
+The hero includes a CSS/HTML product-workspace preview and the Titan brand mark. The preview is illustrative, not a captured screenshot of the live desktop application.
 
-This website-only package excludes native app source, CI workflows, Rust/C++ runtime and compiled desktop installers.
+CURRENT FEATURE LIMITS
+The application includes a local GGUF model library, local inference, project file tools and permission-controlled file changes. Computer Use (browser/desktop control), a general shell/terminal runner, Windows signing, Apple signing and notarization are not part of alpha.7. Do not describe those as shipped.

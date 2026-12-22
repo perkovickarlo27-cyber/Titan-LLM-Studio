@@ -1,63 +1,99 @@
-# Titan LLM Studio 3.0.0-alpha.5 — Native desktop preview
+# Titan LLM Studio 3.0.0-alpha.7
 
-Titan LLM Studio is split into a static download website and an installed native desktop application. The website detects the likely operating system and CPU architecture, then shows only the exact matching release package. The installed app handles local GGUF models, llama.cpp inference and permission-scoped project tools.
+Titan LLM Studio is a native desktop workspace for local GGUF models, private on-device inference and permission-scoped project tools. The static website detects the likely operating system and CPU architecture and links to the exact published package.
 
-This repository contains **source and release automation**, not precompiled installers. The build workflow is configured for Windows x86 / x64 / ARM64, Linux x64 / ARM64, and macOS Intel / Apple Silicon. EXE, AppImage, DEB and DMG files are not considered available until the matching CI job succeeds, the checksum is generated and the release-manifest sync completes.
+**Published desktop release:** [v3.0.0-alpha.7](https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v3.0.0-alpha.7)  
+**Website:** https://titan-llm-studio.pages.dev/
 
-## What's included
+## What is published
 
-- `site/` — responsive, light/monochrome download portal with larger readable typography, a short brand intro, conservative OS/CPU detection and checksum-gated downloads.
-- `site/titan-mark.png` — transparent version of the user-provided brain-to-processor mark.
-- `site/titan-app-icon.png` and `site/favicon.png` — website/app icon assets.
-- `site/social-preview.png` — 1200×630 social preview using the approved Titan mark.
-- `native-app/` — Tauri 2 + Rust desktop application and Vite frontend.
-- `native-app/src-tauri/icons/icon.ico` — Windows desktop and installer icon; its product/shortcut label is **Titan LLM Studio**.
-- `native-app/src-tauri/icons/icon.icns` — macOS application icon; the `.app` and DMG use the same product name.
-- `scripts/build-llama-runtime.ps1` — Windows x86 / x64 / ARM64 CPU runtime build with PE-header architecture verification.
-- `scripts/build-llama-runtime.sh` — Linux and macOS native CPU runtime build.
-- `.github/workflows/release.yml` — per-architecture desktop build, checksums and GitHub Release publication.
-- `site/prepare-site.mjs` — canonical URL, Open Graph metadata, sitemap, robots and real repository links from deployment settings.
+The GitHub Release contains real installer assets and SHA-256 sidecars for all seven desktop targets:
 
-## Desktop release matrix
+| OS / architecture | Package | Published size |
+|---|---|---:|
+| Windows x86 | NSIS EXE | 9.2 MB |
+| Windows x64 | NSIS EXE | 18.4 MB |
+| Windows ARM64 | NSIS EXE | 9.0 MB |
+| Linux x64 | AppImage / DEB | 104.6 MB / 30.6 MB |
+| Linux ARM64 | AppImage / DEB | 88.8 MB / 15.3 MB |
+| macOS Intel x64 | DMG | 25.0 MB |
+| macOS Apple Silicon ARM64 | DMG | 23.7 MB |
 
-| OS | CPU | Package | Current state |
-|---|---|---|---|
-| Windows | x86 32-bit | NSIS `.exe` | CI job configured; not yet published |
-| Windows | x64 | NSIS `.exe` | CI job configured; not yet published |
-| Windows | ARM64 | NSIS `.exe` | CI job configured; not yet published |
-| Linux | x64 | `.AppImage` + `.deb` | CI job configured; not yet published |
-| Linux | ARM64 | `.AppImage` + `.deb` | CI job configured; not yet published |
-| macOS | Intel x64 | `.dmg` | CI job configured; not yet published |
-| macOS | Apple Silicon ARM64 | `.dmg` | CI job configured; not yet published |
+The website's release manifest names the exact asset, URL, size and SHA-256. The browser validates that download URLs point to the canonical Titan GitHub release path and that manifest checksums have the expected format. It does not hash the downloaded installer in the browser; users can compare a locally computed SHA-256 with the published sidecar.
 
-Linux x86 and ARMHF are detected so the portal can explain why they are unsupported; they do not receive another architecture's installer. Android and iOS are separate mobile targets and are not part of this desktop release. The first desktop runtime is CPU-only; no GPU backend is advertised as available.
+Linux x86 and ARMHF, Android and iOS do not have installers in this desktop release. Titan must never substitute a different architecture's package.
 
-macOS DMGs are not code-signed or notarized by this source workflow yet. Public distribution will need Apple Developer signing/notarization before the installer can offer the smoothest Gatekeeper experience.
+## Runtime and GPU support
+
+The build workflow produces these runtime variants:
+
+| Platform | Runtime variants |
+|---|---|
+| Windows x86 | CPU |
+| Windows x64 | CPU fallback + Vulkan |
+| Windows ARM64 | CPU |
+| Linux x64 | CPU fallback + Vulkan |
+| Linux ARM64 | CPU |
+| macOS Intel x64 | CPU fallback + Metal |
+| macOS Apple Silicon ARM64 | CPU fallback + Metal |
+
+A detected graphics adapter is not sufficient evidence that inference is using it. Titan checks whether its bundled runtime enumerates a matching usable device and keeps CPU fallback available where configured. Actual GPU usability depends on the local driver, runtime and device.
+
+No minimum CPU, RAM, VRAM or storage requirement is published without representative hardware measurements. Model memory depends on model size, quantization, context length, KV cache and runtime overhead.
+
+## Repository layout
+
+- `site/` — responsive monochrome product/download website, platform detection, release manifest and website tests.
+- `native-app/` — Tauri 2 + Rust desktop backend and Vite frontend.
+- `scripts/` — llama.cpp runtime build scripts and release manifest synchronization.
+- `.github/workflows/` — website checks and per-platform desktop release automation.
+- `tests/` — platform, release, desktop-agent, model-library and native architecture regression tests.
+
+## Desktop capabilities and limits
+
+The desktop application includes a local GGUF model library, Hugging Face public-model discovery, managed local inference runtime, hardware inventory, project browsing, file tools, local conversation history and Titan Memory.
+
+The current implementation branch adds a side-by-side project-change review: the native backend stages the proposal, binds approval to the exact content SHA-256, checks that the original file has not changed, and keeps a backup when applying an approved update. This is in the pending implementation PR and is **not part of the already-published alpha.7 installer** until that work is merged and released.
+
+Titan does not currently provide a general-purpose terminal/shell runner or Browser/Desktop Computer Use. The Computer Use plan is staged: local isolated Browser Use first, then permission-scoped Windows Desktop Use, and only later macOS/Linux adapters. These must not be advertised as shipped until implemented and platform-tested.
+
+## Runtime build matrix
+
+- Windows x86 / x64 / ARM64 are built on matching or explicitly verified Windows runners.
+- Linux x64 and ARM64 build AppImage and DEB packages.
+- macOS Intel and Apple Silicon use distinct runners and build separate DMGs.
+- Windows x64 and Linux x64 build CPU and Vulkan llama.cpp server variants.
+- macOS Intel and Apple Silicon build CPU and Metal variants.
+- Windows x86, Windows ARM64 and Linux ARM64 build CPU runtimes.
+
+The release workflow checks target architectures and runtime binaries, creates SHA-256 sidecars and publishes only after required platform jobs succeed. This is a build/publish check, not a substitute for end-user smoke testing every installer.
 
 ## Website deployment
 
-The website is static. For Cloudflare Pages from the full source repository, use build command `node site/prepare-site.mjs` and output directory `site`. Set `GITHUB_REPOSITORY` and `SITE_URL` in the build environment. Netlify uses the included root `netlify.toml`. GitHub Pages is configured by `.github/workflows/site.yml` and derives its Pages URL from `GITHUB_REPOSITORY`; set repository variable `SITE_URL` when using a custom domain.
+Production website: https://titan-llm-studio.pages.dev/
 
-A final production domain and repository URL have not been supplied in this source snapshot, so `site-config.json` remains unconfigured. GitHub / Releases / Changelog links and canonical metadata are populated during deployment, not guessed in advance.
+For Cloudflare Pages from the full source repository:
+- Build command: `node site/prepare-site.mjs`
+- Output directory: `site`
+- Set `GITHUB_REPOSITORY` and `SITE_URL` in the build environment.
 
-## Publish real installers
+For a custom production domain, set `SITE_URL` to the final HTTPS URL. The preparation script generates canonical metadata, Open Graph URLs, sitemap, robots and repository links. The site can also be hosted on GitHub Pages or Netlify using the included workflow/configuration.
 
-1. Push the complete source to the intended GitHub repository on its default branch.
-2. Confirm that the repository has the required Windows, Linux and macOS hosted runners available. ARM64 hosted-runner eligibility varies by repository plan and visibility.
-3. Push tag `v3.0.0-alpha.5` (it must match `native-app/package.json`, Cargo and Tauri versions).
-4. Check each of the seven platform/architecture jobs and the final publish job.
-5. Verify the generated release contains the matching installers and `.sha256` sidecars. The publish job fails closed if any required primary package or checksum is absent.
-6. The workflow synchronizes `site/release-manifest.json`; the website enables only assets with HTTPS URLs and valid SHA-256 values.
-7. Deploy the website after configuring the final `SITE_URL` / domain.
+## Checks
 
-## Local checks
+Run the repository Node checks:
 
 ```bash
+npm test
 npm run check
 ```
 
-The local test suite checks the platform matrix, manifest safety, release workflow, architecture distinctions, brand assets, navigation and website metadata. It does **not** compile the Windows, Linux or macOS binaries. This environment has no Windows MSVC, Apple SDK or complete native Tauri build toolchain, so native installers must be built on the corresponding GitHub Actions runners and smoke-tested on the matching operating systems.
+The desktop release workflow also builds the production frontend, runs Linux `cargo check` and Rust unit tests, and has per-platform packaging jobs. A successful compile does not mean the installer has been installed and smoke-tested on every physical OS/CPU configuration.
 
-## Icon and shortcut label
+## Signing and distribution
 
-The user-provided black brain-to-processor emblem has been retained as the symbol. Windows uses `icon.ico`; macOS uses `icon.icns`; Linux uses the PNG icon sizes. Tauri's `productName` is set to `Titan LLM Studio`, which is the name shown in operating-system app metadata, installers and shortcut/start-menu entries.
+The current workflow does not provide Windows Authenticode signing or Apple code signing/notarization. macOS Gatekeeper warnings may therefore appear. Do not claim signed or notarized packages until those signatures are actually attached and verified.
+
+## License and model terms
+
+Review each model's Hugging Face model card and license before downloading or using it. Titan does not bypass gated/private repository restrictions. The llama.cpp runtime includes its upstream license in the application resources.
