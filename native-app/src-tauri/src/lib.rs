@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     net::TcpListener,
     path::{Component, Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -1948,6 +1948,29 @@ fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn read_runtime_logs(app: AppHandle) -> Result<String, String> {
+    const MAX_LOG_BYTES: u64 = 64 * 1024;
+    let path = app_data(&app)?.join("logs").join("llama-server.log");
+    if !path.is_file() {
+        return Ok("Titan Core has not written a runtime log in this session yet.".into());
+    }
+    let mut file = fs::File::open(&path).map_err(|error| format!("Could not open Titan Core log: {error}"))?;
+    let length = file.metadata().map_err(|error| format!("Could not inspect Titan Core log: {error}"))?.len();
+    let start = length.saturating_sub(MAX_LOG_BYTES);
+    file.seek(SeekFrom::Start(start)).map_err(|error| format!("Could not seek Titan Core log: {error}"))?;
+    let mut bytes = Vec::with_capacity((length - start) as usize);
+    file.read_to_end(&mut bytes).map_err(|error| format!("Could not read Titan Core log: {error}"))?;
+    let content = String::from_utf8_lossy(&bytes).into_owned();
+    if content.trim().is_empty() {
+        Ok("Titan Core log is currently empty.".into())
+    } else if start > 0 {
+        Ok(format!("[Showing the most recent 64 KB of {} bytes]\n{content}", length))
+    } else {
+        Ok(content)
+    }
+}
+
 fn process_chat_sse_line(
     line: &str,
     app: &AppHandle,
@@ -2147,7 +2170,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
-            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
+            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, read_runtime_logs, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");
