@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f5ef">
-  <meta name="description" content="A calm, local-first desktop workspace for GGUF models, selected project folders and AI tools you control. Your models stay on your machine.">
+  <meta name="description" content="Run local GGUF models, work inside the project folders you choose, and review every proposed file change in Titan LLM Studio.">
   <link rel="canonical" href="https://titan-llm-studio.pages.dev/">
   <meta property="og:url" content="https://titan-llm-studio.pages.dev/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Titan LLM Studio — Your models. Your workspace.">
-  <meta property="og:description" content="Run local GGUF models, work inside selected project folders and keep AI actions visible.">
+  <meta property="og:description" content="Run local GGUF models, work inside the project folders you choose, and review proposed file changes before they happen.">
   <meta property="og:image" content="https://titan-llm-studio.pages.dev/social-preview.png">
   <meta property="og:image:alt" content="The black Titan LLM Studio brain-to-processor emblem">
   <meta property="og:image:type" content="image/png">
@@ -18,7 +18,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://titan-llm-studio.pages.dev/social-preview.png">
   <meta name="twitter:title" content="Titan LLM Studio — Your models. Your workspace.">
-  <meta name="twitter:description" content="Run local GGUF models, work inside selected project folders and keep AI actions visible.">
+  <meta name="twitter:description" content="Run local GGUF models, work inside the project folders you choose, and review proposed file changes before they happen.">
   <title>Titan LLM Studio — Your models. Your workspace.</title>
   <link rel="icon" href="titan-mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="titan-mark.svg">
@@ -28,17 +28,40 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <div class="intro-screen" id="intro-screen" aria-hidden="true" hidden>
-    <div class="intro-wordmark">Titan LLM Studio</div>
-    <div class="intro-icon-card"><img src="titan-mark.svg" alt=""></div>
-    <div class="intro-caption">LOCAL AI · YOUR DESKTOP</div>
+  <div class="intro-screen" id="intro-screen" role="dialog" aria-modal="true" aria-label="Titan LLM Studio introduction" aria-hidden="true" hidden>
+    <div class="intro-topline">
+      <span class="intro-status"><i aria-hidden="true"></i> TITAN / DESKTOP WORKSPACE</span>
+      <button class="intro-skip" id="intro-skip" type="button">Skip intro</button>
+    </div>
+    <div class="intro-main">
+      <div class="intro-art">
+        <div class="intro-orbit intro-orbit-one" aria-hidden="true"></div>
+        <div class="intro-orbit intro-orbit-two" aria-hidden="true"></div>
+        <div class="intro-crosshair intro-crosshair-one" aria-hidden="true"></div>
+        <div class="intro-crosshair intro-crosshair-two" aria-hidden="true"></div>
+        <img class="intro-device" src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/850G3_Transparent_Touchscreen.png/1024px-850G3_Transparent_Touchscreen.png" alt="Laptop shown as a transparent PNG product cutout">
+        <span class="intro-art-label intro-art-label-left">LOCAL INFERENCE</span>
+        <span class="intro-art-label intro-art-label-right">PROJECT CONTROL</span>
+      </div>
+      <div class="intro-copy">
+        <p class="intro-eyebrow">LOCAL MODELS / REAL PROJECTS</p>
+        <h1>Bring your model.<br><em>Get to work.</em></h1>
+        <p class="intro-description">A focused desktop workspace for the models you run and the work you choose.</p>
+        <div class="intro-progress" aria-hidden="true"><span></span></div>
+        <div class="intro-caption">YOUR MODEL. YOUR MACHINE. YOUR WORK.</div>
+      </div>
+    </div>
+    <div class="intro-footer">
+      <span>01 — TITAN LLM STUDIO</span>
+      <span>MODELS · FILES · CONTROLLED ACTIONS</span>
+    </div>
   </div>
   <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="announcement">
     <span class="status-dot" aria-hidden="true"></span>
     <span>LOCAL AI · YOUR MACHINE · YOUR WORK</span>
-    <span class="announcement-note">A desktop workspace for Windows, Linux and macOS</span>
+    <span class="announcement-note">LOCAL MODELS · PROJECT FILES · REVIEWABLE CHANGES</span>
   </div>
 
   <header class="site-header wrap">
@@ -47,41 +70,41 @@
       <span class="brand-name">TITAN<span>LLM STUDIO</span></span>
     </a>
     <nav class="main-nav" aria-label="Main navigation">
-      <a href="#capabilities">The workspace</a>
-      <a href="#workflow">How it works</a>
-      <a href="#compatibility">Platforms</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#faq">FAQ</a>
+      <a href="#capabilities">What Titan does</a>
+      <a href="#workflow">Your workflow</a>
+      <a href="#compatibility">Downloads</a>
+      <a href="#privacy">Your control</a>
+      <a href="#faq">Questions</a>
     </nav>
-    <a class="header-cta" href="#platforms">Get Titan <span aria-hidden="true">↗</span></a>
+    <a class="header-cta" href="#platforms">Download Titan <span aria-hidden="true">↗</span></a>
     <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-navigation" aria-label="Open navigation">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
   </header>
   <nav class="mobile-nav wrap" id="mobile-navigation" aria-label="Mobile navigation" hidden>
-    <a href="#capabilities">Capabilities</a>
-    <a href="#workflow">How it works</a>
-    <a href="#compatibility">Compatibility</a>
-    <a href="#privacy">Privacy</a>
-    <a href="#faq">FAQ</a>
+    <a href="#capabilities">What Titan does</a>
+    <a href="#workflow">Your workflow</a>
+    <a href="#compatibility">Downloads</a>
+    <a href="#privacy">Your control</a>
+    <a href="#faq">Questions</a>
   </nav>
 
   <main id="main">
     <section class="hero wrap" id="top">
       <div class="hero-copy reveal">
-        <div class="hero-kicker"><span class="hero-kicker-line"></span><span>LOCAL AI · DESKTOP WORKSPACE</span><span class="hero-kicker-tag">TITAN 3.0</span></div>
-        <h1>Your models.<br><span>Your workspace.</span></h1>
-        <p class="hero-description">Bring local GGUF models, real project files and useful AI tools into one focused desktop app. Choose the folders Titan can work in, see what the agent is doing, and stay in control of every important change.</p>
+        <div class="hero-kicker"><span class="hero-kicker-line"></span><span>LOCAL AI FOR DESKTOP WORK</span><span class="hero-kicker-tag">TITAN 3.0</span></div>
+        <h1>Local AI.<br><span>Real work.</span></h1>
+        <p class="hero-description">Run a compatible GGUF model on your desktop. Open the project folder you choose, give Titan a task, and review proposed file changes before they happen.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#platforms">Find my build <span aria-hidden="true">↓</span></a>
-          <a class="button button-quiet" href="#capabilities">Explore the workspace <span aria-hidden="true">↘</span></a>
+          <a class="button button-primary" href="#platforms">Choose your download <span aria-hidden="true">↓</span></a>
+          <a class="button button-quiet" href="#capabilities">See what Titan does <span aria-hidden="true">↘</span></a>
         </div>
         <div class="hero-meta">
-          <span><i aria-hidden="true">✓</i> Runs on your machine</span>
-          <span><i aria-hidden="true">✓</i> Uses folders you choose</span>
-          <span><i aria-hidden="true">✓</i> You approve file changes</span>
+          <span>MODEL RUNS LOCALLY</span>
+          <span>PROJECT ACCESS IS SCOPED</span>
+          <span>FILE CHANGES NEED APPROVAL</span>
         </div>
-        <p class="hero-note"><span aria-hidden="true">ⓘ</span> This page recommends a build for your operating system and processor. Your selected model runs locally in the desktop app; downloads appear only after the exact package is verified.</p>
+        <p class="hero-note">This website checks your platform and links to verified installers. The model runs inside the desktop app — not in your browser.</p>
       </div>
 
       <div class="product-stage reveal" aria-label="Titan desktop workspace preview">
@@ -93,60 +116,63 @@
             <span class="preview-live"><i></i> LOCAL</span>
           </div>
           <div class="preview-body">
-            <aside class="preview-sidebar">
+            <aside class="preview-sidebar" aria-label="Workspace sections">
               <div class="preview-brand"><img src="titan-mark.svg" alt=""></div>
-              <span class="preview-nav-item is-active">⌂</span><span class="preview-nav-item">▤</span><span class="preview-nav-item">◈</span><span class="preview-nav-item">⌘</span>
-              <span class="preview-sidebar-spacer"></span><span class="preview-nav-item">⚙</span>
+              <div class="preview-nav-labels"><span class="is-active">CHAT</span><span>FILES</span><span>MODELS</span><span>TOOLS</span><span class="preview-sidebar-spacer"></span><span>SETTINGS</span></div>
             </aside>
             <div class="preview-workspace">
-              <div class="preview-workspace-head"><div><small>YOUR WORKSPACE</small><strong>Project assistant</strong></div><span class="preview-model-pill"><i></i> Qwen · Local</span></div>
-              <div class="preview-project"><span class="preview-folder-icon">⌘</span><div><b>titan-workspace</b><small>Selected folder · access granted</small></div><span class="preview-check">✓</span></div>
-              <div class="preview-message preview-user"><span class="preview-avatar">YOU</span><p>Help me understand this project and improve its structure.</p></div>
-              <div class="preview-message preview-agent"><span class="preview-avatar preview-avatar-titan"><img src="titan-mark.svg" alt=""></span><div><b>Titan Agent</b><p>I’ve mapped the workspace and found a few areas worth reviewing. Here’s a plan before I change anything.</p></div></div>
-              <div class="preview-tool"><div class="preview-tool-head"><span>PROJECT INSPECTION</span><span>COMPLETE</span></div><div class="preview-tool-row"><i>✓</i><span>src/ · 12 files found</span></div><div class="preview-tool-row"><i>✓</i><span>package.json · dependencies reviewed</span></div><div class="preview-tool-row"><i>◷</i><span>File edits · waiting for approval</span></div></div>
-              <div class="preview-composer"><span>Ask Titan to work on your project…</span><b>↑</b></div>
+              <div class="preview-workspace-head"><div><small>YOUR WORKSPACE</small><strong>Project assistant</strong></div><span class="preview-model-pill"><i></i> GGUF · LOCAL</span></div>
+              <div class="preview-project"><span class="preview-folder-label">PROJECT</span><div><b>titan-workspace</b><small>Folder selected · access scoped</small></div><span class="preview-check">ACCESS ON</span></div>
+              <div class="preview-message preview-user"><span class="preview-avatar">YOU</span><p>Inspect this project and suggest a cleaner structure.</p></div>
+              <div class="preview-message preview-agent"><span class="preview-avatar preview-avatar-titan"><img src="titan-mark.svg" alt=""></span><div><b>Titan Agent</b><p>I found a few areas worth reviewing. Here’s a plan to inspect before I touch any files.</p></div></div>
+              <div class="preview-tool"><div class="preview-tool-head"><span>PROJECT REVIEW</span><span>READY</span></div><div class="preview-tool-row"><i>FOUND</i><span>src/ · project files indexed</span></div><div class="preview-tool-row"><i>READ</i><span>package.json · dependencies checked</span></div><div class="preview-tool-row"><i>REVIEW</i><span>Proposed edits · approval required</span></div></div>
+              <div class="preview-composer"><span>Ask Titan about this project…</span><b>SEND</b></div>
               <div class="preview-foot"><span><i></i> LOCAL MODEL</span><span>FILE CHANGES REQUIRE APPROVAL</span></div>
             </div>
           </div>
         </div>
-        <div class="preview-caption"><span>01 — THE TITAN WORKSPACE</span><span>LOCAL MODELS · PROJECT FILES · CONTROLLED TOOLS</span></div>
+        <div class="preview-caption"><span>THE TITAN WORKSPACE</span><span>ONE PROJECT · ONE LOCAL RUNTIME · CLEAR ACTIONS</span></div>
+        <figure class="hero-hardware" aria-label="Transparent monitor product cutout">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/f/f5/Computer_monitor_remix_transparent.png" alt="Desktop monitor shown as a transparent PNG product cutout" loading="lazy">
+          <figcaption>YOUR WORKSPACE, IN VIEW</figcaption>
+        </figure>
       </div>
     </section>
 
-    <section class="principles-band wrap reveal" aria-label="Why Titan is different">
+    <section class="principles-band wrap reveal" aria-label="What Titan puts in your control">
       <article class="principle-item">
-        <span class="principle-index">01 / LOCAL BY DESIGN</span>
-        <strong>Your model stays close.</strong>
-        <p>Run supported GGUF models through the local runtime on your computer.</p>
+        <span class="principle-index">01 / LOCAL MODEL</span>
+        <strong>Inference on your desktop.</strong>
+        <p>Load a compatible GGUF model into Titan’s managed local runtime.</p>
       </article>
       <article class="principle-item">
-        <span class="principle-index">02 / YOUR WORKSPACE</span>
-        <strong>Choose where it works.</strong>
-        <p>Open a project folder and keep access scoped to the work you select.</p>
+        <span class="principle-index">02 / SELECTED FOLDER</span>
+        <strong>Access starts with you.</strong>
+        <p>Choose the project folder Titan can use for context and file work.</p>
       </article>
       <article class="principle-item">
-        <span class="principle-index">03 / VISIBLE TOOLS</span>
-        <strong>See what the agent does.</strong>
-        <p>Review proposed file changes before they are applied.</p>
+        <span class="principle-index">03 / REVIEW FIRST</span>
+        <strong>Changes are not a surprise.</strong>
+        <p>Review proposed writes, renames and deletions before approval.</p>
       </article>
       <article class="principle-item">
-        <span class="principle-index">04 / VERIFIED BUILDS</span>
-        <strong>Download the right package.</strong>
-        <p>Exact platform installers are published with SHA-256 checksums.</p>
+        <span class="principle-index">04 / VERIFIED PACKAGE</span>
+        <strong>Download the exact build.</strong>
+        <p>Published installers are matched to their platform and SHA-256 checksum.</p>
       </article>
     </section>
 
     <section class="platform-section" id="platforms">
       <div class="wrap platform-layout">
         <div class="platform-intro reveal">
-          <h2>A build that fits<br><em>your device.</em></h2>
-          <p>Titan checks your operating system and processor architecture, then recommends the exact matching installer. No guessing, and no x64 package offered in place of ARM64.</p>
+          <h2>The right build.<br><em>No guesswork.</em></h2>
+          <p>Titan checks your operating system and processor architecture, then selects the matching installer. If that exact build is not published, the download stays disabled — no x64 or Intel package is substituted.</p>
           <div class="device-card" id="detected-card">
             <div class="device-icon" id="detected-icon">◈</div>
             <div class="device-copy"><small>THIS DEVICE</small><b id="detected-title">Detecting your device…</b><span id="detected-detail">Checking platform and architecture locally</span></div>
             <span class="device-state" id="scan-state">SCANNING</span>
           </div>
-          <p class="privacy-hint"><span aria-hidden="true">◉</span> Detection happens in this browser. No hardware profile is uploaded.</p>
+          <p class="privacy-hint">Platform detection happens in this browser. Titan does not upload a hardware profile.</p>
         </div>
 
         <div class="download-card reveal">
@@ -194,62 +220,69 @@
 
     <section class="capabilities-section wrap" id="capabilities">
       <div class="section-heading reveal">
-        <div><h2>Everything in one<br><em>local workspace.</em></h2></div>
-        <p>Models, project files and agent tools belong together. Titan gives them one place to work, without hiding the steps the agent takes.</p>
+        <div><h2>One workspace.<br><em>Clear control.</em></h2></div>
+        <p>Titan brings your local model, a project folder you select, and visible file actions into one desktop workflow.</p>
       </div>
       <div class="capability-grid">
         <article class="capability capability-project reveal">
-          <div class="capability-top"><span class="capability-icon icon-blue">⌘</span><span class="capability-index">PROJECT FILES</span></div>
-          <h3>Work inside your project.</h3>
-          <p>Open a folder you choose. Browse files, search code and give the agent useful project context. File changes stay visible and require your approval.</p>
-          <div class="mini-tree" role="img" aria-label="Example project file tree"><div><i>▾</i> titan-project</div><div class="tree-child"><i>▾</i> src</div><div class="tree-file"><i>◇</i> main.cpp <small>2.4 KB</small></div><div class="tree-file"><i>◇</i> engine.hpp <small>1.1 KB</small></div><div><i>▸</i> assets</div></div>
+          <div class="capability-top"><span class="capability-index">01 / PROJECT ACCESS</span><span class="capability-index">SCOPED TO YOUR FOLDER</span></div>
+          <h3>Your project, not your whole drive.</h3>
+          <p>Open one folder and give Titan the context it needs. Browse files and search code without handing over access to everything on your computer.</p>
+          <div class="capability-art capability-art-laptop"><img src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/850G3_Transparent_Touchscreen.png/1024px-850G3_Transparent_Touchscreen.png" alt="Laptop shown as a transparent PNG product cutout" loading="lazy"><span>SELECTED PROJECT</span></div>
+          <div class="mini-tree" role="img" aria-label="Example project file tree"><div><span class="file-kind">DIR</span> titan-project</div><div class="tree-child"><span class="file-kind">DIR</span> src</div><div class="tree-file"><span class="file-kind">FILE</span> main.cpp <small>2.4 KB</small></div><div class="tree-file"><span class="file-kind">FILE</span> engine.hpp <small>1.1 KB</small></div><div><span class="file-kind">DIR</span> assets</div></div>
         </article>
         <article class="capability reveal">
-          <div class="capability-top"><span class="capability-icon icon-purple">ϟ</span><span class="capability-index">INFERENCE ENGINE</span></div>
-          <h3>Run your own models.</h3>
-          <p>Load compatible GGUF models through the bundled llama.cpp runtime. Prompts are handled locally, with CPU fallback and supported GPU backends where available.</p>
+          <div class="capability-top"><span class="capability-index">02 / LOCAL INFERENCE</span><span class="capability-index">GGUF MODELS</span></div>
+          <h3>Models run on your desktop.</h3>
+          <p>Load a compatible GGUF file. Titan manages the local inference runtime and reports the backend it can actually use, with CPU fallback when needed.</p>
+          <div class="capability-art capability-art-chip"><img src="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/AMD_Phenom_die.png/500px-AMD_Phenom_die.png" alt="Processor die shown as a transparent PNG cutout" loading="lazy"><span>LOCAL RUNTIME</span></div>
           <div class="runtime-diagram"><span>MODEL</span><i>→</i><b>LOCAL RUNTIME</b><i>→</i><span>RESPONSE</span></div>
         </article>
         <article class="capability reveal">
-          <div class="capability-top"><span class="capability-icon icon-green">◈</span><span class="capability-index">MODEL MANAGEMENT</span></div>
-          <h3>Find a model that fits.</h3>
-          <p>Explore model files, import GGUF weights already on your device and review model size before loading. Keep installed models and downloads organized.</p>
-          <div class="resource-meter"><div><span>Memory budget</span><b>Managed locally</b></div><i><span></span></i><small>Estimate before load · unload when needed</small></div>
+          <div class="capability-top"><span class="capability-index">03 / CHANGE REVIEW</span><span class="capability-index">APPROVAL REQUIRED</span></div>
+          <h3>Know what will change.</h3>
+          <p>Read proposed file edits before they are applied. Writes, renames and deletions stay behind your approval instead of happening out of sight.</p>
+          <div class="change-preview">
+            <div><span>FILE</span><b>src/config.ts</b><strong>PROPOSED</strong></div>
+            <div><i>+ 3 lines</i><i>− 1 line</i><small>Review before apply</small></div>
+          </div>
         </article>
         <article class="capability capability-wide reveal">
           <div class="wide-capability-copy">
-            <div class="capability-top"><span class="capability-icon icon-amber">◷</span><span class="capability-index">STARTUP & READINESS</span></div>
-            <h3>Choose how deeply Titan works.</h3>
-            <p>Pick an effort level for a quick answer or a longer task. ULTRA CODE switches to a dedicated coding-agent workflow using Titan’s project tools.</p>
+            <div class="capability-top"><span class="capability-index">04 / EFFORT & CODING</span><span class="capability-index">YOUR PACE</span></div>
+            <h3>Set the pace of the work.</h3>
+            <p>Choose an effort level for everyday help or deeper coding tasks. ULTRA CODE uses Titan’s dedicated coding-agent workflow and project tools.</p>
           </div>
-          <div class="startup-visual" role="img" aria-label="Illustration of app, model and tools becoming ready">
-            <div class="startup-ring ring-a"></div><div class="startup-ring ring-b"></div><div class="startup-core"><img src="titan-mark.svg" alt=""></div>
-            <span class="startup-label startup-one">APP READY</span><span class="startup-label startup-two">MODEL LOADED</span><span class="startup-label startup-three">TOOLS READY</span>
+          <div class="effort-visual" aria-label="Effort levels: quick, balanced and deep">
+            <div class="effort-line"><span>QUICK</span><i></i><b>01</b></div>
+            <div class="effort-line is-selected"><span>BALANCED</span><i></i><b>02</b></div>
+            <div class="effort-line"><span>DEEP WORK</span><i></i><b>03</b></div>
+            <p>CHOOSE HOW FAR TITAN GOES</p>
           </div>
         </article>
       </div>
-      <p class="capability-footnote">Vulkan and Metal are used only when the matching runtime is included and a usable GPU is detected. Otherwise Titan falls back to CPU inference.</p>
+      <p class="capability-footnote">GPU acceleration depends on the platform package and available hardware. Titan uses Vulkan or Metal only when a matching runtime is present; otherwise it falls back to CPU inference.</p>
     </section>
 
     <section class="workflow-section" id="workflow">
       <div class="wrap">
         <div class="section-heading workflow-heading reveal">
-          <div><h2>From first launch<br><em>to finished work.</em></h2></div>
-          <p>Start with a compatible model, open the project you want to work on, and give Titan a clear task. The process stays visible from first step to final change.</p>
+          <div><h2>Install. Load.<br><em>Get to work.</em></h2></div>
+          <p>The path is simple: install the build for your device, load a model, open a project folder, then review any change Titan proposes.</p>
         </div>
         <div class="workflow-list">
-          <article class="workflow-step reveal"><span class="workflow-number">01</span><div class="workflow-icon">↓</div><div><h3>Choose your build</h3><p>Download the installer matched to your operating system and processor.</p></div><span class="workflow-arrow">↘</span></article>
-          <article class="workflow-step reveal"><span class="workflow-number">02</span><div class="workflow-icon">◈</div><div><h3>Bring a model</h3><p>Find a GGUF model or import one that is already stored on your device.</p></div><span class="workflow-arrow">↘</span></article>
-          <article class="workflow-step reveal"><span class="workflow-number">03</span><div class="workflow-icon">⌘</div><div><h3>Open your workspace</h3><p>Choose the project folder Titan can use for context and file operations.</p></div><span class="workflow-arrow">↘</span></article>
-          <article class="workflow-step reveal"><span class="workflow-number">04</span><div class="workflow-icon">✦</div><div><h3>Work with your agent</h3><p>Ask for help, review its plan and approve project changes when you are ready.</p></div><span class="workflow-arrow">✓</span></article>
+          <article class="workflow-step reveal"><span class="workflow-number">01</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Install Titan</h3><p>Choose the installer built for your operating system and processor.</p></div></article>
+          <article class="workflow-step reveal"><span class="workflow-number">02</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Load a GGUF model</h3><p>Import a compatible model you have downloaded or already stored locally.</p></div></article>
+          <article class="workflow-step reveal"><span class="workflow-number">03</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Open one project folder</h3><p>Give Titan the workspace it can inspect and use for project file actions.</p></div></article>
+          <article class="workflow-step reveal"><span class="workflow-number">04</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Review before applying</h3><p>Check the proposed changes, then approve the edits you want to keep.</p></div></article>
         </div>
       </div>
     </section>
 
     <section class="compatibility-section wrap" id="compatibility">
       <div class="section-heading reveal">
-        <div><h2>Clear support.<br><em>No guessing.</em></h2></div>
-        <p>We list the platforms and capabilities backed by real builds. Availability is read from the published release manifest, not estimated or promised in advance.</p>
+        <div><h2>Know what's ready<br><em>before you download.</em></h2></div>
+        <p>Every architecture has its own build. This list reflects published packages, not planned targets or guessed compatibility.</p>
       </div>
       <div class="compatibility-grid reveal">
         <div class="compatibility-panel">
@@ -307,53 +340,53 @@
 
     <section class="privacy-section wrap" id="privacy">
       <div class="privacy-layout reveal">
-        <div class="privacy-copy"><h2>Private where<br><em>it matters.</em></h2><p>Titan is built around local inference, selected project folders and visible actions. You decide what workspace the agent can access, and you can see which model and backend are running.</p><div class="privacy-callout"><span class="privacy-lock">⌑</span><div><b>Your folders. Your decision.</b><small>Project access starts with the folder you choose.</small></div></div></div>
+        <div class="privacy-copy"><h2>Your folders.<br><em>Your say.</em></h2><p>Titan’s local model runtime and project tools work from the desktop app. You choose the folder it can use, see which backend is active, and decide which proposed changes to approve.</p><div class="privacy-callout"><span class="privacy-callout-label">ACCESS SCOPE</span><div><b>Start with one folder.</b><small>Titan does not need access to your entire drive.</small></div></div></div>
         <div class="privacy-details">
-          <div class="privacy-detail"><span>01</span><div><b>Local inference</b><p>Your prompts are processed by the local model runtime on your computer.</p></div><i>↗</i></div>
-          <div class="privacy-detail"><span>02</span><div><b>Scoped project access</b><p>Titan works with the folders you explicitly open, not your entire drive.</p></div><i>↗</i></div>
-          <div class="privacy-detail"><span>03</span><div><b>Approval before edits</b><p>Writing, renaming and deleting project files requires your approval.</p></div><i>↗</i></div>
-          <div class="privacy-detail"><span>04</span><div><b>Runtime transparency</b><p>See which model and inference backend are actually active.</p></div><i>↗</i></div>
+          <div class="privacy-detail"><span>01</span><div><b>Your prompts, local model</b><p>Inference runs through the local model runtime on your computer.</p></div><small>LOCAL</small></div>
+          <div class="privacy-detail"><span>02</span><div><b>One folder at a time</b><p>Titan works inside the project folder you open, not your whole drive.</p></div><small>SCOPED</small></div>
+          <div class="privacy-detail"><span>03</span><div><b>Approval before file changes</b><p>Writes, renames and deletions require your approval.</p></div><small>REVIEW</small></div>
+          <div class="privacy-detail"><span>04</span><div><b>Know which runtime is active</b><p>Check the model and inference backend used for the current session.</p></div><small>VISIBLE</small></div>
         </div>
       </div>
     </section>
 
     <section class="faq-section wrap" id="faq">
       <div class="section-heading reveal">
-        <div><h2>The practical details,<br><em>up front.</em></h2></div>
-        <p>Local AI should be understandable before you install it. Here are the details that matter.</p>
+        <div><h2>Good questions.<br><em>Straight answers.</em></h2></div>
+        <p>What runs locally, what the app can access, and which installers are actually ready.</p>
       </div>
       <div class="faq-list reveal">
         <details>
           <summary>Does this website run AI?</summary>
-          <p>No. This page checks basic operating-system and processor hints, reads the published release manifest and links to verified installers. The AI model runs inside the installed desktop app.</p>
+          <p>No. The website detects your platform, reads the release manifest and links to verified installers. Your GGUF model runs in the installed desktop app.</p>
         </details>
         <details>
           <summary>Can I use Titan offline?</summary>
-          <p>Once Titan and a compatible GGUF model are on your computer, local inference does not need a Titan cloud AI service. You still need internet access to visit this site or download installers and models.</p>
+          <p>Yes, for local inference. After you install Titan and have a compatible GGUF model on your computer, the model runs locally without a Titan cloud AI service. You still need internet access to download the app or model files.</p>
         </details>
         <details>
-          <summary>Is GPU acceleration included?</summary>
-          <p>It depends on the platform build and your hardware. Titan can use Vulkan or Metal only when the matching runtime is bundled and a usable GPU is detected. Otherwise it uses the CPU fallback and reports the active backend in the app.</p>
+          <summary>Does Titan use my GPU?</summary>
+          <p>It depends on the package and your GPU. Titan uses Vulkan or Metal only when the matching runtime is included and a usable device is detected. Otherwise, it falls back to CPU inference and reports the active backend.</p>
         </details>
         <details>
           <summary>Can Titan run terminal commands?</summary>
-          <p>Not in this release. Titan has project and file tools, but it does not expose a general-purpose shell or terminal executor. Those tools are scoped to your selected folder; file writes, renames and deletes require approval.</p>
+          <p>No. This release provides project and file tools, not a general-purpose shell. Those tools are scoped to the folder you open, and file writes, renames and deletes require approval.</p>
         </details>
         <details>
-          <summary>Can I install it on 32-bit Windows?</summary>
-          <p>Yes. Windows x86 has its own 32-bit application and llama.cpp runtime. It is a separate build, not a renamed 64-bit installer. Smaller GGUF models are recommended because 32-bit processes have less address space.</p>
+          <summary>Is there a Windows 32-bit build?</summary>
+          <p>Yes. Windows x86 has a separate 32-bit installer and runtime — it is not a relabelled 64-bit app. Smaller GGUF models are recommended because 32-bit processes have less address space.</p>
         </details>
         <details>
-          <summary>Which desktop operating systems are supported?</summary>
-          <p>The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel. Apple Silicon ARM64 support is coming soon. Linux 32-bit packages are not included. Android and iOS are not part of this desktop release.</p>
+          <summary>Which desktop platforms are available?</summary>
+          <p>Current desktop builds are available for Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel. Apple Silicon ARM64 is coming soon. Linux 32-bit, Android and iOS are not included in this release.</p>
         </details>
       </div>
     </section>
 
     <section class="closing-section wrap reveal">
       <div class="closing-mark"><img src="titan-mark.svg" alt=""></div>
-      <div class="closing-copy"><h2>Your machine.<br><em>Your models. Your work.</em></h2><p>Find the installer made for your device. Downloads appear only when the matching build is verified.</p></div>
-      <a class="button button-primary" href="#platforms">Find my build <span aria-hidden="true">↑</span></a>
+      <div class="closing-copy"><h2>Bring your model.<br><em>Start with a project.</em></h2><p>Choose the build for your device and keep your work in a folder you control.</p></div>
+      <a class="button button-primary" href="#platforms">Get Titan <span aria-hidden="true">↑</span></a>
     </section>
   </main>
 
