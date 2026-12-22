@@ -35,6 +35,7 @@ struct AppState {
     download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
     generations: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>>,
     local_discovered_models: Mutex<HashMap<String, LocalModelDiscovery>>,
+    pending_project_changes: Mutex<HashMap<String, StagedProjectChange>>,
 }
 struct RuntimeProcess {
     child: Option<Child>,
@@ -59,6 +60,15 @@ struct ModelTransfer {
     file: fs::File,
     expected_bytes: u64,
     written_bytes: u64,
+}
+
+#[derive(Clone)]
+struct StagedProjectChange {
+    project_root: PathBuf,
+    relative_path: PathBuf,
+    content: String,
+    content_sha256: String,
+    original_sha256: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -633,6 +643,54 @@ fn checked_target(root: &Path, relative: &Path, allow_missing: bool) -> Result<P
         Ok(canonical)
     } else if allow_missing { Ok(target) } else { Err("Project file does not exist.".into()) }
 }
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+}
+
+// Resolve an existing or new file without creating parent folders. Staging must have
+// no project side-effects until the user approves the exact contents.
+fn checked_target_readonly(root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let root = root.canonicalize().map_err(|error| format!("Project root is unavailable: {error}"))?;
+    let parts: Vec<_> = relative.components().filter_map(|component| match component {
+        Component::Normal(value) => Some(value.to_os_string()),
+        _ => None,
+    }).collect();
+    if parts.is_empty() { return Err("Empty project path rejected.".into()); }
+    let mut parent = root.clone();
+    for part in parts.iter().take(parts.len() - 1) {
+        let next = parent.join(part);
+        let metadata = fs::symlink_metadata(&next)
+            .map_err(|_| "The destination folder must already exist before staging a file change.".to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err("Project paths cannot cross symbolic links.".into());
+        }
+        let canonical = next.canonicalize().map_err(|error| error.to_string())?;
+        if !canonical.starts_with(&root) || !canonical.is_dir() {
+            return Err("Project path crosses an invalid folder or symbolic link.".into());
+        }
+        parent = canonical;
+    }
+    let target = parent.join(parts.last().unwrap());
+    match fs::symlink_metadata(&target) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() {
+                return Err("Symbolic-link targets cannot be edited through project approval.".into());
+            }
+            if metadata.is_dir() {
+                return Err("This operation expects a file, not a directory.".into());
+            }
+            let canonical = target.canonicalize().map_err(|error| error.to_string())?;
+            if !canonical.starts_with(&root) {
+                return Err("Project path escapes the selected root.".into());
+            }
+            Ok(canonical)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(target),
+        Err(error) => Err(format!("Could not inspect project destination: {error}")),
+    }
+}
+
 fn checked_directory_target(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let parts: Vec<_> = relative.components().filter_map(|c| match c { Component::Normal(v) => Some(v.to_os_string()), _ => None }).collect();
@@ -848,6 +906,140 @@ fn project_search(query: String, state: State<'_, AppState>) -> Result<Vec<Value
     }
     Ok(matches)
 }
+#[tauri::command]
+fn project_stage_write_file(
+    path: String,
+    content: String,
+    create_only: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    if content.len() > 2_000_000 {
+        return Err("Proposed file content exceeds the 2 MB safety limit.".into());
+    }
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    let relative = safe_relative(&path)?;
+    if !is_text_file_path(&relative) {
+        return Err("Binary files cannot be staged as text. Choose a text/source/configuration file instead.".into());
+    }
+    let target = checked_target_readonly(&root, &relative)?;
+    if create_only.unwrap_or(false) && target.exists() {
+        return Err("A file already exists at this path. Use an edit operation to review a replacement.".into());
+    }
+    let (old_content, original_sha256) = if target.exists() {
+        let metadata = fs::metadata(&target).map_err(|error| error.to_string())?;
+        if metadata.len() > MAX_TEXT_FILE {
+            return Err("The existing file is larger than the 1 MB review limit; it cannot be safely previewed.".into());
+        }
+        let bytes = fs::read(&target).map_err(|error| format!("Could not read the current file before staging: {error}"))?;
+        let old_content = String::from_utf8(bytes.clone())
+            .map_err(|_| "Binary files cannot be staged as text.".to_string())?;
+        (old_content, Some(sha256_hex(&bytes)))
+    } else {
+        (String::new(), None)
+    };
+    let is_new_file = original_sha256.is_none();
+    let content_sha256 = sha256_hex(content.as_bytes());
+    let operation_id = Uuid::new_v4().to_string();
+    let staged = StagedProjectChange {
+        project_root: root,
+        relative_path: relative,
+        content: content.clone(),
+        content_sha256: content_sha256.clone(),
+        original_sha256: original_sha256.clone(),
+    };
+    let mut pending = state.pending_project_changes.lock()
+        .map_err(|_| "Project approval state lock failed".to_string())?;
+    if pending.len() >= 8 {
+        return Err("Too many unreviewed project changes are pending. Approve or reject one before staging another.".into());
+    }
+    pending.insert(operation_id.clone(), staged);
+    Ok(serde_json::json!({
+        "operationId": operation_id,
+        "path": path,
+        "oldContent": old_content,
+        "newContent": content,
+        "sha256": content_sha256,
+        "originalSha256": original_sha256,
+        "isNewFile": is_new_file
+    }))
+}
+
+#[tauri::command]
+fn project_discard_staged_write(operation_id: String, state: State<'_, AppState>) -> Result<bool, String> {
+    let mut pending = state.pending_project_changes.lock()
+        .map_err(|_| "Project approval state lock failed".to_string())?;
+    Ok(pending.remove(&operation_id).is_some())
+}
+
+#[tauri::command]
+fn project_apply_staged_write(
+    operation_id: String,
+    approved_sha256: String,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    // Removing the proposal before applying prevents an operation ID from being replayed.
+    let staged = state.pending_project_changes.lock()
+        .map_err(|_| "Project approval state lock failed".to_string())?
+        .remove(&operation_id)
+        .ok_or("This project change is no longer pending. Stage it again for review.")?;
+    let actual_sha256 = sha256_hex(staged.content.as_bytes());
+    if approved_sha256 != staged.content_sha256 || actual_sha256 != staged.content_sha256 {
+        return Err("Approval hash does not match the exact proposed file contents. No file was changed.".into());
+    }
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    if root != staged.project_root {
+        return Err("The active project changed after review. Reopen the original project and stage the change again.".into());
+    }
+    let target = checked_target_readonly(&root, &staged.relative_path)?;
+    let current_hash = if target.exists() {
+        let bytes = fs::read(&target).map_err(|error| format!("Could not recheck the current file: {error}"))?;
+        Some(sha256_hex(&bytes))
+    } else {
+        None
+    };
+    if current_hash != staged.original_sha256 {
+        return Err("The original file changed after review. Titan refused to overwrite it; stage a fresh proposal.".into());
+    }
+    let backup = if target.exists() {
+        Some(backup_file(&root, &target, "approved-edit")?)
+    } else {
+        None
+    };
+    let temp = target.with_extension(format!("titan-approved-{}", Uuid::new_v4()));
+    {
+        let mut file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+        file.write_all(staged.content.as_bytes()).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
+    if target.exists() {
+        let displaced = target.with_extension(format!("titan-old-{}", Uuid::new_v4()));
+        fs::rename(&target, &displaced).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            format!("Could not stage the original file for replacement: {error}")
+        })?;
+        if let Err(error) = fs::rename(&temp, &target) {
+            let restore = fs::rename(&displaced, &target);
+            let _ = fs::remove_file(&temp);
+            return Err(match restore {
+                Ok(()) => format!("Could not apply the approved change; the original was restored: {error}"),
+                Err(restore_error) => format!("Apply failed ({error}) and rollback failed ({restore_error}); the backup remains in .titan-backups."),
+            });
+        }
+        let _ = fs::remove_file(&displaced);
+    } else {
+        fs::rename(&temp, &target).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            error.to_string()
+        })?;
+    }
+    Ok(serde_json::json!({
+        "written": staged.relative_path.to_string_lossy(),
+        "bytes": staged.content.len(),
+        "sha256": staged.content_sha256,
+        "backup": backup.map(|path| path.to_string_lossy().to_string())
+    }))
+}
+
 #[tauri::command]
 fn project_write_file(path: String, content: String, state: State<'_, AppState>) -> Result<Value, String> {
     if content.len() > 2_000_000 { return Err("File content exceeds the 2 MB safety limit.".into()); }
@@ -2373,7 +2565,8 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
-            project_write_file, project_rename_file, project_delete_file, project_create_folder,
+            project_write_file, project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
+            project_rename_file, project_delete_file, project_create_folder,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
@@ -2463,6 +2656,12 @@ Shared Memory: 8,136 MB
         fs::write(&invalid, b"<!DOCTYPE html>").unwrap();
         assert!(verify_gguf_magic(&invalid).is_err());
         let _ = fs::remove_file(&invalid);
+    }
+
+    #[test]
+    fn staged_change_sha256_is_stable_and_content_sensitive() {
+        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_ne!(sha256_hex(b"approved"), sha256_hex(b"tampered"));
     }
 
     #[test]

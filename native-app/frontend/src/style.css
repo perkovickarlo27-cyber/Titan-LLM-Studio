@@ -1216,3 +1216,34 @@ body{background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",system-u
 @media(max-width:850px){.sidebar{width:76px;padding-inline:9px}.main{margin-left:76px}.dashboard-grid{padding-inline:22px}.page-heading{padding-inline:22px}.topbar{padding-inline:22px}}
 @media(max-width:700px){.chat-shell{padding:25px 15px 20px}.chat-heading{align-items:flex-start;gap:12px}.chat-heading h1{font-size:27px}.page-heading{padding:30px 16px 18px}.dashboard-grid{grid-template-columns:1fr;padding:8px 16px 34px}.dashboard-primary{min-height:230px}.dashboard-card{padding:19px}.topbar{padding-inline:15px}.top-actions{gap:7px}.effort-control{max-width:100%}.effort-control select{min-width:118px}}
 @media(prefers-reduced-motion:reduce){.view.active,.dashboard-primary:after,.os-intro-title,.os-intro-logo,.os-intro-kicker,.os-intro-caption,.os-intro-progress i{animation:none!important}.os-intro-title,.os-intro-logo,.os-intro-kicker,.os-intro-caption{opacity:1;transform:none}.nav,.button,.mini-tool,.suggestions button,.model-item,.composer{transition:none!important}}
+
+
+/* Hash-bound project change review: current and proposed content stay local. */
+.project-change-review{width:min(1120px,calc(100vw - 36px));max-width:1120px;max-height:calc(100vh - 36px);margin:auto;padding:0;border:1px solid #d7d7d1;border-radius:16px;background:#fbfbf9;color:#181818;box-shadow:0 24px 90px rgba(0,0,0,.28);overflow:hidden}
+.project-change-review::backdrop{background:rgba(12,12,12,.58);backdrop-filter:blur(3px)}
+.project-review-head{padding:25px 28px 18px;border-bottom:1px solid #e4e4df}
+.project-review-head h2{margin:8px 0 5px;font-size:22px;letter-spacing:-.045em;color:#161616}
+.project-review-head p{margin:0;color:#666;font-size:12px;line-height:1.6}
+.project-review-meta{margin-top:13px;padding:9px 11px;border:1px solid #e3e3de;border-radius:8px;background:#f2f2ef;color:#565650;font:10px/1.6 'DM Mono',monospace;overflow-wrap:anywhere}
+.project-review-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:16px 18px}
+.project-review-columns section{min-width:0;border:1px solid #e2e2dc;border-radius:10px;background:#fff;overflow:hidden}
+.project-review-columns header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 13px;border-bottom:1px solid #e9e9e4;color:#363632;font-size:11px}
+.project-review-columns header span{color:#898982;font:9px 'DM Mono',monospace}
+.project-review-columns pre{margin:0;padding:14px;max-height:min(48vh,560px);min-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;color:#343430;background:#f7f7f4;font:10px/1.7 'DM Mono',monospace}
+.project-review-columns section:nth-child(2) header{background:#f1f1ed}
+.project-review-actions{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:14px 20px 18px;border-top:1px solid #e4e4df;background:#f4f4f1}
+.project-review-actions>span{color:#77776f;font-size:10px;line-height:1.5}
+.project-review-actions>div{display:flex;gap:8px;flex-shrink:0}
+.project-review-actions .button.primary{background:#171717;border-color:#171717;box-shadow:none}
+.project-review-actions .button.primary:hover{background:#333;border-color:#333}
+.project-review-actions .button.secondary{background:#fff;border-color:#d6d6d0;color:#363632}
+body[data-theme="dark"] .project-change-review{background:#1d1d1b;color:#f2f2ee;border-color:#44443f}
+body[data-theme="dark"] .project-review-head{border-bottom-color:#3c3c37}
+body[data-theme="dark"] .project-review-head h2{color:#f2f2ee}
+body[data-theme="dark"] .project-review-head p,body[data-theme="dark"] .project-review-actions>span{color:#b3b3ac}
+body[data-theme="dark"] .project-review-meta,body[data-theme="dark"] .project-review-actions{background:#262623;border-color:#41413b;color:#d2d2ca}
+body[data-theme="dark"] .project-review-columns section{background:#22221f;border-color:#41413b}
+body[data-theme="dark"] .project-review-columns header{background:#292925;border-color:#41413b;color:#eeeeea}
+body[data-theme="dark"] .project-review-columns pre{background:#181817;color:#e0e0d9}
+body[data-theme="dark"] .project-review-actions .button.secondary{background:#30302c;color:#f0f0eb;border-color:#4a4a43}
+@media(max-width:700px){.project-review-columns{grid-template-columns:1fr}.project-review-columns pre{max-height:30vh;min-height:120px}.project-review-head{padding:20px 18px 15px}.project-review-actions{align-items:stretch;flex-direction:column}.project-review-actions>div{justify-content:flex-end}}

@@ -134,7 +134,7 @@ function renderShell(){
     <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
     <div class="tool-catalog" id="tool-catalog">
       <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
-      <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Write actual files in the selected project, with confirmation and backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
+      <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Review proposed contents side by side, approve the exact hash-bound change and retain backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
       <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU device inventory and the actual inference-backend status.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Hugging Face model discovery</b><p>Search public GGUF repositories and inspect their real model files without an API key.</p></div><span class="tool-state">PUBLIC HUB</span></article>
       <article class="tool-row"><div><b>Local memory</b><p>Save and retrieve facts in Titan's local application profile.</p></div><span class="tool-state">AVAILABLE</span></article>
@@ -150,7 +150,24 @@ function renderShell(){
     </div>
   </section>
 
-  </main><div id="toast" class="toast" role="status"></div>`;
+  </main>
+  <dialog id="project-change-review" class="project-change-review" aria-labelledby="project-review-title" aria-describedby="project-review-description">
+    <div class="project-review-head">
+      <span class="eyebrow">PROJECT CHANGE REVIEW</span>
+      <h2 id="project-review-title">Review proposed change</h2>
+      <p id="project-review-description">Nothing is written until you approve this exact proposal.</p>
+      <div id="project-review-meta" class="project-review-meta"></div>
+    </div>
+    <div class="project-review-columns">
+      <section><header><b>Current file</b><span id="project-review-before-size"></span></header><pre id="project-review-before"></pre></section>
+      <section><header><b>Proposed change</b><span id="project-review-after-size"></span></header><pre id="project-review-after"></pre></section>
+    </div>
+    <footer class="project-review-actions">
+      <span>Approval is tied to this file path and SHA-256 content.</span>
+      <div><button class="button secondary" id="project-review-reject" type="button">Reject</button><button class="button primary" id="project-review-approve" type="button">Approve &amp; apply</button></div>
+    </footer>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>`;
   $('intro-skip')?.addEventListener('click',()=>dismissIntro('home'));
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('home');});
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
@@ -756,9 +773,9 @@ async function saveProjectFile(){
   if(!state.selectedProjectFile||!state.projectFileEditing)return;
   const path=state.selectedProjectFile;
   const content=$('preview-editor').value;
-  if(!confirm('Save the edited contents to '+path+'? Titan keeps a backup of the previous file.'))return;
   try{
-    await invoke('project_write_file',{path,content});
+    const result=await stageAndReviewProjectWrite(path,content,false);
+    if(result?.status==='cancelled')return;
     state.selectedProjectContent=content;
     state.projectFileEditing=false;
     $('preview-content').textContent=content;
@@ -768,7 +785,7 @@ async function saveProjectFile(){
     $('edit-project-file').hidden=false;
     $('save-project-file').hidden=true;
     await refreshProject();
-    toast('Project file saved with a backup of the previous version.');
+    toast('Approved change applied. A backup of the previous version was retained.');
   }catch(error){toast(String(error));}
 }
 async function renameProjectFile(){
@@ -813,13 +830,13 @@ async function createProjectFile(){
   if(!state.projectOpen)return;
   const path=prompt('New file path relative to the opened project:', 'src/new-file.ts');
   if(!path)return;
-  if(!confirm('Create '+path+' in the selected project?'))return;
   try{
-    await invoke('project_write_file',{path,content:''});
+    const result=await stageAndReviewProjectWrite(path,'',true);
+    if(result?.status==='cancelled')return;
     await refreshProject();
     await previewFile(path);
     editProjectFile();
-    toast('New file created. Add its contents and press Save.');
+    toast('Approved new file created. Add its contents and review the next save.');
   }catch(error){toast(String(error));}
 }
 async function createProjectFolder(){
@@ -1043,7 +1060,7 @@ PROJECT SAFETY:
 - All project paths are relative to the folder explicitly selected by the user.
 - Never try to escape the selected root.
 - Never call arbitrary shell commands; no generic shell tool is available.
-- Ask no permission to read the already-opened project, but rely on the native file-write confirmation before changing it.
+- Ask no permission to read the already-opened project, but use the native side-by-side review and hash-bound approval before applying each file change.
 - Do not create meaningless .txt files. Choose sensible source, config, test, documentation or asset extensions.
 - Never silently delete user files.
 - Keep user prompts, local files and model weights on the device. Public Hugging Face metadata and public model files are fetched from Hugging Face; prompts and project contents are not sent there.
@@ -1190,8 +1207,71 @@ async function runAgentLoop(userText){
     throw error;
   }
 }
-async function executeTool(name,args){const writes=['project_create_file','project_edit_file','project_rename_file','project_delete_file','project_create_folder'];if(writes.includes(name)){const summary=({ 'project_create_file':`Create ${args.path}?`,'project_edit_file':`Replace the contents of ${args.path}?`,'project_rename_file':`Rename ${args.from} → ${args.to}?`,'project_delete_file':`Move ${args.path} to Titan backup (not permanently delete)?`,'project_create_folder':`Create folder ${args.path}?`})[name];if(!state.projectOpen)throw new Error('Open a project folder first.');if(!confirm(`Titan wants to change your project:\n\n${summary}\n\nContinue?`))return {status:'cancelled',message:'The user declined this file operation.'};}
- switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':case 'project_edit_file':return await invoke('project_write_file',{path:args.path,content:args.content});case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'local_model_discover':return await scanLocalModels();
+function reviewProjectChange(change){
+  return new Promise(resolve=>{
+    const dialog=$('project-change-review');
+    if(!dialog||dialog.open){resolve(false);return;}
+    const before=String(change.oldContent||'');
+    const after=String(change.newContent||'');
+    const beforeLines=before.length?before.split(String.fromCharCode(10)).length:0;
+    const afterLines=after.length?after.split(String.fromCharCode(10)).length:0;
+    $('project-review-title').textContent=change.isNewFile?'Review new file':'Review file changes';
+    $('project-review-description').textContent='Review both versions. Titan will apply only the content whose SHA-256 approval you accept.';
+    $('project-review-meta').textContent=`${change.path} · ${change.isNewFile?'NEW FILE':'FILE UPDATE'} · SHA-256 ${change.sha256}`;
+    $('project-review-before-size').textContent=`${beforeLines} lines`;
+    $('project-review-after-size').textContent=`${afterLines} lines`;
+    $('project-review-before').textContent=before||'(File does not exist yet or is empty.)';
+    $('project-review-after').textContent=after||'(Empty file.)';
+    const approve=$('project-review-approve');
+    const reject=$('project-review-reject');
+    let settled=false;
+    const finish=accepted=>{
+      if(settled)return;
+      settled=true;
+      approve.onclick=null;
+      reject.onclick=null;
+      dialog.oncancel=null;
+      if(dialog.open)dialog.close();
+      resolve(accepted);
+    };
+    approve.onclick=()=>finish(true);
+    reject.onclick=()=>finish(false);
+    dialog.oncancel=event=>{event.preventDefault();finish(false);};
+    try{dialog.showModal();reject.focus();}catch(error){finish(false);toast(String(error));}
+  });
+}
+async function stageAndReviewProjectWrite(path,content,createOnly=false){
+  if(!state.projectOpen)throw new Error('Open a project folder first.');
+  if(typeof path!=='string'||!path.trim()||typeof content!=='string')throw new Error('A valid project path and text content are required.');
+  const staged=await invoke('project_stage_write_file',{path,content,createOnly});
+  const approved=await reviewProjectChange(staged);
+  if(!approved){
+    await invoke('project_discard_staged_write',{operationId:staged.operationId});
+    return {status:'cancelled',message:'The user rejected the proposed project change.'};
+  }
+  try{
+    const result=await invoke('project_apply_staged_write',{operationId:staged.operationId,approvedSha256:staged.sha256});
+    await refreshProject();
+    if(state.selectedProjectFile===path)await previewFile(path);
+    return result;
+  }catch(error){
+    try{await invoke('project_discard_staged_write',{operationId:staged.operationId});}catch{}
+    throw error;
+  }
+}
+async function executeTool(name,args){
+  const confirmOnly=['project_rename_file','project_delete_file','project_create_folder'];
+  if(confirmOnly.includes(name)){
+    const summary=({
+      'project_rename_file':`Rename ${args.from} → ${args.to}?`,
+      'project_delete_file':`Move ${args.path} to Titan backup (not permanently delete)?`,
+      'project_create_folder':`Create folder ${args.path}?`
+    })[name];
+    if(!state.projectOpen)throw new Error('Open a project folder first.');
+    if(!confirm(`Titan wants to change your project:\\n\\n${summary}\\n\\nContinue?`))
+      return {status:'cancelled',message:'The user declined this file operation.'};
+  }
+ switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':return await stageAndReviewProjectWrite(args.path,args.content,true);case 'project_edit_file':return await stageAndReviewProjectWrite(args.path,args.content,false);case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'local_model_discover':return await scanLocalModels();
  case 'local_model_import':{
    const id=String(args.discovery_id||'');
    const model=state.localModels.find(item=>item.id===id);
