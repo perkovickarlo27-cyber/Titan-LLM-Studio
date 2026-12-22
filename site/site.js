@@ -184,6 +184,8 @@ async function init() {
   }
 
   $('download-state').dataset.version = manifest.version || '';
+  const compatibilityVersion = $('compatibility-version');
+  if (compatibilityVersion) compatibilityVersion.textContent = String(manifest.version || 'UNRELEASED').replace(/^3\\.0\\.0-/i, '').toUpperCase();
   const releaseVersion = $('release-version');
   const releaseChannel = $('release-channel');
   if (releaseVersion) releaseVersion.textContent = `VERSION ${String(manifest.version || 'UNRELEASED').toUpperCase()}`;
