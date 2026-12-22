@@ -376,6 +376,8 @@ test('hardware profile access follows the native camelCase serialization contrac
   assert.match(frontend, /hardware\?\.cpuName/);
   assert.match(frontend, /hardware\?\.availableMemoryBytes/);
   assert.match(frontend, /hardware\?\.gpuDevices/);
+  assert.match(frontend, /gpu\.inferenceSupported/);
+  assert.doesNotMatch(frontend, /gpu\.inference_supported/);
   assert.match(frontend, /gpuBackendStatus/);
   assert.doesNotMatch(frontend, /hardware\?\.cpu_name|hardware\?\.available_memory_bytes|hardware\?\.gpu_devices/);
 });

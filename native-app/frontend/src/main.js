@@ -617,7 +617,7 @@ async function loadHardware(){
       rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicatedMemoryBytes?bytes(gpu.dedicatedMemoryBytes):'VRAM unavailable'}`]);
       rows.push([`GPU ${index+1} shared memory`,gpu.sharedMemoryBytes?bytes(gpu.sharedMemoryBytes):'Not reported separately']);
       rows.push([`GPU ${index+1} driver / detection`,`${gpu.driverVersion||'Driver unknown'} · ${gpu.detectionMethod}`]);
-      rows.push([`GPU ${index+1} inference`,gpu.inference_supported?'Backend supported':'Detected only · no GPU inference in this build']);
+      rows.push([`GPU ${index+1} inference`,gpu.inferenceSupported?'Backend supported':'Detected only · no GPU inference in this build']);
     }
     if(!(h.gpuDevices||[]).length)rows.push(['GPU inventory','No GPU device could be enumerated by the operating system']);
     $('hardware-details').innerHTML=rows.map(([key,value])=>`<div class="hw-row"><span>${esc(key)}</span><b>${esc(value)}</b></div>`).join('');
