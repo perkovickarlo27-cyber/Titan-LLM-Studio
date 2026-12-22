@@ -2849,6 +2849,45 @@ Shared Memory: 8,136 MB
     }
 
     #[test]
+    fn backup_file_creates_unique_sessions_that_list_with_matching_sha256() {
+        let root = std::env::temp_dir().join(format!("titan-backup-test-{}", Uuid::new_v4()));
+        let source = root.join("src").join("main.rs");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, b"before").unwrap();
+
+        let first = backup_file(&root, &source, "edit").unwrap();
+        fs::write(&source, b"after").unwrap();
+        let second = backup_file(&root, &source, "edit").unwrap();
+        assert_ne!(first, second);
+
+        let backup_root = root.join(".titan-backups");
+        for (backup, expected) in [(first, b"before".as_slice()), (second, b"after".as_slice())] {
+            let backup_id = backup.strip_prefix(&backup_root).unwrap().to_string_lossy().replace('\\', "/");
+            let (session, source_relative, timestamp_ms) = backup_relative_parts(&backup_id).unwrap();
+            assert_eq!(source_relative, PathBuf::from("src/main.rs"));
+            let session_root = backup_root.join(&session);
+            let mut listed = Vec::new();
+            let mut hashed_bytes = 0u64;
+            collect_backup_files(
+                &backup_root,
+                &session_root,
+                &session_root,
+                &session,
+                timestamp_ms,
+                &mut listed,
+                &mut hashed_bytes,
+                0,
+            ).unwrap();
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0]["sourcePath"], "src/main.rs");
+            assert_eq!(listed[0]["sha256"], sha256_hex(expected));
+            assert_eq!(listed[0]["restorable"], true);
+        }
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn backup_identifiers_are_project_relative_and_include_the_original_path() {
         let (session, source, timestamp) = backup_relative_parts("1766469000000-approved-edit/src/main.rs").unwrap();
         assert_eq!(session, "1766469000000-approved-edit");
