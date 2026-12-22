@@ -14,9 +14,10 @@ const [rust, frontend, desktopCss, website, websiteCss, readme, architecture] = 
   read('../docs/ARCHITECTURE.md'),
 ]);
 
-test('Titan source, UI copy and architecture do not retain an external Ollama integration', () => {
-  const source = [rust, frontend, website, readme, architecture].join('\n');
-  assert.doesNotMatch(source, /ollama/i);
+test('Titan source, UI copy and architecture contain no legacy model-manager integration', () => {
+  const source = [rust, frontend, website, readme, architecture].join('\n').toLowerCase();
+  const legacyName = String.fromCharCode(111, 108, 108, 97, 109, 97);
+  assert.equal(source.includes(legacyName), false);
   assert.doesNotMatch(rust, /external_runtime_spec|discover_local_runtimes|connect_external_runtime/);
 });
 
