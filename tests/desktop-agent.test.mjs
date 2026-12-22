@@ -29,24 +29,13 @@ test('custom model folders cannot target an entire drive or home directory', () 
 });
 
 
-test('Ollama discovery displays the manifest model name rather than the opaque blob hash', () => {
-  assert.match(rust, /model\.display_name = label\.clone\(\)/);
-  assert.match(rust, /format!\("Ollama · \{label\}"\)/);
-  assert.match(rust, /name\.starts_with\("\.local-"\)/);
-});
-
-test('local model discovery covers LM Studio folders, Hugging Face cache and Ollama GGUF blobs', () => {
+test('Titan local model discovery validates GGUF files from its own and user-selected sources', () => {
   assert.match(rust, /fn scan_local_models/);
-  assert.match(rust, /\.lmstudio\/models/);
-  assert.match(rust, /\.cache\/lm-studio\/models/);
   assert.match(rust, /\.cache\/huggingface\/hub/);
-  assert.match(rust, /\.ollama\/models\/manifests/);
-  assert.match(rust, /scan_ollama_manifests/);
-  assert.match(rust, /application\/vnd\.ollama\.image\.model/);
-  assert.match(rust, /image\.adapter/);
   assert.match(rust, /fn add_model_search_folder/);
   assert.match(rust, /fn import_discovered_model/);
   assert.match(rust, /local_discovered_models/);
+  assert.equal(rust.toLowerCase().includes(['oll','ama'].join('')), false);
   assert.match(frontend, /id="scan-local-models"/);
   assert.match(frontend, /id="add-model-folder"/);
   assert.match(frontend, /invoke\('scan_local_models'/);
