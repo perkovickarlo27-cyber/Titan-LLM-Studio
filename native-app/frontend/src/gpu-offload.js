@@ -97,3 +97,10 @@ export function chooseGpuOffload({
     reserveBytes
   };
 }
+
+export function isGpuRuntimeStartupError(error){
+  const message=String(error?.message??error??'');
+  const mentionsGpuBackend=/(?:Vulkan|Metal|GPU backend|GPU runtime)/i.test(message);
+  const indicatesStartupFailure=/(?:runtime|backend|driver|device|memory|allocat|initiali|health|ready|start|enumerat|supported)/i.test(message);
+  return mentionsGpuBackend&&indicatesStartupFailure;
+}

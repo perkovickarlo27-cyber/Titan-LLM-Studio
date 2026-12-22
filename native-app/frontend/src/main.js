@@ -4,7 +4,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
-import { chooseGpuOffload } from './gpu-offload.js';
+import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import './style.css';
 
@@ -743,17 +743,32 @@ async function loadModel(automatic=false){
     if(gpuDecision.error)throw new Error(gpuDecision.error);
     $('runtime-status').textContent='Starting the local llama.cpp runtime and loading the model…';
     $('load-model').disabled=true;
-    const result=await invoke('start_runtime',{
+    const runtimeArgs={
       modelFile:state.selectedModel,
       contextSize:context,
       gpuLayers:gpuDecision.gpuLayers,
       threads:Number($('threads').value)
-    });
-    state.gpuLayers=gpuDecision.gpuLayers;
+    };
+    let result;
+    let effectiveGpuDecision=gpuDecision;
+    try{
+      result=await invoke('start_runtime',runtimeArgs);
+    }catch(startError){
+      const autoSelected=$('gpu-offload')?.value==='auto';
+      if(gpuDecision.mode!=='gpu'||!autoSelected||!isGpuRuntimeStartupError(startError))throw startError;
+      $('runtime-status').textContent='GPU runtime failed to initialize. Retrying with the CPU runtime…';
+      effectiveGpuDecision={
+        mode:'cpu',
+        gpuLayers:0,
+        message:`GPU startup failed (${String(startError.message||startError)}). Titan retried with CPU fallback.`
+      };
+      result=await invoke('start_runtime',{...runtimeArgs,gpuLayers:0});
+    }
+    state.gpuLayers=effectiveGpuDecision.gpuLayers;
     state.loaded=true;
     
     localStorage.setItem('titan-last-model',state.selectedModel);
-    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(gpuDecision)}`;
+    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
     $('side-dot').classList.add('live');
     $('side-runtime').textContent='Runtime ready';
     $('composer-model').textContent=result.model_name;

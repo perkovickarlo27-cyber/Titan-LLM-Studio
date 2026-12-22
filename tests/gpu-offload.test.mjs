@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseGpuOffload } from '../native-app/frontend/src/gpu-offload.js';
+import { chooseGpuOffload, isGpuRuntimeStartupError } from '../native-app/frontend/src/gpu-offload.js';
 
 const gib=1024*1024*1024;
 const gpu=(overrides={})=>({
@@ -106,4 +106,13 @@ test('dedicated VRAM remains the safety ceiling even when shared memory is large
   assert.equal(decision.mode,'cpu');
   assert.equal(decision.usableBytes,Math.floor(512*1024*1024*0.8));
   assert.match(decision.message,/dedicated VRAM/);
+});
+
+
+test('Auto fallback recognizes GPU runtime startup failures but not ordinary model errors',()=>{
+  assert.equal(isGpuRuntimeStartupError('llama.cpp Vulkan runtime did not become ready'),true);
+  assert.equal(isGpuRuntimeStartupError('Vulkan was requested, but no supported GPU was enumerated'),true);
+  assert.equal(isGpuRuntimeStartupError('Metal runtime failed to allocate GPU memory'),true);
+  assert.equal(isGpuRuntimeStartupError('Model not found in Titan library'),false);
+  assert.equal(isGpuRuntimeStartupError('A model is already connected'),false);
 });
