@@ -45,14 +45,17 @@ Titan must use a GPU runtime only when it enumerates a compatible usable device.
 
 ## Project change approval
 
-The pending implementation PR introduces side-by-side review and hash-bound native approval. Before merging, verify:
+The current source includes side-by-side review and hash-bound native approval. Before merging this implementation, verify:
 - the UI shows the current and proposed contents before any write;
 - reject and Escape discard the staged proposal;
 - apply uses the exact reviewed SHA-256;
 - the native backend rechecks the original file hash and active project root;
 - a changed original file causes a refusal rather than an overwrite;
 - approvals are one-time and backups are preserved;
-- binary files and symlink paths cannot be edited as text.
+- backup history verifies SHA-256, prevents path escape/symlink restore and backs up the current version before restore;
+- binary files and symlink paths cannot be edited as text;
+- GPU offload checks a safe VRAM/shared-memory budget and falls back to CPU when memory is insufficient or unknown;
+- benchmark separates TTFT, prompt processing and generation timing.
 
 Rename, delete and folder creation still require explicit confirmation. Do not describe every operation as a diff review if it is not.
 

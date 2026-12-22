@@ -44,17 +44,18 @@ https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v3.0.0-al
 
 The application must not report GPU inference as active merely because an adapter is detected. It checks whether the bundled runtime enumerates a matching usable device and retains CPU fallback where configured.
 
-## Current implementation branch
+## Newer source features (not in the published alpha.7 installer)
 
-A pending implementation PR adds a native staged file-change approval flow:
-- side-by-side current/proposed file content;
-- per-operation identifier and SHA-256 of the proposed content;
-- backend verification that the approved hash still matches the staged content;
-- recheck of the original file hash before applying;
-- one-time approval token and backup of replaced content;
-- rejection/discard without applying the proposed write.
+The current source branch adds:
+- side-by-side current/proposed file review for creates and edits;
+- one-time native approval token bound to the exact proposal SHA-256, with an original-file hash recheck before applying;
+- backup history with unique sessions, integrity metadata, a bounded hash scan, and restore that verifies the selected backup and backs up the current version first;
+- a benchmark with one warm-up, streamed TTFT, separate prompt/generation throughput and median/p95 latency;
+- a safe Markdown renderer for headings, lists, tables, blockquotes, fenced code and HTTP(S) links, with raw HTML escaped;
+- incremental streaming updates that do not re-render the full chat history for every token;
+- VRAM-aware GPU selection that reserves memory and uses CPU fallback when the estimate is unknown or does not fit.
 
-This work is not included in the published alpha.7 installer. It must pass the PR's frontend, Rust and regression checks before merge/release.
+These features require a later release and are not included in the already-published alpha.7 installers. The implementation PR must pass frontend, Rust and regression checks before merge/release.
 
 ## Not shipped yet
 
