@@ -65,7 +65,7 @@ test('the website keeps strict static-site security headers', () => {
 });
 
 
-test('the hero pairs a focused Titan workspace preview with licensed transparent product PNGs', () => {
+test('the hero pairs a focused Titan workspace preview with licensed transparent product PNGs', async () => {
   assert.match(html, /class="preview-window"/);
   assert.match(html, /class="preview-workspace"/);
   assert.match(html, /class="preview-tool"/);
