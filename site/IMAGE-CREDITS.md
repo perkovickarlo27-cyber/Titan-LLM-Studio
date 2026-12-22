@@ -10,8 +10,8 @@
 
 ## Transparent product PNGs used in the Titan website
 
-- **HP EliteBook 850 G3 laptop cutout** — Techmanprieto, Wikimedia Commons, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Source: https://commons.wikimedia.org/wiki/File:850G3_Transparent_Touchscreen.png. The source PNG is used as an unchanged transparent product image.
-- **AMD Phenom processor die cutout** — Advanced Micro Devices, Inc. (AMD), Wikimedia Commons. Source: https://commons.wikimedia.org/wiki/File:AMD_Phenom_die.png. Used as an accurately labelled processor illustration.
-- **Transparent desktop monitor cutout** — Zzubnik / AGreuet, Wikimedia Commons, public domain. Source: https://commons.wikimedia.org/wiki/File:Computer_monitor_remix_transparent.png. Used as an unchanged transparent product image.
+- **MacBook Pro transparency PNG** — Baryonic Being, derived from a photograph by Jarkko Laine, Wikimedia Commons, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Source: https://commons.wikimedia.org/wiki/File:MacBook_Pro_transparency.png. Transparency was added to the source photograph; the PNG is used as a product cutout.
+- **AMD Phenom processor die PNG** — Advanced Micro Devices, Inc. (AMD), Wikimedia Commons. Source: https://commons.wikimedia.org/wiki/File:AMD_Phenom_die.png. AMD permits publication and commercial use when the image is accurately labelled and AMD is attributed.
+- **Transparent desktop monitor PNG** — Zzubnik / AGreuet, Wikimedia Commons, public domain. Source: https://commons.wikimedia.org/wiki/File:Computer_monitor_remix_transparent.png.
 
-The website displays these original PNG assets with CSS positioning and monochrome presentation; the image files themselves are not redrawn.
+The website uses the original transparent PNG assets with CSS positioning and monochrome presentation; the image files themselves are not redrawn.
