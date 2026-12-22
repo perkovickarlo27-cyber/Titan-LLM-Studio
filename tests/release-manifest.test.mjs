@@ -21,19 +21,13 @@ test('download portal exposes Windows, Linux and macOS desktop targets built by 
   assert.doesNotMatch(workflow, /tauri android build --apk/);
 });
 
-test('download manifest only marks verified HTTPS assets as published and Apple Silicon as coming soon', () => {
+test('download manifest exposes verified assets and publishes both macOS architectures', () => {
   for (const [key, asset] of Object.entries(manifest.assets)) {
     if (asset.status === 'published') {
       assert.match(asset.url, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//);
       assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
       assert.ok(asset.name);
       assert.ok(asset.size);
-    } else if (asset.status === 'coming_soon') {
-      assert.equal(key, 'macos-arm64');
-      assert.equal(asset.url, '');
-      assert.equal(asset.sha256, '');
-      assert.equal(asset.name, '');
-      assert.match(asset.format, /coming soon/i);
     } else {
       assert.equal(asset.status, 'not-published');
       assert.equal(asset.url, '');
@@ -65,8 +59,7 @@ test('release sync maps architecture-specific assets and requires checksums for 
   assert.match(script, /\.deb/);
   assert.match(script, /Missing SHA-256 sidecar/);
   assert.match(script, /Required DEB package missing/);
-  assert.match(script, /key === 'macos-arm64'/);
-  assert.match(script, /status: 'coming_soon'/);
+  assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
 
 test('app and website versions stay aligned for the native alpha release', async () => {
@@ -76,6 +69,6 @@ test('app and website versions stay aligned for the native alpha release', async
   const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
   assert.equal(pkg.version, appPkg.version);
   assert.equal(pkg.version, tauri.version);
-  assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6', pkg.version].includes(manifest.version), 'the website stays on the last published release until the new installers are verified');
-  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
+  assert.equal(manifest.version, pkg.version);
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);\n  assert.equal(manifest.assets['macos-arm64'].status, 'published');\n  assert.equal(manifest.assets['macos-arm64'].sha256, '663d76e0836a2dcc7c3ba28e0d9649cb167d5452c3cc94f8a15b2f20301c3d06');
 });

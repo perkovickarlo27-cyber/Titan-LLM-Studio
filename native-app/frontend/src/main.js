@@ -843,33 +843,38 @@ function persistConversations(){
     id:state.activeConversationId,
     title,
     updatedAt:new Date().toISOString(),
-    messages:state.messages.slice(-20).map(message=>({role:message.role==='assistant'?'assistant':'user',content:String(message.content||'').slice(0,4000)}))
+    messages:state.messages.map(message=>({role:message.role==='assistant'?'assistant':'user',content:String(message.content||'')}))
   };
   if(current)Object.assign(current,record);else state.conversations.push(record);
   state.conversations.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  state.conversations=state.conversations.slice(0,20);
   try{
     localStorage.setItem('titan-conversations',JSON.stringify(state.conversations));
     localStorage.setItem('titan-active-conversation',state.activeConversationId);
     if(state.historyOpen)renderConversationHistory();
   }catch(error){
-    toast('Conversation could not be saved locally. Browser storage may be full.');
+    toast('Conversation could not be saved in full. Existing in-memory messages were kept; local storage may be full.');
   }
 }
 function loadConversationState(){
   try{
     const saved=JSON.parse(localStorage.getItem('titan-conversations')||'[]');
-    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages)).slice(0,20):[];
-  }catch{state.conversations=[];}
-  const active=localStorage.getItem('titan-active-conversation')||'';
-  const record=state.conversations.find(item=>item.id===active);
-  if(record){
-    state.activeConversationId=record.id;
-    state.messages=record.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string').slice(-20);
-  }else{
+    state.conversations=Array.isArray(saved)?saved.filter(item=>item&&typeof item.id==='string'&&Array.isArray(item.messages):[];
+    const active=localStorage.getItem('titan-active-conversation')||'';
+    const record=state.conversations.find(item=>item.id===active);
+    if(record){
+      state.activeConversationId=record.id;
+      state.messages=record.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string');
+    }else{
+      state.activeConversationId='';
+      state.messages=[];
+      localStorage.removeItem('titan-active-conversation');
+    }
+  }catch(error){
+    state.conversations=[];
     state.activeConversationId='';
     state.messages=[];
-    localStorage.removeItem('titan-active-conversation');
+    console.warn('Titan conversation history could not be read safely.',error);
+    toast('Conversation history was unreadable. New chats can still be started; the original storage was not overwritten.');
   }
 }
 function renderConversationHistory(){
@@ -914,7 +919,7 @@ function openConversation(id){
   const conversation=state.conversations.find(item=>item.id===id);
   if(!conversation)return;
   state.activeConversationId=conversation.id;
-  state.messages=conversation.messages.slice(-100);
+  state.messages=conversation.messages.slice();
   localStorage.setItem('titan-active-conversation',state.activeConversationId);
   renderMessages();
   setConversationHistoryOpen(false);
@@ -1209,9 +1214,29 @@ async function executeTool(name,args){const writes=['project_create_file','proje
    showView('models');showModelTab('downloads');await refreshModelDownloads();
    return download;
  }
- case 'system_get_hardware':return await invoke('get_hardware_profile');case 'memory_save':{const fact=String(args.fact||'').trim();if(!fact)throw new Error('Memory fact is empty.');state.memory.push({id:crypto.randomUUID(),fact,created_at:new Date().toISOString()});localStorage.setItem('titan-memory',JSON.stringify(state.memory));renderMemory();return {saved:true,fact};}case 'memory_list':return state.memory;default:throw new Error(`Unknown Titan tool: ${name}`);}}
-function renderMemory(){ $('memory-list').innerHTML=state.memory.length?state.memory.map(m=>`<div class="memory-item"><span>${esc(m.fact)}</span><button data-delete-memory="${esc(m.id)}">Delete</button></div>`).join(''):'<div class="empty-line">No saved memories yet.</div>'; $('memory-list').querySelectorAll('[data-delete-memory]').forEach(b=>b.addEventListener('click',()=>{state.memory=state.memory.filter(m=>m.id!==b.dataset.deleteMemory);localStorage.setItem('titan-memory',JSON.stringify(state.memory));renderMemory();})); }
-function saveMemory(e){e.preventDefault();const fact=$('memory-input').value.trim();if(!fact)return;state.memory.push({id:crypto.randomUUID(),fact,created_at:new Date().toISOString()});localStorage.setItem('titan-memory',JSON.stringify(state.memory));$('memory-input').value='';renderMemory();}
+ case 'system_get_hardware':return await invoke('get_hardware_profile');case 'memory_save':{const fact=String(args.fact||'').trim();if(!fact)throw new Error('Memory fact is empty.');state.memory.push({id:crypto.randomUUID(),fact,created_at:new Date().toISOString()});if(!persistMemory())throw new Error('Titan Memory could not be saved locally.');renderMemory();return {saved:true,fact};}case 'memory_list':return state.memory;default:throw new Error(`Unknown Titan tool: ${name}`);}}
+function loadMemoryState(){
+  try{
+    const saved=JSON.parse(localStorage.getItem('titan-memory')||'[]');
+    if(!Array.isArray(saved))return [];
+    return saved.filter(item=>item&&typeof item.id==='string'&&typeof item.fact==='string')
+      .map(item=>({id:item.id,fact:item.fact,created_at:typeof item.created_at==='string'?item.created_at:new Date().toISOString()}));
+  }catch(error){
+    console.warn('Titan Memory data was invalid; starting with an empty local view.',error);
+    return [];
+  }
+}
+function persistMemory(){
+  try{
+    localStorage.setItem('titan-memory',JSON.stringify(state.memory));
+    return true;
+  }catch(error){
+    toast('Titan Memory could not be saved. Local browser storage may be full or unavailable.');
+    return false;
+  }
+}
+function renderMemory(){ $('memory-list').innerHTML=state.memory.length?state.memory.map(m=>`<div class="memory-item"><span>${esc(m.fact)}</span><button data-delete-memory="${esc(m.id)}">Delete</button></div>`).join(''):'<div class="empty-line">No saved memories yet.</div>'; $('memory-list').querySelectorAll('[data-delete-memory]').forEach(b=>b.addEventListener('click',()=>{state.memory=state.memory.filter(m=>m.id!==b.dataset.deleteMemory);persistMemory();renderMemory();})); }
+function saveMemory(e){e.preventDefault();const fact=$('memory-input').value.trim();if(!fact)return;state.memory.push({id:crypto.randomUUID(),fact,created_at:new Date().toISOString()});persistMemory();$('memory-input').value='';renderMemory();}
 
 async function init(){
   renderShell();
@@ -1222,7 +1247,7 @@ async function init(){
     renderMessages();
   });
   applyTheme(localStorage.getItem('titan-theme')||'light');
-  state.memory=JSON.parse(localStorage.getItem('titan-memory')||'[]');
+  state.memory=loadMemoryState();
   loadConversationState();
   renderMemory();
   renderMessages();

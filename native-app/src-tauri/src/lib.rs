@@ -667,6 +667,14 @@ fn is_text_extension(path: &Path) -> bool {
         "txt"|"md"|"markdown"|"rs"|"c"|"cc"|"cpp"|"h"|"hpp"|"py"|"js"|"mjs"|"ts"|"tsx"|"jsx"|"html"|"css"|"json"|"toml"|"yaml"|"yml"|"xml"|"sh"|"bat"|"ps1"|"sql"|"java"|"kt"|"gradle"|"cmake"|"ini"|"cfg"|"log"|"svelte"|"vue"|"go"|"dart"|"swift"|"php"|"rb")
 }
 
+fn is_text_file_path(path: &Path) -> bool {
+    let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("");
+    matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig" | ".dockerignore" |
+        ".env.example" | ".env.sample" | "Dockerfile" | "Makefile" | "Justfile" |
+        "Procfile" | "LICENSE" | "NOTICE")
+        || is_text_extension(path)
+}
+
 
 #[tauri::command]
 fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
@@ -772,15 +780,24 @@ fn create_workspace_project(name: String, app: AppHandle, state: State<'_, AppSt
     Ok(serde_json::json!({"path":canonical.to_string_lossy(),"kind":"titan-workspace","name":clean}))
 }
 
+fn should_skip_project_entry(name: &str, is_directory: bool) -> bool {
+    if SKIP_DIRS.iter().any(|value| value.eq_ignore_ascii_case(name))
+        || name.eq_ignore_ascii_case(".titan-backups")
+    { return true; }
+    if !name.starts_with('.') { return false; }
+    if is_directory { return !matches!(name, ".github" | ".vscode"); }
+    !matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig" | ".dockerignore" | ".env.example" | ".env.sample")
+}
+
 fn walk_project(root: &Path, folder: &Path, prefix: &str, out: &mut Vec<ProjectEntry>, depth: usize) -> Result<(), String> {
     if depth > 7 || out.len() >= MAX_TREE_ENTRIES { return Ok(()); }
     let entries = fs::read_dir(folder).map_err(|e| e.to_string())?;
     for entry in entries.flatten() {
         if out.len() >= MAX_TREE_ENTRIES { break; }
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || SKIP_DIRS.iter().any(|v| v.eq_ignore_ascii_case(&name)) { continue; }
         let path = entry.path();
         let ty = match entry.file_type() { Ok(v) => v, Err(_) => continue };
+        if should_skip_project_entry(&name, ty.is_dir()) { continue; }
         if ty.is_symlink() { continue; }
         let relative = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         if ty.is_dir() {
@@ -806,7 +823,7 @@ fn project_read_file(path: String, state: State<'_, AppState>) -> Result<TextFil
     let root = root_path(&state)?;
     let relative = safe_relative(&path)?;
     let target = checked_target(&root, &relative, false)?;
-    if !is_text_extension(&target) { return Err("This file type is not in the native text preview allowlist.".into()); }
+    if !is_text_file_path(&target) { return Err("This file type is not in the native text preview allowlist.".into()); }
     let meta = fs::metadata(&target).map_err(|e| e.to_string())?;
     if meta.len() > MAX_TEXT_FILE { return Err("File is larger than the 1 MB preview limit.".into()); }
     let content = fs::read_to_string(&target).map_err(|_| "File is not valid UTF-8 text; binary files are not sent to the model.".to_string())?;
@@ -836,6 +853,9 @@ fn project_write_file(path: String, content: String, state: State<'_, AppState>)
     if content.len() > 2_000_000 { return Err("File content exceeds the 2 MB safety limit.".into()); }
     let root = root_path(&state)?; let relative = safe_relative(&path)?;
     let target = checked_target(&root, &relative, true)?;
+    if !is_text_file_path(&target) {
+        return Err("Binary files cannot be edited as text. Choose a text/source/configuration file instead.".into());
+    }
     if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
     let backup = if target.exists() { Some(backup_file(&root, &target, "edit")?) } else { None };
     let temp = target.with_extension(format!("titan-tmp-{}", Uuid::new_v4()));
@@ -1864,6 +1884,10 @@ fn finish_model_import(transfer_id: String, state: State<'_, AppState>) -> Resul
         return Err(format!("Could not flush imported model to storage: {error}"));
     }
     drop(transfer.file);
+    if let Err(error) = verify_gguf_magic(&transfer.temporary_path) {
+        let _ = fs::remove_file(&transfer.temporary_path);
+        return Err(error);
+    }
     fs::rename(&transfer.temporary_path, &transfer.final_path).map_err(|e| { let _=fs::remove_file(&transfer.temporary_path); format!("Could not finalize model import: {e}") })?;
     Ok(ModelInfo { display_name:transfer.name.trim_end_matches(".gguf").to_string(), file_name:transfer.name, size_bytes:transfer.expected_bytes })
 }
@@ -2426,6 +2450,29 @@ Shared Memory: 8,136 MB
         assert!(ollama_url.starts_with("http://127.0.0.1:"));
         assert!(lm_studio_url.starts_with("http://127.0.0.1:"));
         assert!(external_runtime_spec("remote").is_err());
+    }
+
+    #[test]
+    fn gguf_header_validation_accepts_only_the_real_magic_prefix() {
+        let valid = std::env::temp_dir().join(format!("titan-valid-{}.gguf", Uuid::new_v4()));
+        fs::write(&valid, b"GGUF\0\0\0\0").unwrap();
+        assert!(verify_gguf_magic(&valid).is_ok());
+        let _ = fs::remove_file(&valid);
+
+        let invalid = std::env::temp_dir().join(format!("titan-invalid-{}.gguf", Uuid::new_v4()));
+        fs::write(&invalid, b"<!DOCTYPE html>").unwrap();
+        assert!(verify_gguf_magic(&invalid).is_err());
+        let _ = fs::remove_file(&invalid);
+    }
+
+    #[test]
+    fn project_file_filter_keeps_safe_dot_config_but_hides_secrets_and_git_internals() {
+        assert!(!should_skip_project_entry(".github", true));
+        assert!(!should_skip_project_entry(".env.example", false));
+        assert!(!should_skip_project_entry(".gitignore", false));
+        assert!(should_skip_project_entry(".git", true));
+        assert!(should_skip_project_entry(".env", false));
+        assert!(should_skip_project_entry(".titan-backups", true));
     }
 }
 

@@ -5,6 +5,10 @@ const tag = process.env.RELEASE_TAG;
 const token = process.env.GITHUB_TOKEN;
 if (!repository || !tag || !token) throw new Error('GITHUB_REPOSITORY, RELEASE_TAG and GITHUB_TOKEN are required.');
 
+const packageJson = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
+const expectedTag = `v${packageJson.version}`;
+if (tag !== expectedTag) throw new Error(`Release tag/version mismatch: expected ${expectedTag}, received ${tag}`);
+
 const api = `https://api.github.com/repos/${repository}/releases/tags/${encodeURIComponent(tag)}`;
 const releaseResponse = await fetch(api, {
   headers: {
@@ -15,6 +19,7 @@ const releaseResponse = await fetch(api, {
 });
 if (!releaseResponse.ok) throw new Error(`GitHub release lookup failed: HTTP ${releaseResponse.status}`);
 const release = await releaseResponse.json();
+if (release.tag_name !== tag) throw new Error(`Release response tag/version mismatch: expected ${tag}, received ${release.tag_name}`);
 const releaseAssets = release.assets || [];
 
 const primaryMatchers = {
@@ -46,6 +51,10 @@ async function mapAsset(asset, format) {
   if (!response.ok) throw new Error(`Could not download checksum for ${asset.name}: HTTP ${response.status}`);
   const sha256 = (await response.text()).trim().split(/\s+/)[0].toLowerCase();
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error(`Invalid SHA-256 sidecar for ${asset.name}`);
+  const releaseDigest = /^sha256:([a-f0-9]{64})$/i.exec(String(asset.digest || ''))?.[1]?.toLowerCase();
+  if (releaseDigest && releaseDigest !== sha256) {
+    throw new Error(`SHA-256 sidecar does not match GitHub release asset digest for ${asset.name}`);
+  }
   return {
     name: asset.name,
     url: asset.browser_download_url,
@@ -57,17 +66,6 @@ async function mapAsset(asset, format) {
 }
 
 for (const [key, matcher] of Object.entries(primaryMatchers)) {
-  if (key === 'macos-arm64') {
-    manifest.assets[key] = {
-      name: '',
-      url: '',
-      size: '',
-      sha256: '',
-      status: 'coming_soon',
-      format: 'macOS Apple Silicon · ARM64 DMG · coming soon',
-    };
-    continue;
-  }
   const asset = releaseAssets.find(item => matcher.test(item.name));
   if (!asset) throw new Error(`Required release asset missing for ${key}`);
   manifest.assets[key] = await mapAsset(asset, matcher.format);
@@ -81,4 +79,4 @@ for (const [key, matcher] of Object.entries(alternateMatchers)) {
 }
 
 await writeFile(new URL('../site/release-manifest.json', import.meta.url), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`Updated checksum-verified desktop downloads for ${manifest.version}: Windows x86, x64 and ARM64; Linux x64 and ARM64; macOS Intel (Apple Silicon coming soon).`);
+console.log(`Updated checksum-verified desktop downloads for ${manifest.version}: Windows x86, x64 and ARM64; Linux x64 and ARM64; macOS Intel and Apple Silicon.`);

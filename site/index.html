@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fafafa">
-  <meta name="description" content="Run local GGUF models, work inside the project folders you choose, and review every proposed file change in Titan LLM Studio.">
+  <meta name="description" content="Run local GGUF models, work inside the project folders you choose, and approve project file changes before they are applied in Titan LLM Studio.">
   <link rel="canonical" href="https://titan-llm-studio.pages.dev/">
   <meta property="og:url" content="https://titan-llm-studio.pages.dev/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Titan LLM Studio — Local AI for real work.">
-  <meta property="og:description" content="Run local GGUF models, work inside the project folders you choose, and review proposed file changes before they happen.">
+  <meta property="og:description" content="Run local GGUF models, work inside the project folders you choose, and approve project file changes before they are applied.">
   <meta property="og:image" content="https://titan-llm-studio.pages.dev/social-preview.png">
   <meta property="og:image:alt" content="The black Titan LLM Studio brain-to-processor emblem">
   <meta property="og:image:type" content="image/png">
@@ -18,7 +18,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://titan-llm-studio.pages.dev/social-preview.png">
   <meta name="twitter:title" content="Titan LLM Studio — Local AI for real work.">
-  <meta name="twitter:description" content="Run local GGUF models, work inside the project folders you choose, and review proposed file changes before they happen.">
+  <meta name="twitter:description" content="Run local GGUF models, work inside the project folders you choose, and approve project file changes before they are applied.">
   <title>Titan LLM Studio — Local AI for real work.</title>
   <link rel="icon" href="titan-mark.png" type="image/png">
   <link rel="apple-touch-icon" href="titan-mark.png">
@@ -94,7 +94,7 @@
       <div class="hero-copy reveal">
         <div class="hero-kicker"><span class="hero-kicker-line"></span><span>LOCAL AI FOR DESKTOP WORK</span><span class="hero-kicker-tag">TITAN 3.0</span></div>
         <h1>Local AI.<br><span>Real work.</span></h1>
-        <p class="hero-description">Run a compatible GGUF model on your desktop. Open the project folder you choose, give Titan a task, and review proposed file changes before they happen.</p>
+        <p class="hero-description">Run a compatible GGUF model on your desktop. Open the project folder you choose, give Titan a task, and approve project file changes before they are applied.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="#platforms">Choose your download</a>
           <a class="button button-quiet" href="#capabilities">See what Titan does</a>
@@ -197,7 +197,7 @@
               <button type="button" data-platform="linux-x64"><span><b>Linux x64</b><small>Intel / AMD 64-bit · AppImage / DEB</small></span></button>
               <button type="button" data-platform="linux-arm64"><span><b>Linux ARM64</b><small>ARM 64-bit · AppImage / DEB</small></span></button>
               <button type="button" data-platform="macos-x64"><span><b>macOS Intel</b><small>Intel 64-bit · DMG</small></span></button>
-              <button type="button" class="platform-coming-soon" disabled aria-disabled="true"><span><b>macOS Apple Silicon</b><small>ARM64 · coming soon</small></span><i aria-hidden="true">SOON</i></button>
+              <button type="button" data-platform="macos-arm64"><span><b>macOS Apple Silicon</b><small>Apple M-series · ARM64 · DMG</small></span></button>
               <button type="button" data-platform="linux-armhf"><span><b>Linux ARM 32-bit</b><small>ARMHF · no build yet</small></span></button>
               <button type="button" data-platform="linux-x86"><span><b>Linux x86</b><small>Intel / AMD 32-bit · no build yet</small></span></button>
             </div>
@@ -212,7 +212,7 @@
             <a data-release-link hidden target="_blank" rel="noopener noreferrer">Release notes</a>
             <a data-changelog-link hidden target="_blank" rel="noopener noreferrer">What changed</a>
           </div>
-          <div class="release-version-row"><span id="release-version">VERSION 3.0.0-ALPHA.6</span><span id="release-channel">PREVIEW CHANNEL</span></div>
+          <div class="release-version-row"><span id="release-version">VERSION CHECKING RELEASE</span><span id="release-channel">PREVIEW CHANNEL</span></div>
           <p class="package-note">A download is enabled only when the exact installer and its SHA-256 checksum have been published. Titan never substitutes a different processor architecture.</p>
         </div>
       </div>
@@ -312,8 +312,8 @@
             <span class="compatibility-state" data-release-state="macos-x64">Checking…</span>
           </div>
           <div class="compatibility-row">
-            <div><b>macOS Apple Silicon</b><small>ARM64 · DMG installer planned</small></div>
-            <span class="compatibility-state is-coming-soon" data-release-state="macos-arm64">Coming soon</span>
+            <div><b>macOS Apple Silicon</b><small>Apple M-series · ARM64 · DMG installer</small></div>
+            <span class="compatibility-state" data-release-state="macos-arm64">Checking…</span>
           </div>
           <div class="compatibility-row">
             <div><b>Linux x86 / ARMHF</b><small>32-bit Linux packages are not part of this preview</small></div>

@@ -209,8 +209,8 @@ test('Titan stores multiple conversation sessions locally and can resume or dele
   assert.match(frontend, /id="conversation-history"/);
   assert.match(frontend, /data-open-conversation/);
   assert.match(frontend, /data-delete-conversation/);
-  assert.match(frontend, /slice\(0,20\)/);
-  assert.match(frontend, /slice\(0,4000\)/);
+  assert.doesNotMatch(frontend, /messages:state\.messages\.slice\(-20\)/);
+  assert.doesNotMatch(frontend, /content:String\(message\.content\|\|'\'\)\.slice\(0,4000\)/);
   assert.match(frontend, /does not delete project files or models/);
 });
 

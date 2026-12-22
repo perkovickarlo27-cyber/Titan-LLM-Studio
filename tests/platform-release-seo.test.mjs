@@ -44,10 +44,6 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
       assert.match(asset.url, /^https:\/\/github\.com\//);
       assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
       assert.ok(asset.name);
-    } else if (asset.status === 'coming_soon') {
-      assert.equal(key, 'macos-arm64');
-      assert.equal(asset.url, '');
-      assert.equal(asset.sha256, '');
     } else {
       assert.equal(asset.status, 'not-published');
       assert.equal(asset.url, '');
@@ -73,8 +69,7 @@ test('release sync requires matching ARM64 and x64 installer files and checksum 
   for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(script.includes(`'${key}'`));
   assert.match(script, /Missing SHA-256 sidecar/);
   assert.match(script, /Required release asset missing/);
-  assert.match(script, /key === 'macos-arm64'/);
-  assert.match(script, /status: 'coming_soon'/);
+  assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
 
 test('site metadata is generated from the real repository and configured production URL', async () => {
