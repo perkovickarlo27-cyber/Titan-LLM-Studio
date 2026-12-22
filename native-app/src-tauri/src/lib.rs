@@ -602,6 +602,147 @@ fn runtime_matches_gpu(runtime_devices: &str, device: &GpuDevice) -> bool {
     !model_tokens.is_empty() && runtime.contains(&vendor) &&
         model_tokens.iter().any(|token| runtime.contains(token))
 }
+#[derive(Clone)]
+struct ProjectTaskSpec {
+    program: &'static str,
+    args: Vec<&'static str>,
+    label: &'static str,
+}
+
+const PROJECT_TASK_TIMEOUT: Duration = Duration::from_secs(180);
+const PROJECT_TASK_OUTPUT_LIMIT: usize = 64 * 1024;
+
+fn project_task_spec(task: &str, root: &Path) -> Result<ProjectTaskSpec, String> {
+    match task {
+        "node-test" => {
+            if !root.join("package.json").is_file() {
+                return Err("Node test task requires a package.json in the opened project root.".into());
+            }
+            Ok(ProjectTaskSpec {
+                program: "node",
+                args: vec!["--test"],
+                label: "Node.js test suite",
+            })
+        }
+        "cargo-check" => {
+            if !root.join("Cargo.toml").is_file() {
+                return Err("Cargo check requires a Cargo.toml in the opened project root.".into());
+            }
+            Ok(ProjectTaskSpec {
+                program: "cargo",
+                args: vec!["check"],
+                label: "Cargo check",
+            })
+        }
+        "cargo-test" => {
+            if !root.join("Cargo.toml").is_file() {
+                return Err("Cargo tests require a Cargo.toml in the opened project root.".into());
+            }
+            Ok(ProjectTaskSpec {
+                program: "cargo",
+                args: vec!["test", "--lib"],
+                label: "Cargo library tests",
+            })
+        }
+        _ => Err("Unknown project task. Allowed tasks: node-test, cargo-check, cargo-test.".into()),
+    }
+}
+
+fn read_task_output<R: Read>(mut reader: R, limit: usize) -> std::io::Result<(String, bool)> {
+    let mut captured = Vec::with_capacity(limit.min(8192));
+    let mut buffer = [0u8; 8192];
+    let mut truncated = false;
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 { break; }
+        let remaining = limit.saturating_sub(captured.len());
+        let copy = count.min(remaining);
+        if copy > 0 {
+            captured.extend_from_slice(&buffer[..copy]);
+        }
+        if copy < count { truncated = true; }
+    }
+    Ok((String::from_utf8_lossy(&captured).to_string(), truncated))
+}
+
+fn project_task_environment(command: &mut Command) {
+    // Project tasks may execute project scripts. Do not forward cloud API tokens,
+    // proxy credentials or arbitrary application environment variables.
+    command.env_clear();
+    for key in [
+        "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR",
+        "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA",
+        "LANG", "LC_ALL", "CARGO_HOME", "RUSTUP_HOME",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+}
+
+#[tauri::command]
+fn project_run_task(task: String, state: State<'_, AppState>) -> Result<Value, String> {
+    let root = root_path(&state)?.canonicalize()
+        .map_err(|error| format!("Selected project root is unavailable: {error}"))?;
+    if !root.is_dir() {
+        return Err("Selected project root is not a directory.".into());
+    }
+    let spec = project_task_spec(&task, &root)?;
+    let mut command = Command::new(spec.program);
+    command.args(&spec.args)
+        .current_dir(&root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    project_task_environment(&mut command);
+
+    let started = Instant::now();
+    let mut child = command.spawn().map_err(|error| {
+        format!("Could not start {} ({}): {error}. Check that the tool is installed and available on PATH.", spec.label, spec.program)
+    })?;
+    let stdout = child.stdout.take().ok_or("Could not capture project task stdout.")?;
+    let stderr = child.stderr.take().ok_or("Could not capture project task stderr.")?;
+    let stdout_reader = thread::spawn(move || read_task_output(stdout, PROJECT_TASK_OUTPUT_LIMIT));
+    let stderr_reader = thread::spawn(move || read_task_output(stderr, PROJECT_TASK_OUTPUT_LIMIT));
+
+    let (status, timed_out) = loop {
+        match child.try_wait().map_err(|error| format!("Could not inspect project task process: {error}"))? {
+            Some(status) => break (status, false),
+            None if started.elapsed() >= PROJECT_TASK_TIMEOUT => {
+                let _ = child.kill();
+                let status = child.wait().map_err(|error| format!("Could not stop timed-out project task: {error}"))?;
+                break (status, true);
+            }
+            None => thread::sleep(Duration::from_millis(100)),
+        }
+    };
+
+    let (stdout, stdout_truncated) = stdout_reader.join()
+        .map_err(|_| "Project task stdout reader stopped unexpectedly.".to_string())?
+        .map_err(|error| format!("Could not read project task stdout: {error}"))?;
+    let (stderr, stderr_truncated) = stderr_reader.join()
+        .map_err(|_| "Project task stderr reader stopped unexpectedly.".to_string())?
+        .map_err(|error| format!("Could not read project task stderr: {error}"))?;
+    let duration_ms = started.elapsed().as_millis();
+    let exit_code = status.code();
+    Ok(serde_json::json!({
+        "task": task,
+        "label": spec.label,
+        "program": spec.program,
+        "args": spec.args,
+        "workingDirectory": root.to_string_lossy(),
+        "exitCode": exit_code,
+        "success": status.success() && !timed_out,
+        "timedOut": timed_out,
+        "durationMs": duration_ms,
+        "stdout": stdout,
+        "stderr": stderr,
+        "outputTruncated": stdout_truncated || stderr_truncated,
+        "outputLimitBytesPerStream": PROJECT_TASK_OUTPUT_LIMIT,
+        "timeoutSeconds": PROJECT_TASK_TIMEOUT.as_secs()
+    }))
+}
+
 fn root_path(state: &AppState) -> Result<PathBuf, String> {
     state.project_root.lock().map_err(|_| "Project state lock failed".to_string())?.clone().ok_or_else(|| "Open a project folder first.".to_string())
 }
@@ -2756,7 +2897,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
-            project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder,
+            project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder, project_run_task,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
@@ -2929,6 +3070,47 @@ Shared Memory: 8,136 MB
         assert!(project_task_spec("node-test", &root).is_err());
         assert!(project_task_spec("cargo-check", &root).is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn project_task_spec_is_a_fixed_allowlist_with_no_user_supplied_arguments() {
+        let root = std::env::temp_dir().join(format!("titan-task-spec-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("package.json"), r#"{"name":"fixture"}"#).unwrap();
+        fs::write(root.join("Cargo.toml"), "[package]\nname='fixture'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+
+        let node = project_task_spec("node-test", &root).unwrap();
+        assert_eq!(node.program, "node");
+        assert_eq!(node.args, vec!["--test"]);
+
+        let check = project_task_spec("cargo-check", &root).unwrap();
+        assert_eq!(check.program, "cargo");
+        assert_eq!(check.args, vec!["check"]);
+
+        let test = project_task_spec("cargo-test", &root).unwrap();
+        assert_eq!(test.program, "cargo");
+        assert_eq!(test.args, vec!["test", "--lib"]);
+
+        assert!(project_task_spec("shell", &root).is_err());
+        assert!(project_task_spec("node-test --eval", &root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn project_task_spec_requires_the_matching_project_manifest() {
+        let root = std::env::temp_dir().join(format!("titan-task-empty-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        assert!(project_task_spec("node-test", &root).is_err());
+        assert!(project_task_spec("cargo-check", &root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn task_output_is_truncated_but_the_reader_drains_the_process_pipe() {
+        let input = "x".repeat(64 * 1024 + 100);
+        let (output, truncated) = read_task_output(input.as_bytes(), 64 * 1024).unwrap();
+        assert!(truncated);
+        assert_eq!(output.len(), 64 * 1024);
     }
 
     #[test]

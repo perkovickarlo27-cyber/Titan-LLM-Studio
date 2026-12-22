@@ -20,6 +20,7 @@ const TOOL_DEFS = [
   ['project_rename_file','Rename or move a project file to another relative path.',{type:'object',properties:{from:{type:'string'},to:{type:'string'}},required:['from','to'],additionalProperties:false}],
   ['project_delete_file','Delete a project file. Titan makes a backup rather than permanently removing it.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
   ['project_create_folder','Create a folder inside the opened project.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
+  ['project_run_task','Run one fixed project task after explicit user approval. Allowed tasks are node-test, cargo-check and cargo-test. This executes project code under the user account; it is not an OS sandbox.',{type:'object',properties:{task:{type:'string',enum:['node-test','cargo-check','cargo-test']}},required:['task'],additionalProperties:false}],
   ['local_model_discover','Scan common LM Studio and Hugging Face model folders, Ollama manifests, and user-selected local folders for valid GGUF files. This is read-only.',{type:'object',properties:{},additionalProperties:false}],
   ['local_model_import','Import a GGUF model that Titan has just discovered locally. Ask the user to approve copying the model into Titan storage.',{type:'object',properties:{discovery_id:{type:'string'}},required:['discovery_id'],additionalProperties:false}],
   ['hf_search_models','Search public ungated-capable Hugging Face GGUF repositories without an API key. Returns real public metadata only.',{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}],
@@ -1411,18 +1412,29 @@ async function stageAndReviewProjectWrite(path,content,createOnly=false){
   }
 }
 async function executeTool(name,args){
-  const confirmOnly=['project_rename_file','project_delete_file','project_create_folder'];
+  const confirmOnly=['project_rename_file','project_delete_file','project_create_folder','project_run_task'];
   if(confirmOnly.includes(name)){
+    const taskLabels={'node-test':'Node.js test suite','cargo-check':'Cargo check','cargo-test':'Cargo library tests'};
     const summary=({
       'project_rename_file':`Rename ${args.from} → ${args.to}?`,
       'project_delete_file':`Move ${args.path} to Titan backup (not permanently delete)?`,
-      'project_create_folder':`Create folder ${args.path}?`
+      'project_create_folder':`Create folder ${args.path}?`,
+      'project_run_task':`Run ${taskLabels[args.task]||'the selected project task'} in ${state.projectRoot}?`
     })[name];
     if(!state.projectOpen)throw new Error('Open a project folder first.');
-    if(!confirm(`Titan wants to change your project:\\n\\n${summary}\\n\\nContinue?`))
-      return {status:'cancelled',message:'The user declined this file operation.'};
+    const warning=name==='project_run_task'
+      ? 'This will execute project code under your user account. It is not an OS sandbox. Titan runs only a fixed task, with no shell command string or user-supplied arguments.'
+      : 'This action changes the selected project folder.';
+    if(!confirm(`Titan wants to perform this project action:\\n\\n${summary}\\n\\n${warning}\\n\\nContinue?`))
+      return {status:'cancelled',message:'The user declined this project operation.'};
   }
- switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':return await stageAndReviewProjectWrite(args.path,args.content,true);case 'project_edit_file':return await stageAndReviewProjectWrite(args.path,args.content,false);case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'local_model_discover':return await scanLocalModels();
+ switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':return await stageAndReviewProjectWrite(args.path,args.content,true);case 'project_edit_file':return await stageAndReviewProjectWrite(args.path,args.content,false);case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'project_run_task':{
+   const result=await invoke('project_run_task',{task:args.task});
+   const label=result.label||args.task;
+   if(result.success)toast(`${label} completed in ${(Number(result.durationMs)||0)/1000|0}s.`);
+   else toast(result.timedOut?`${label} timed out after ${result.timeoutSeconds}s.`:`${label} exited with code ${result.exitCode??'unknown'}.`);
+   return result;
+ }case 'local_model_discover':return await scanLocalModels();
  case 'local_model_import':{
    const id=String(args.discovery_id||'');
    const model=state.localModels.find(item=>item.id===id);
