@@ -115,16 +115,19 @@ test('website uses the same Titan design language while keeping its own original
 });
 
 
-test('Titan keeps the desktop and website strictly monochrome in light and dark themes', () => {
+test('Titan keeps every desktop and website stylesheet strictly monochrome in light and dark themes', () => {
   const styles = baseDesktopCss + '\n' + desktopCss + '\n' + baseWebsiteCss + '\n' + websiteCss;
-  const coloredHex = [...new Set([...styles.matchAll(/#([0-9a-f]{6})\b/gi)]
-    .filter(([, value]) => value.slice(0, 2) !== value.slice(2, 4) || value.slice(2, 4) !== value.slice(4, 6))
-    .map(([, value]) => '#' + value.toLowerCase()))];
-  const coloredRgb = [...styles.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/gi)]
-    .filter(([, r, g, b]) => r !== g || g !== b)
-    .map(match => match[0]);
-  assert.deepEqual(coloredHex, [], 'hex colors should be grayscale');
-  assert.deepEqual(coloredRgb, [], 'RGB colors should be grayscale');
+  const hexColors = [...styles.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})\b/gi)].map(([value]) => value);
+  const coloredHex = hexColors.filter(value => {
+    const hex = value.slice(1);
+    const short = hex.length === 3 || hex.length === 4;
+    const channels = [0, 1, 2].map(index => short ? hex[index] : hex.slice(index * 2, index * 2 + 2));
+    return channels.some(channel => channel !== channels[0]);
+  });
+  const rgbColors = [...styles.matchAll(/rgba?\(\s*(\d+)(?:\s*,\s*|\s+)(\d+)(?:\s*,\s*|\s+)(\d+)/gi)];
+  const coloredRgb = rgbColors.filter(([, red, green, blue]) => red !== green || green !== blue).map(match => match[0]);
+  assert.deepEqual([...new Set(coloredHex)], [], 'all short, long and alpha hex colors should be grayscale');
+  assert.deepEqual([...new Set(coloredRgb)], [], 'all explicit RGB colors should be grayscale');
   assert.match(desktopCss, /body\[data-theme="dark"\] \.button\.primary[^}]*color:\s*#171717/i);
   assert.match(websiteCss, /body\[data-theme="dark"\] \.header-cta[^}]*color:\s*#171717/i);
 });
