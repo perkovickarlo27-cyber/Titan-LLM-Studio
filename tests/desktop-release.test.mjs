@@ -3,10 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const read = async p => readFile(new URL(p, import.meta.url), 'utf8');
 
-test('desktop release builds Windows, Linux and macOS on exact CPU targets', async () => {
+test('desktop release builds required Windows, Linux and macOS Intel targets while Apple Silicon stays optional', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  for (const runner of [/windows-latest/, /windows-11-arm/, /ubuntu-22\.04/, /ubuntu-22\.04-arm/, /macos-15-intel/, /runs-on: macos-15/]) assert.match(workflow, runner);
-  assert.match(workflow, /needs: \[quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64\]/);
+  for (const runner of [/windows-latest/, /windows-11-arm/, /ubuntu-22\.04/, /ubuntu-22\.04-arm/, /macos-15-intel/]) assert.match(workflow, runner);
+  assert.ok(workflow.includes('build_macos_arm64:'));
+  assert.ok(workflow.includes('inputs.build_macos_arm64 == true'));
+  assert.ok(workflow.includes('needs: [quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64]'));
+  const publish = workflow.slice(workflow.indexOf('  publish:'));
+  assert.ok(publish.includes("github.event_name == 'pull_request'"));
+  assert.ok(publish.includes('Verify the release gate without publishing'));
+  assert.equal(publish.includes('macos-arm64'), false);
   assert.doesNotMatch(workflow, /android:|ios:/i);
 });
 
@@ -216,10 +222,11 @@ test('Windows x86 is a distinct 32-bit Titan and llama.cpp build, not a relabell
   assert.match(win, /0x014c/);
 });
 
-test('macOS desktop targets produce distinct Intel and Apple Silicon DMGs', async () => {
+test('macOS Intel is required while Apple Silicon remains an opt-in experimental DMG', async () => {
   const workflow = await read('../.github/workflows/release.yml');
   assert.match(workflow, /macos-x64:[\s\S]*runs-on: macos-15-intel/);
   assert.match(workflow, /macos-arm64:[\s\S]*runs-on: macos-15/);
+  assert.ok(workflow.includes('if: github.event_name == \'workflow_dispatch\' && inputs.build_macos_arm64 == true'));
   assert.match(workflow, /tauri build --bundles dmg/);
   assert.match(workflow, /hdiutil verify/);
   assert.match(workflow, /lipo -archs/);
