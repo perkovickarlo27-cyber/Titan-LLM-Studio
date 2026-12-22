@@ -30,7 +30,7 @@ test('desktop release scope explains CPU fallback and conditional Vulkan or Meta
   assert.match(html, /Vulkan \/ Metal where supported/i);
   assert.doesNotMatch(html, /GPU acceleration is not included/i);
   assert.match(html, /Windows x86, x64 and ARM64[\s\S]*Linux x64 and ARM64[\s\S]*macOS Intel and Apple Silicon/i);
-  assert.match(html, /Android and iOS are separate products/);
+  assert.match(html, /Android and iOS are not part of this desktop release/);
   assert.match(html, /GGUF/i);
   assert.match(html, /id="compatibility"/);
 });
@@ -85,7 +85,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(html, /data-repository-link/);
   assert.match(html, /data-release-link/);
   assert.match(html, /data-changelog-link/);
-  assert.match(html, /downloads appear only after a release is verified/i);
+  assert.match(html, /downloads appear only after the exact package is verified/i);
 });
 
 
