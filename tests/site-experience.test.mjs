@@ -86,7 +86,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(html, /data-repository-link/);
   assert.match(html, /data-release-link/);
   assert.match(html, /data-changelog-link/);
-  assert.match(html, /downloads appear only after the exact package is verified/i);
+  assert.match(html, /downloadable only after the matching installer and SHA-256 file are published/i);
 });
 
 
