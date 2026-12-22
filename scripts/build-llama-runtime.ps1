@@ -62,6 +62,24 @@ if ($Backend -eq 'vulkan' -and $MachineArch -eq 'x64') {
     }
   }
 }
+if ($Backend -eq 'vulkan' -and $MachineArch -eq 'x64') {
+  $OpenSslDirs = @()
+  if ($env:OPENSSL_ROOT_DIR) { $OpenSslDirs += (Join-Path $env:OPENSSL_ROOT_DIR 'bin') }
+  if ($env:ProgramFiles) {
+    $OpenSslDirs += (Join-Path $env:ProgramFiles 'OpenSSL-Win64\bin')
+    $OpenSslDirs += (Join-Path $env:ProgramFiles 'Git\mingw64\bin')
+  }
+  if ($env:ProgramFilesX86) { $OpenSslDirs += (Join-Path $env:ProgramFilesX86 'OpenSSL-Win32\bin') }
+  foreach ($Dll in @('libssl-3-x64.dll','libcrypto-3-x64.dll')) {
+    $Candidate = $OpenSslDirs | Where-Object { Test-Path (Join-Path $_ $Dll) } | Select-Object -First 1
+    if ($Candidate) {
+      Copy-Item (Join-Path $Candidate $Dll) (Join-Path $Out $Dll) -Force
+      Write-Host "Bundled GPU runtime dependency: $Dll"
+    } else {
+      Write-Warning "$Dll was not found on the build runner. Titan Core will block the GPU worker before launch and use the CPU runtime instead."
+    }
+  }
+}
 if ($Backend -eq 'vulkan') {
   # The SDK installer may register its Vulkan loader under Windows\System32 instead of SDK\Bin.
   # Bundle it when available; otherwise the user's graphics driver supplies the standard loader.
