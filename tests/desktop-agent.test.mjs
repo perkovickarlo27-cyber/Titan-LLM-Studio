@@ -227,13 +227,14 @@ test('Titan desktop presents its managed local inference engine without external
   assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
 });
 
-test('external runtime API hosts are fixed to loopback and never supplied by the model', () => {
-  assert.match(rust, /http:\/\/127\.0\.0\.1:11434/);
-  assert.match(rust, /http:\/\/127\.0\.0\.1:1234/);
-  assert.match(rust, /fn external_runtime_spec\(provider: &str\)/);
-  assert.doesNotMatch(rust, /fn start_external_runtime\([\s\S]{0,500}base_url: String/);
+test('Titan Core owns a loopback-only inference worker with a per-session token', () => {
+  assert.match(rust, /fn start_runtime/);
+  assert.match(rust, /TcpListener::bind\(\("127\.0\.0\.1", 0\)\)/);
+  assert.match(rust, /\.arg\("--host"\)\.arg\("127\.0\.0\.1"\)/);
+  assert.match(rust, /\.arg\("--api-key"\)\.arg\(&token\)/);
+  assert.match(rust, /base_url: format!\("http:\/\/127\.0\.0\.1:\{port\}"\)/);
+  assert.doesNotMatch(rust, /external_runtime_spec|discover_local_runtimes|connect_external_runtime/);
 });
-
 
 test('Windows GPU inventory supplements 32-bit WMI AdapterRAM with DxDiag dedicated and shared memory', () => {
   assert.match(rust, /fn read_dxdiag_gpu_memory/);
