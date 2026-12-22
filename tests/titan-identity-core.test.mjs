@@ -65,7 +65,7 @@ test('website offers a persistent Titan-native dark theme without copying Claude
   assert.match(website, /identity\.css/);
   assert.match(websiteCss, /body\[data-theme="dark"\]/);
   assert.match(websiteCss, /--titan-canvas:#1c1b1a/i);
-  assert.match(websiteCss, /--titan-accent:#d97757/i);
+  assert.match(websiteCss, /--titan-accent:#f2f2f2/i);
   assert.match(websiteCss, /\.site-theme-toggle/);
   assert.doesNotMatch(websiteCss, /anthropic-sans|anthropic-serif/i);
 });
@@ -96,7 +96,7 @@ test('benchmark reports measured TTFT, token rate and sampled peak RAM without i
 test('desktop uses Titan-specific semantic tokens for light and dark themes', () => {
   assert.match(desktopCss, /--titan-canvas:\s*#faf9f5/i);
   assert.match(desktopCss, /--titan-sidebar:\s*#f3f1ec/i);
-  assert.match(desktopCss, /--titan-accent:\s*#c96442/i);
+  assert.match(desktopCss, /--titan-accent:\s*#242424/i);
   assert.match(desktopCss, /body\[data-theme="dark"\]/);
   assert.match(desktopCss, /--titan-canvas:\s*#1c1b1a/i);
   assert.doesNotMatch(desktopCss, /anthropic-sans|anthropic-serif/i);
@@ -105,9 +105,24 @@ test('desktop uses Titan-specific semantic tokens for light and dark themes', ()
 test('website uses the same Titan design language while keeping its own original product layout', () => {
   assert.match(website, /identity\.css/);
   assert.match(websiteCss, /--titan-canvas:\s*#faf9f5/i);
-  assert.match(websiteCss, /--titan-accent:\s*#c96442/i);
+  assert.match(websiteCss, /--titan-accent:\s*#242424/i);
   assert.match(websiteCss, /\.hero-copy/);
   assert.match(websiteCss, /\.product-stage/);
   assert.match(websiteCss, /\.download-card/);
   assert.doesNotMatch(websiteCss, /anthropic-sans|anthropic-serif/i);
+});
+
+
+test('Titan keeps the desktop and website strictly monochrome in light and dark themes', () => {
+  const styles = desktopCss + '\\n' + websiteCss;
+  const coloredHex = [...new Set([...styles.matchAll(/#([0-9a-f]{6})\\b/gi)]
+    .filter(([, value]) => value.slice(0, 2) !== value.slice(2, 4) || value.slice(2, 4) !== value.slice(4, 6))
+    .map(([, value]) => '#' + value.toLowerCase()))];
+  const coloredRgb = [...styles.matchAll(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/gi)]
+    .filter(([, r, g, b]) => r !== g || g !== b)
+    .map(match => match[0]);
+  assert.deepEqual(coloredHex, [], 'hex colors should be grayscale');
+  assert.deepEqual(coloredRgb, [], 'RGB colors should be grayscale');
+  assert.match(desktopCss, /body\\[data-theme="dark"\\] \\.button\\.primary[^}]*color:\\s*#171717/i);
+  assert.match(websiteCss, /body\\[data-theme="dark"\\] \\.header-cta[^}]*color:\\s*#171717/i);
 });
