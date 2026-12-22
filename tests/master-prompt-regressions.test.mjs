@@ -92,3 +92,24 @@ test('conversation persistence keeps full message bodies and does not silently c
   assert.doesNotMatch(persist, /conversations\.slice\(0,20\)/);
   assert.doesNotMatch(load, /slice\(0,20\)|slice\(-20\)/);
 });
+
+test('agent file writes use a side-by-side review and a content-hash-bound native approval', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const frontend = await read('../native-app/frontend/src/main.js');
+  assert.match(rust, /struct StagedProjectChange/);
+  assert.match(rust, /pending_project_changes/);
+  assert.match(rust, /fn project_stage_write_file/);
+  assert.match(rust, /fn project_apply_staged_write/);
+  assert.match(rust, /approved_sha256/);
+  assert.match(rust, /original_sha256/);
+  assert.match(rust, /pending_project_changes\.remove/);
+  assert.match(rust, /project_stage_write_file[\s\S]*project_apply_staged_write/);
+  assert.match(frontend, /id="project-change-review"/);
+  assert.match(frontend, /function reviewProjectChange/);
+  assert.match(frontend, /Current file/);
+  assert.match(frontend, /Proposed change/);
+  assert.match(frontend, /invoke\('project_stage_write_file'/);
+  assert.match(frontend, /invoke\('project_apply_staged_write'/);
+  const tool = frontend.slice(frontend.indexOf('async function executeTool'), frontend.indexOf('function renderMemory'));
+  assert.doesNotMatch(tool, /confirm\([\s\S]*?project_edit_file/);
+});
