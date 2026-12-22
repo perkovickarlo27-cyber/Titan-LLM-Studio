@@ -59,10 +59,11 @@ test('native model import rejects non-GGUF content before finalizing the importe
 
 test('project writes cannot replace a binary file with UTF-8 text', async () => {
   const rust = await read('../native-app/src-tauri/src/lib.rs');
-  const write = rust.slice(rust.length, rust.indexOf('fn project_rename_file'));
-  assert.match(write, /is_text_file_path\(&target\)/);
+  const stage = rust.slice(rust.indexOf('fn project_stage_write_file'), rust.indexOf('fn project_discard_staged_write'));
+  assert.match(stage, /is_text_file_path\(&relative\)/);
   assert.match(rust, /fn is_text_file_path/);
-  assert.match(rust, /binary files cannot be edited as text/i);
+  assert.match(rust, /binary files cannot be staged as text/i);
+  assert.doesNotMatch(rust, /fn project_write_file\(/);
 });
 
 test('project discovery exposes safe dot-config while keeping repository internals and secrets hidden', async () => {
