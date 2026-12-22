@@ -611,7 +611,7 @@ async function loadHardware(){
     }
     const supportedGpus=(h.gpuDevices||[]).filter(device=>device.inferenceSupported);
     const backendNote=$('runtime-backend-note');
-    if(backendNote)backendNote.textContent=h.gpuBackendStatus||'Backend status unavailable.';
+    if(backendNote)backendNote.textContent=hardwareLabel(h.gpuBackendStatus,'No supported GPU backend detected. CPU inference is ready.');
     const gpuChoice=$('gpu-offload');
     if(gpuChoice){
       const gpuOption=gpuChoice.querySelector('option[value="gpu"]');
