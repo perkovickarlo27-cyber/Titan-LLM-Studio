@@ -24,7 +24,7 @@ const TOOL_DEFS = [
   ['hf_model_card','Read the public README.md model card for a selected Hugging Face repository. The card is fetched as public documentation; gated/private content is never bypassed.',{type:'object',properties:{repo_id:{type:'string'}},required:['repo_id'],additionalProperties:false}],
   ['hf_download_model_file','Download a selected public GGUF file into Titan local model storage. Pass the actual file size and public LFS SHA-256 from hf_model_files when available; ask for user confirmation before starting a large download.',{type:'object',properties:{repo_id:{type:'string'},filename:{type:'string'},expected_size_bytes:{type:'integer'},expected_sha256:{type:'string'}},required:['repo_id','filename','expected_size_bytes'],additionalProperties:false}],
   ['system_get_hardware','Get the current machine hardware and detected inference devices.',{type:'object',properties:{},additionalProperties:false}],
-  ['memory_save','Remember a useful fact for future chats in this local Titan profile.',{type:'object',properties:{fact:{type:'string'}},required:['fact'],additionalProperties:false}],
+  ['memory_save','Remember a useful fact in Titan Core local storage. Use a suitable category when the memory is about preferences, projects, coding, workflow or research.',{type:'object',properties:{fact:{type:'string'},category:{type:'string',enum:['general','preferences','projects','coding','workflow','research']}},required:['fact'],additionalProperties:false}],
   ['memory_list','List facts saved in Titan Memory.',{type:'object',properties:{},additionalProperties:false}]
 ].map(([name,description,parameters])=>({type:'function',function:{name,description,parameters}}));
 
@@ -153,7 +153,7 @@ function renderShell(){
     </section>
   </section>
   <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><button class="button secondary" id="create-project-file" disabled>New file</button><button class="button secondary" id="create-project-folder" disabled>New folder</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><div class="preview-file-title"><b id="preview-name">File preview</b><span id="preview-mode">READ ONLY</span></div><div class="project-file-actions"><button class="button secondary" id="edit-project-file" type="button" disabled>Edit</button><button class="button primary" id="save-project-file" type="button" hidden>Save</button><button class="button secondary" id="rename-project-file" type="button" disabled>Rename</button><button class="button secondary" id="delete-project-file" type="button" disabled>Delete</button></div></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre><textarea id="preview-editor" spellcheck="false" aria-label="Edit project file" hidden></textarea></div></div></section>
-  <section class="view" id="view-memory"><div class="page-heading"><span class="eyebrow">LOCAL PERSONALIZATION</span><h1>Titan Memory.</h1><p>Facts you explicitly ask Titan to remember stay in this app profile.</p></div><div class="panel memory-panel"><form id="memory-form"><input id="memory-input" placeholder="Remember that I prefer…"><button class="button primary" type="submit">Save memory</button></form><div id="memory-list"></div></div></section>
+  <section class="view" id="view-memory"><div class="page-heading"><span class="eyebrow">LOCAL PERSONALIZATION</span><h1>Titan Memory.</h1><p>Facts you explicitly choose to keep are stored in Titan Core on this device.</p></div><div class="panel memory-panel"><form id="memory-form"><input id="memory-input" placeholder="Save a preference, project note or workflow…" required><select id="memory-category" aria-label="Memory category"><option value="general">General</option><option value="preferences">Preferences</option><option value="projects">Projects</option><option value="coding">Coding</option><option value="workflow">Workflow</option><option value="research">Research</option></select><button class="button primary" type="submit">Save memory</button></form><div class="memory-toolbar"><input id="memory-search" type="search" placeholder="Search saved memories…" aria-label="Search saved memories"><select id="memory-category-filter" aria-label="Filter by category"><option value="all">All categories</option><option value="general">General</option><option value="preferences">Preferences</option><option value="projects">Projects</option><option value="coding">Coding</option><option value="workflow">Workflow</option><option value="research">Research</option></select><span id="memory-count">0 saved</span></div><div id="memory-list"><div class="empty-line">Loading Titan Memory…</div></div></div></section>
   <section class="view" id="view-settings"><div class="page-heading"><span class="eyebrow">DEVICE & PREFERENCES</span><h1>Settings.</h1><p>Choose how Titan looks and inspect the actual capabilities reported by the native runtime.</p></div>
     <div class="panel settings-panel">
       <div class="settings-title"><div><h2>Appearance</h2><p>Switch between a clean white workspace and a deep charcoal workspace.</p></div><button class="button secondary" id="settings-theme-toggle" type="button">Switch theme</button></div>
@@ -1272,9 +1272,68 @@ async function executeTool(name,args){const writes=['project_create_file','proje
    showView('models');showModelTab('downloads');await refreshModelDownloads();
    return download;
  }
- case 'system_get_hardware':return await invoke('get_hardware_profile');case 'memory_save':{const fact=String(args.fact||'').trim();if(!fact)throw new Error('Memory fact is empty.');state.memory.push({id:crypto.randomUUID(),fact,created_at:new Date().toISOString()});localStorage.setItem('titan-memory',JSON.stringify(state.memory));renderMemory();return {saved:true,fact};}case 'memory_list':return state.memory;default:throw new Error(`Unknown Titan tool: ${name}`);}}
-function renderMemory(){ $('memory-list').innerHTML=state.memory.length?state.memory.map(m=>`<div class="memory-item"><span>${esc(m.fact)}</span><button data-delete-memory="${esc(m.id)}">Delete</button></div>`).join(''):'<div class="empty-line">No saved memories yet.</div>'; $('memory-list').querySelectorAll('[data-delete-memory]').forEach(b=>b.addEventListener('click',()=>{state.memory=state.memory.filter(m=>m.id!==b.dataset.deleteMemory);localStorage.setItem('titan-memory',JSON.stringify(state.memory));renderMemory();})); }
-function saveMemory(e){e.preventDefault();const fact=$('memory-input').value.trim();if(!fact)return;state.memory.push({id:crypto.randomUUID(),fact,created_at:new Date().toISOString()});localStorage.setItem('titan-memory',JSON.stringify(state.memory));$('memory-input').value='';renderMemory();}
+ case 'system_get_hardware':return normalizeHardwareProfile(await invoke('get_hardware_profile'));case 'memory_save':{const fact=String(args.fact||'').trim();if(!fact)throw new Error('Memory fact is empty.');const saved=await invoke('save_memory',{fact,category:String(args.category||'general'),id:null});state.memory=await invoke('list_memory');renderMemory();return {saved:true,memory:saved};}case 'memory_list':return await invoke('list_memory');default:throw new Error(`Unknown Titan tool: ${name}`);}}
+async function loadMemoryStore(){
+  let entries=await invoke('list_memory');
+  const legacy=JSON.parse(localStorage.getItem('titan-memory')||'[]');
+  if(!entries.length&&Array.isArray(legacy)&&legacy.length){
+    for(const old of legacy){
+      const fact=String(old?.fact||'').trim();
+      if(!fact)continue;
+      await invoke('save_memory',{fact,category:String(old?.category||'general'),id:null});
+    }
+    entries=await invoke('list_memory');
+  }
+  localStorage.removeItem('titan-memory');
+  state.memory=Array.isArray(entries)?entries:[];
+  renderMemory();
+}
+function renderMemory(){
+  const root=$('memory-list');
+  if(!root)return;
+  const query=String($('memory-search')?.value||'').trim().toLowerCase();
+  const category=$('memory-category-filter')?.value||'all';
+  const filtered=state.memory.filter(entry=>{
+    const matchesText=`${entry.fact||''} ${entry.category||'general'}`.toLowerCase().includes(query);
+    return matchesText&&(category==='all'||entry.category===category);
+  });
+  $('memory-count').textContent=`${filtered.length} of ${state.memory.length} saved`;
+  root.innerHTML=filtered.length?filtered.map(entry=>{
+    const selected=String(entry.category||'general');
+    const categories=['general','preferences','projects','coding','workflow','research'];
+    const options=categories.map(value=>`<option value="${value}" ${selected===value?'selected':''}>${value[0].toUpperCase()+value.slice(1)}</option>`).join('');
+    return `<article class="memory-item" data-memory-id="${esc(entry.id)}"><div class="memory-entry-content"><textarea class="memory-edit-fact" rows="2" aria-label="Edit saved memory">${esc(entry.fact)}</textarea><div class="memory-entry-meta"><span>${esc(selected)}</span><select class="memory-edit-category" aria-label="Memory category">${options}</select></div></div><div class="memory-entry-actions"><button class="button secondary" type="button" data-save-memory="${esc(entry.id)}">Save</button><button class="button secondary" type="button" data-delete-memory="${esc(entry.id)}">Delete</button></div></article>`;
+  }).join(''):'<div class="empty-line">${state.memory.length?'No memories match this search.':'No saved memories yet. Add a fact above and Titan will keep it locally.'}</div>';
+  root.querySelectorAll('[data-save-memory]').forEach(button=>button.addEventListener('click',async()=>{
+    const item=button.closest('[data-memory-id]');
+    if(!item)return;
+    const fact=item.querySelector('.memory-edit-fact').value.trim();
+    const category=item.querySelector('.memory-edit-category').value;
+    if(!fact){toast('A memory cannot be empty.');return;}
+    button.disabled=true;
+    try{await invoke('save_memory',{id:button.dataset.saveMemory,fact,category});state.memory=await invoke('list_memory');renderMemory();toast('Memory updated locally.');}
+    catch(error){toast(String(error));button.disabled=false;}
+  }));
+  root.querySelectorAll('[data-delete-memory]').forEach(button=>button.addEventListener('click',async()=>{
+    if(!confirm('Delete this saved memory from Titan Core?'))return;
+    button.disabled=true;
+    try{await invoke('delete_memory',{id:button.dataset.deleteMemory});state.memory=await invoke('list_memory');renderMemory();toast('Memory deleted.');}
+    catch(error){toast(String(error));button.disabled=false;}
+  }));
+}
+async function saveMemory(event){
+  event.preventDefault();
+  const fact=$('memory-input').value.trim();
+  const category=$('memory-category').value;
+  if(!fact)return;
+  try{
+    await invoke('save_memory',{fact,category,id:null});
+    state.memory=await invoke('list_memory');
+    $('memory-input').value='';
+    renderMemory();
+    toast('Memory saved on this device.');
+  }catch(error){toast(String(error));}
+}
 
 async function init(){
   renderShell();
@@ -1286,8 +1345,9 @@ async function init(){
   });
   applyTheme(localStorage.getItem('titan-theme')||'light');
   applySidebarState();
-  state.memory=JSON.parse(localStorage.getItem('titan-memory')||'[]');
+  state.memory=[];
   loadConversationState();
+  const memoryTask=loadMemoryStore().catch(error=>toast(`Titan Memory: ${String(error)}`));
   renderMemory();
   renderMessages();
 
@@ -1309,6 +1369,6 @@ async function init(){
   const last=localStorage.getItem('titan-last-model');
   if(last&&state.models.some(model=>model.fileName===last))state.selectedModel=last;
   renderModels();
-  return hardwareTask;
+  return Promise.all([hardwareTask,memoryTask]);
 }
 init().catch(e=>{console.error(e);$('app').innerHTML=`<div class="boot"><div class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></div><b>Titan could not start</b><span>${esc(e.message||e)}</span></div>`;});
