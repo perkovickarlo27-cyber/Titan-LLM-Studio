@@ -583,7 +583,8 @@ jobs:
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
           else
-            tag="v3.0.0-alpha.7"
+            version="$(node -p 'require("./native-app/package.json").version')"
+            tag="v${version}"
           fi
           echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
@@ -597,6 +598,7 @@ jobs:
           target_commitish: main
           files: release-assets/**/*
           generate_release_notes: true
+          prerelease: ${{ contains(steps.release_meta.outputs.tag_name, '-alpha') || contains(steps.release_meta.outputs.tag_name, '-beta') || contains(steps.release_meta.outputs.tag_name, '-rc') }}
       - name: Sync public desktop download manifest
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
