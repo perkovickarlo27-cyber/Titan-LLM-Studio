@@ -29,7 +29,7 @@ test('desktop release scope explains CPU fallback and conditional Vulkan or Meta
   assert.match(html, /CPU fallback available/i);
   assert.match(html, /Vulkan or Metal only when the matching runtime is included/i);
   assert.doesNotMatch(html, /GPU acceleration is not included/i);
-  assert.ok(html.includes('The desktop release targets Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel.'));
+  assert.ok(html.includes('Current desktop builds are available for Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel.'));
   assert.match(html, /Apple Silicon ARM64 support is coming soon/i);
   assert.match(html, /Android and iOS are not part of this desktop release/);
   assert.match(html, /GGUF/i);
@@ -79,7 +79,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(html, /class="preview-window"/);
   assert.match(html, /class="preview-workspace"/);
   assert.ok(!html.includes('images.unsplash.com'), 'the current website uses the approved transparent product PNGs, not stock hero photos');
-  assert.match(html, /upload\\.wikimedia\\.org/);
+  assert.ok(html.includes('upload.wikimedia.org'));
   assert.match(html, /850G3_Transparent_Touchscreen\\.png/);
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /Minimum hardware requirements/);
