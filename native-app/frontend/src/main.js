@@ -4,10 +4,12 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
+import { renderMarkdown } from './markdown.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
+let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
   ['project_read_file','Read a text/source file from the opened project. Always read relevant files before editing.',{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}],
@@ -1013,7 +1015,30 @@ function renderMessages(){
   }
   log.scrollTop=log.scrollHeight;
 }
-function renderText(text){return esc(text).replace(/```([\s\S]*?)```/g,'<pre><code>$1</code></pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.*?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');}
+function renderText(text){return renderMarkdown(text);}
+function updateStreamingMessage(){
+  if(!state.busy||!state.streamingText)return;
+  const log=$('chat-log');
+  if(!log)return;
+  const followScroll=log.scrollHeight-log.scrollTop-log.clientHeight<88;
+  let article=log.querySelector('.streaming-message');
+  if(!article){
+    log.insertAdjacentHTML('beforeend',`<article class="message assistant streaming-message"><div class="message-avatar"><img src="/assets/titan-icon-192.png" alt=""></div><div class="message-body"><b>Titan</b><div class="message-text"></div></div></article>`);
+    article=log.querySelector('.streaming-message');
+  }
+  const text=article?.querySelector('.message-text');
+  if(!text)return;
+  text.innerHTML=renderText(state.streamingText)+'<span class="streaming-cursor" aria-label="Generating"></span>';
+  if(followScroll)log.scrollTop=log.scrollHeight;
+}
+function scheduleStreamingMessageRender(){
+  if(streamingRenderQueued)return;
+  streamingRenderQueued=true;
+  requestAnimationFrame(()=>{
+    streamingRenderQueued=false;
+    updateStreamingMessage();
+  });
+}
 function setBusy(value){
   state.busy=value;
   $('send').hidden=value;
@@ -1366,7 +1391,7 @@ async function init(){
     const payload=event.payload||{};
     if(!state.busy||payload.generationId!==state.currentGenerationId||typeof payload.content!=='string')return;
     state.streamingText+=payload.content;
-    renderMessages();
+    scheduleStreamingMessageRender();
   });
   applyTheme(localStorage.getItem('titan-theme')||'light');
   state.memory=loadMemoryState();

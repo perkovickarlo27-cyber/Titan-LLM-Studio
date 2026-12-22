@@ -356,3 +356,14 @@ test('benchmark reports the actual runtime backend and uses streamed token timin
   assert.doesNotMatch(frontend, /gpuBackendStatus/);
   assert.match(frontend, /1 warm-up \+ 3 measured local requests/);
 });
+
+
+test('chat uses safe block Markdown and streams only the active message without repainting history', () => {
+  assert.match(frontend, /import \{ renderMarkdown \} from '\.\/markdown\.js'/);
+  assert.match(frontend, /function renderText\(text\)\{return renderMarkdown\(text\);\}/);
+  assert.match(frontend, /function updateStreamingMessage\(\)/);
+  assert.match(frontend, /function scheduleStreamingMessageRender\(\)/);
+  const streamListener = frontend.slice(frontend.indexOf("await listen('titan-generation-chunk'"), frontend.indexOf("applyTheme("));
+  assert.match(streamListener, /scheduleStreamingMessageRender\(\)/);
+  assert.doesNotMatch(streamListener, /renderMessages\(\)/);
+});
