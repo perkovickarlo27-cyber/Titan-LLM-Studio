@@ -68,7 +68,7 @@ test('the hero pairs a focused Titan workspace preview with licensed transparent
   assert.match(html, /class="preview-window"/);
   assert.match(html, /class="preview-workspace"/);
   assert.match(html, /class="preview-tool"/);
-  assert.match(html, /850G3_Transparent_Touchscreen\.png/);
+  assert.match(html, /MacBook_Pro_transparency\.png/);
   assert.match(html, /AMD_Phenom_die\.png/);
   assert.match(html, /Computer_monitor_remix_transparent\.png/);
   assert.doesNotMatch(html, /images\.unsplash\.com/);
