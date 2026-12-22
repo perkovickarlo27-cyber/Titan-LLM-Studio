@@ -125,3 +125,21 @@ test('agent file writes use a side-by-side review and a content-hash-bound nativ
   assert.ok(tool.includes('stageAndReviewProjectWrite(args.path,args.content,true)'));
   assert.ok(tool.includes('stageAndReviewProjectWrite(args.path,args.content,false)'));
 });
+
+test('project backups are listed with integrity metadata and restored inside the selected project only', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const frontend = await read('../native-app/frontend/src/main.js');
+  assert.match(rust, /fn backup_relative_parts/);
+  assert.match(rust, /fn sha256_file/);
+  assert.match(rust, /fn project_list_backups/);
+  assert.match(rust, /fn project_restore_backup/);
+  assert.match(rust, /expected_sha256/);
+  assert.match(rust, /MAX_BACKUP_RESTORE_BYTES/);
+  assert.match(rust, /backup_file\(&root, &target, "before-restore"\)/);
+  assert.match(frontend, /id="toggle-project-backups"/);
+  assert.match(frontend, /id="project-backups-panel"/);
+  assert.match(frontend, /function refreshProjectBackups/);
+  assert.match(frontend, /invoke\('project_list_backups'/);
+  assert.match(frontend, /invoke\('project_restore_backup'/);
+  assert.match(frontend, /Current file will be backed up before restore/);
+});
