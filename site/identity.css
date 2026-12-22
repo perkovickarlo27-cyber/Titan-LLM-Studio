@@ -214,3 +214,23 @@ body[data-theme="dark"] .intro-screen{background:#141414}
 /* Keep primary actions readable in the dark monochrome theme. */
 body[data-theme="dark"] .header-cta,
 body[data-theme="dark"] .button-primary { color: #171717; }
+
+/* Apple Silicon is explicitly planned, not a downloadable build yet. */
+.platform-options button.platform-coming-soon:disabled {
+  border-style: dashed;
+  border-color: var(--titan-line-strong);
+  background: var(--titan-surface);
+  color: var(--titan-muted);
+  cursor: not-allowed;
+  opacity: .82;
+}
+.platform-options button.platform-coming-soon:disabled i {
+  color: var(--titan-muted);
+  font: 8px var(--titan-mono);
+  letter-spacing: .08em;
+}
+.compatibility-state.is-coming-soon {
+  background: var(--titan-accent-soft);
+  color: var(--titan-muted);
+  border: 1px solid var(--titan-line);
+}
