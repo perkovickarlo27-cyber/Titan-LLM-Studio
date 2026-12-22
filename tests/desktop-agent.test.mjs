@@ -326,6 +326,6 @@ test('desktop startup intro plays on each cold launch and has a complete animate
 test('desktop final visual system removes remote stock photography and uses a consistent monochrome workspace', () => {
   assert.match(css, /Titan desktop — calm, editorial workspace system/);
   assert.match(css, /\.dashboard-primary\{position:relative;min-height:260px/);
-  assert.match(css, /background:#f3f3f0/);
+  assert.match(css, /background:#f3f3f3/);
   assert.match(css, /\.effort-control select\{min-width:135px/);
 });
