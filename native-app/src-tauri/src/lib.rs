@@ -156,24 +156,6 @@ struct HuggingFaceModelCard {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct LocalRuntimeModel {
-    model_id: String,
-    size_bytes: Option<u64>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LocalRuntimeStatus {
-    provider: String,
-    display_name: String,
-    base_url: String,
-    available: bool,
-    status: String,
-    models: Vec<LocalRuntimeModel>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct ModelInfo {
     file_name: String,
     display_name: String,
@@ -198,6 +180,17 @@ struct ProjectEntry {
 struct ProjectTree { entries: Vec<ProjectEntry> }
 #[derive(Serialize)]
 struct TextFile { path: String, content: String, size: u64 }
+
+fn configure_hidden_command(command: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = command; }
+}
 
 fn app_data(app: &AppHandle) -> Result<PathBuf, String> {
     let path = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
@@ -272,8 +265,27 @@ fn gpu_runtime_binary(app: &AppHandle) -> Result<(PathBuf, String), String> {
     Err("This platform does not have a bundled GPU inference runtime.".into())
 }
 
+fn preflight_runtime(binary: &Path) -> Result<(), String> {
+    if !binary.is_file() { return Err(format!("Titan Core runtime is missing: {}", binary.display())); }
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    if binary.file_name().and_then(|name| name.to_str()).map(|name| name.contains("vulkan")).unwrap_or(false) {
+        let required = ["libssl-3-x64.dll", "libcrypto-3-x64.dll"];
+        let mut search_dirs: Vec<PathBuf> = Vec::new();
+        if let Some(parent) = binary.parent() { search_dirs.push(parent.to_path_buf()); }
+        if let Ok(executable) = std::env::current_exe() { if let Some(parent) = executable.parent() { search_dirs.push(parent.to_path_buf()); } }
+        if let Some(path) = std::env::var_os("PATH") { search_dirs.extend(std::env::split_paths(&path)); }
+        let missing: Vec<&str> = required.iter().copied().filter(|dll| !search_dirs.iter().any(|dir| dir.join(dll).is_file())).collect();
+        if !missing.is_empty() {
+            return Err(format!("GPU runtime preflight blocked launch because {} is missing. Titan kept the window hidden and will use the CPU engine instead.", missing.join(" and ")));
+        }
+    }
+    Ok(())
+}
+
 fn list_runtime_devices(binary: &Path) -> Result<String, String> {
+    preflight_runtime(binary)?;
     let mut command = Command::new(binary);
+    configure_hidden_command(&mut command);
     command.arg("--list-devices").stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(target_os = "linux")]
     if binary.file_name().and_then(|name| name.to_str()).map(|name| name.contains("vulkan")).unwrap_or(false) {
@@ -377,8 +389,9 @@ fn decode_dxdiag_report(bytes: &[u8]) -> String {
 fn read_dxdiag_gpu_memory() -> Vec<DxDiagGpuMemory> {
     let report_path = std::env::temp_dir().join(format!("titan-dxdiag-{}.txt", Uuid::new_v4()));
     let path_arg = report_path.to_string_lossy().to_string();
-    let _ = Command::new("dxdiag")
-        .args(["/t", path_arg.as_str()])
+    let mut dxdiag = Command::new("dxdiag");
+    configure_hidden_command(&mut dxdiag);
+    let _ = dxdiag.args(["/t", path_arg.as_str()])
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .status();
     let started = Instant::now();
@@ -400,9 +413,9 @@ fn read_dxdiag_gpu_memory() -> Vec<DxDiagGpuMemory> {
 #[cfg(target_os = "windows")]
 fn detect_gpu_devices() -> Vec<GpuDevice> {
     let script = "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,DriverVersion | ConvertTo-Json -Compress";
-    let output = match Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .output()
+    let mut powershell = Command::new("powershell");
+    configure_hidden_command(&mut powershell);
+    let output = match powershell.args(["-NoProfile", "-NonInteractive", "-Command", script]).output()
     {
         Ok(output) if output.status.success() => output,
         _ => return Vec::new(),
@@ -480,7 +493,9 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
         }
     }
     if devices.is_empty() {
-        if let Ok(output) = Command::new("lspci").args(["-mm", "-nn"]).output() {
+        let mut lspci = Command::new("lspci");
+        configure_hidden_command(&mut lspci);
+        if let Ok(output) = lspci.args(["-mm", "-nn"]).output() {
             for line in String::from_utf8_lossy(&output.stdout).lines()
                 .filter(|line| line.contains("VGA compatible controller") ||
                     line.contains("3D controller") || line.contains("Display controller"))
@@ -508,7 +523,9 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
         }
     }
     if devices.iter().any(|device| device.vendor == "NVIDIA") {
-        if let Ok(output) = Command::new("nvidia-smi")
+        let mut nvidia_smi = Command::new("nvidia-smi");
+        configure_hidden_command(&mut nvidia_smi);
+        if let Ok(output) = nvidia_smi
             .args(["--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"])
             .output()
         {
@@ -533,7 +550,9 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
 
 #[cfg(target_os = "macos")]
 fn detect_gpu_devices() -> Vec<GpuDevice> {
-    let output = match Command::new("system_profiler").args(["SPDisplaysDataType", "-json"]).output() {
+    let mut system_profiler = Command::new("system_profiler");
+    configure_hidden_command(&mut system_profiler);
+    let output = match system_profiler.args(["SPDisplaysDataType", "-json"]).output() {
         Ok(output) if output.status.success() => output,
         _ => return Vec::new(),
     };
@@ -1595,75 +1614,6 @@ fn scan_gguf_directory(
     }
 }
 
-fn scan_ollama_manifests(
-    manifests: &Path,
-    folder: &Path,
-    blobs: &Path,
-    depth: usize,
-    visited: &mut usize,
-    seen: &mut HashSet<PathBuf>,
-    output: &mut Vec<LocalModelDiscovery>,
-) {
-    if depth > 8 || *visited >= 2000 || output.len() >= 300 { return; }
-    let entries = match fs::read_dir(folder) { Ok(value) => value, Err(_) => return };
-    for entry in entries.flatten() {
-        *visited += 1;
-        if *visited >= 2000 || output.len() >= 300 { break; }
-        let path = entry.path();
-        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
-        if file_type.is_symlink() { continue; }
-        if file_type.is_dir() {
-            scan_ollama_manifests(manifests, &path, blobs, depth + 1, visited, seen, output);
-            continue;
-        }
-        if !file_type.is_file() { continue; }
-        let manifest_value: Value = match fs::metadata(&path) {
-            Ok(metadata) if metadata.len() <= 2 * 1024 * 1024 => match fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
-                Some(value) => value,
-                None => continue,
-            },
-            _ => continue,
-        };
-        let layers = match manifest_value.get("layers").and_then(Value::as_array) {
-            Some(value) => value,
-            None => continue,
-        };
-        let has_adapter = layers.iter().any(|layer| {
-            layer.get("mediaType").and_then(Value::as_str)
-                .map(|value| value.contains("image.adapter")).unwrap_or(false)
-        });
-        for layer in layers.iter().filter(|layer| {
-            layer.get("mediaType").and_then(Value::as_str)
-                .map(|value| value.starts_with("application/vnd.ollama.image.model"))
-                .unwrap_or(false)
-        }) {
-            let digest = match layer.get("digest").and_then(Value::as_str).and_then(|value| value.strip_prefix("sha256:")) {
-                Some(value) if value.len() == 64 && value.chars().all(|character| character.is_ascii_hexdigit()) => value,
-                _ => continue,
-            };
-            let blob = blobs.join(format!("sha256-{digest}"));
-            if !blob.is_file() { continue; }
-            let manifest_name = path.strip_prefix(manifests).unwrap_or(&path).to_string_lossy().to_string();
-            let label = manifest_name.strip_prefix("registry.ollama.ai/").unwrap_or(&manifest_name)
-                .replace("/latest", ":latest").replace('/', "-");
-            let previous_len = output.len();
-            add_local_model_result(
-                &blob,
-                &format!("Ollama · {label}"),
-                !has_adapter,
-                if has_adapter { Some("This Ollama model includes a separate adapter layer. Titan can only import the base GGUF weights, not the complete adapter configuration.".into()) } else { None },
-                seen,
-                output,
-            );
-            if output.len() > previous_len {
-                if let Some(model) = output.last_mut() {
-                    model.display_name = label.clone();
-                }
-            }
-        }
-    }
-}
-
 #[tauri::command]
 fn list_model_search_folders(app: AppHandle) -> Result<Vec<String>, String> {
     Ok(load_model_search_folders(&app)?.iter().map(|folder| folder.to_string_lossy().to_string()).collect())
@@ -1707,20 +1657,9 @@ fn remove_model_search_folder(app: AppHandle, path: String) -> Result<Vec<String
 #[tauri::command]
 fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<LocalModelDiscovery>, String> {
     let mut roots: Vec<(PathBuf, String)> = Vec::new();
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
-    if let Some(home) = home {
-        for (relative, label) in [
-            (".lmstudio/models", "LM Studio"),
-            (".cache/lm-studio/models", "LM Studio"),
-            (".cache/huggingface/hub", "Hugging Face cache"),
-        ] {
-            let path = home.join(relative);
-            if path.is_dir() { roots.push((path, label.to_string())); }
-        }
-        let ollama_manifests = home.join(".ollama/models/manifests");
-        if ollama_manifests.is_dir() {
-            roots.push((ollama_manifests, "Ollama".into()));
-        }
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
+        let cache = home.join(".cache/huggingface/hub");
+        if cache.is_dir() { roots.push((cache, "Hugging Face cache".into())); }
     }
     for folder in load_model_search_folders(&app)? {
         roots.push((folder, "Selected folder".into()));
@@ -1729,15 +1668,7 @@ fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<L
     let mut discovered = Vec::new();
     let mut seen = HashSet::new();
     for (root, source) in roots.iter().filter(|(root, _)| root.is_dir()) {
-        if source == "Ollama" {
-            if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
-                let blobs = home.join(".ollama/models/blobs");
-                if blobs.is_dir() {
-                    let mut visited = 0;
-                    scan_ollama_manifests(root, root, &blobs, 0, &mut visited, &mut seen, &mut discovered);
-                }
-            }
-        } else if let Ok(canonical) = root.canonicalize() {
+        if let Ok(canonical) = root.canonicalize() {
             let mut visited = 0;
             scan_gguf_directory(&canonical, &canonical, source, 0, &mut visited, &mut seen, &mut discovered);
         }
@@ -1878,153 +1809,6 @@ fn abort_model_import(transfer_id: String, state: State<'_, AppState>) -> Result
 }
 
 
-fn external_runtime_spec(provider: &str) -> Result<(&'static str, &'static str, &'static str), String> {
-    match provider {
-        "ollama" => Ok(("Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags")),
-        "lm-studio" => Ok(("LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models")),
-        _ => Err("Unsupported local runtime. Choose Ollama or LM Studio.".into()),
-    }
-}
-
-fn parse_external_runtime_models(provider: &str, payload: &Value) -> Vec<LocalRuntimeModel> {
-    let rows = if provider == "ollama" {
-        payload.get("models").and_then(Value::as_array)
-    } else if provider == "lm-studio" {
-        payload.get("data").and_then(Value::as_array)
-    } else {
-        None
-    };
-    let mut seen = HashSet::new();
-    rows.into_iter().flatten().filter_map(|row| {
-        let raw_id = if provider == "ollama" {
-            row.get("model").or_else(|| row.get("name"))
-        } else {
-            row.get("id")
-        };
-        let model_id = raw_id.and_then(Value::as_str)?.trim().to_string();
-        if model_id.is_empty() || model_id.len() > 512 || !seen.insert(model_id.clone()) {
-            return None;
-        }
-        let size_bytes = if provider == "ollama" {
-            row.get("size").and_then(Value::as_u64)
-        } else {
-            None
-        };
-        Some(LocalRuntimeModel { model_id, size_bytes })
-    }).collect()
-}
-
-#[tauri::command]
-async fn discover_local_runtimes() -> Result<Vec<LocalRuntimeStatus>, String> {
-    let client = Client::builder().timeout(Duration::from_millis(1400))
-        .build().map_err(|error| format!("Could not prepare local runtime discovery: {error}"))?;
-    let specs = [
-        ("ollama", "Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags"),
-        ("lm-studio", "LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models"),
-    ];
-    let mut discovered = Vec::with_capacity(specs.len());
-    for (provider, display_name, base_url, models_url) in specs {
-        let status = match client.get(models_url).send().await {
-            Ok(response) if response.status().is_success() => {
-                match response.json::<Value>().await {
-                    Ok(payload) => {
-                        let models = parse_external_runtime_models(provider, &payload);
-                        let description = if models.is_empty() {
-                            "Server is reachable, but it did not return any model entries.".to_string()
-                        } else {
-                            format!("Connected · {} model(s) reported by the local server.", models.len())
-                        };
-                        LocalRuntimeStatus {
-                            provider: provider.into(),
-                            display_name: display_name.into(),
-                            base_url: base_url.into(),
-                            available: true,
-                            status: description,
-                            models,
-                        }
-                    }
-                    Err(error) => LocalRuntimeStatus {
-                        provider: provider.into(),
-                        display_name: display_name.into(),
-                        base_url: base_url.into(),
-                        available: false,
-                        status: format!("Server responded with unreadable model metadata: {error}"),
-                        models: Vec::new(),
-                    }
-                }
-            }
-            Ok(response) => LocalRuntimeStatus {
-                provider: provider.into(),
-                display_name: display_name.into(),
-                base_url: base_url.into(),
-                available: false,
-                status: format!("Local server returned HTTP {}.", response.status()),
-                models: Vec::new(),
-            },
-            Err(_) => LocalRuntimeStatus {
-                provider: provider.into(),
-                display_name: display_name.into(),
-                base_url: base_url.into(),
-                available: false,
-                status: "Not running or not reachable on this device. Start its local API server and retry.".into(),
-                models: Vec::new(),
-            }
-        };
-        discovered.push(status);
-    }
-    Ok(discovered)
-}
-
-#[tauri::command]
-async fn start_external_runtime(
-    provider: String,
-    model_id: String,
-    state: State<'_, AppState>,
-) -> Result<RuntimeInfo, String> {
-    let started = Instant::now();
-    let model_id = model_id.trim();
-    if model_id.is_empty() || model_id.len() > 512 {
-        return Err("A valid local model identifier is required.".into());
-    }
-    let (display_name, base_url, models_url) = external_runtime_spec(provider.trim())?;
-    let client = Client::builder().timeout(Duration::from_secs(4))
-        .build().map_err(|error| error.to_string())?;
-    let response = client.get(models_url).send().await
-        .map_err(|error| format!("{display_name} is not reachable at {base_url}: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!("{display_name} returned HTTP {} while listing local models.", response.status()));
-    }
-    let payload = response.json::<Value>().await.map_err(|error| format!("{display_name} returned invalid model metadata: {error}"))?;
-    let models = parse_external_runtime_models(provider.trim(), &payload);
-    if !models.iter().any(|model| model.model_id == model_id) {
-        return Err(format!("Model '{model_id}' was not listed by the {display_name} local server. Refresh the runtime list and try again."));
-    }
-
-    let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
-    if let Some(runtime) = current.as_mut() {
-        let still_running = match runtime.child.as_mut() {
-            Some(child) => child.try_wait().map_err(|error| error.to_string())?.is_none(),
-            None => true,
-        };
-        if still_running {
-            return Err("A model is already connected. Disconnect or unload it before switching models.".into());
-        }
-        *current = None;
-    }
-    *current = Some(RuntimeProcess {
-        child: None,
-        token: None,
-        base_url: base_url.into(),
-        model_id: model_id.to_string(),
-        backend: display_name.into(),
-    });
-    Ok(RuntimeInfo {
-        model_name: model_id.to_string(),
-        backend: format!("{display_name} · existing local server"),
-        startup_ms: started.elapsed().as_millis(),
-    })
-}
-
 fn available_loopback_port() -> Result<u16, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("Could not reserve a local inference port: {e}"))?;
     listener.local_addr().map(|a|a.port()).map_err(|e|e.to_string())
@@ -2068,18 +1852,30 @@ async fn start_runtime(
     let safe_context = context_size.clamp(2048, 131072);
     let safe_threads = threads.clamp(1, profile.cpu_cores.max(1) as u32);
     let requested_gpu_layers = gpu_layers.min(999);
-    let (binary, backend) = if requested_gpu_layers > 0 {
-        let (gpu_binary, backend) = gpu_runtime_binary(&app)?;
-        let device_list = list_runtime_devices(&gpu_binary)?;
-        let matching = profile.gpu_devices.iter().any(|device| {
-            device.inference_supported && runtime_matches_gpu(&device_list, device)
+    let (binary, backend, effective_gpu_layers) = if requested_gpu_layers > 0 {
+        let gpu_attempt = gpu_runtime_binary(&app).and_then(|(gpu_binary, gpu_backend)| {
+            preflight_runtime(&gpu_binary)?;
+            let device_list = list_runtime_devices(&gpu_binary)?;
+            let matching = profile.gpu_devices.iter().any(|device| {
+                device.inference_supported && runtime_matches_gpu(&device_list, device)
+            });
+            if !matching {
+                return Err(format!("{gpu_backend} preflight found no matching supported device. CPU mode selected."));
+            }
+            Ok((gpu_binary, gpu_backend))
         });
-        if !matching {
-            return Err(format!("{} was requested, but no supported GPU was enumerated for this device. Choose CPU fallback or install a supported driver/runtime.", backend));
+        match gpu_attempt {
+            Ok((gpu_binary, gpu_backend)) => (gpu_binary, gpu_backend, requested_gpu_layers),
+            Err(reason) => {
+                let cpu_binary = runtime_binary(&app)?;
+                preflight_runtime(&cpu_binary)?;
+                (cpu_binary, format!("CPU fallback · {reason}"), 0)
+            }
         }
-        (gpu_binary, backend)
     } else {
-        (runtime_binary(&app)?, "CPU".into())
+        let cpu_binary = runtime_binary(&app)?;
+        preflight_runtime(&cpu_binary)?;
+        (cpu_binary, "CPU".into(), 0)
     };
 
     let token = Uuid::new_v4().to_string();
@@ -2091,12 +1887,13 @@ async fn start_runtime(
         .map_err(|error| format!("Could not open native runtime log: {error}"))?;
     let stdout_log = log_file.try_clone().map_err(|error| error.to_string())?;
     let mut command = Command::new(&binary);
+    configure_hidden_command(&mut command);
     command.arg("--model").arg(&model_path)
         .arg("--host").arg("127.0.0.1")
         .arg("--port").arg(port.to_string())
         .arg("--api-key").arg(&token)
         .arg("--ctx-size").arg(safe_context.to_string())
-        .arg("--n-gpu-layers").arg(requested_gpu_layers.to_string())
+        .arg("--n-gpu-layers").arg(effective_gpu_layers.to_string())
         .arg("--threads").arg(safe_threads.to_string())
         .arg("--threads-batch").arg(safe_threads.to_string())
         .arg("--cache-prompt")
@@ -2115,7 +1912,7 @@ async fn start_runtime(
         command.env("LD_LIBRARY_PATH", combined);
     }
     let mut child = command.spawn()
-        .map_err(|error| format!("Could not start llama.cpp {backend} runtime: {error}. Runtime log: {}", log_path.display()))?;
+        .map_err(|error| format!("Could not start Titan Core {backend} engine: {error}. Runtime log: {}", log_path.display()))?;
     let client = Client::builder().timeout(Duration::from_secs(2)).build().map_err(|error| error.to_string())?;
     let mut ready = false;
     for _ in 0..90 {
@@ -2128,7 +1925,7 @@ async fn start_runtime(
     if !ready {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(format!("llama.cpp {backend} runtime did not become ready. Check model, driver, backend and memory. Runtime log: {}", log_path.display()));
+        return Err(format!("Titan Core {backend} engine did not become ready. Check model, driver, backend and memory. Runtime log: {}", log_path.display()));
     }
     *state.runtime.lock().map_err(|_| "Runtime state lock failed")? =
         Some(RuntimeProcess {
@@ -2389,43 +2186,6 @@ Shared Memory: 8,136 MB
     }
 
 
-    #[test]
-    fn ollama_model_list_parsing_uses_real_model_ids_and_sizes() {
-        let payload = serde_json::json!({
-            "models": [
-                {"name":"qwen3:8b", "model":"qwen3:8b", "size": 5_100_000_000u64},
-                {"name":"llama3.2:latest", "size": 2_000_000_000},
-                {"name":"qwen3:8b", "size": 5_100_000_000u64}
-            ]
-        });
-        let models = parse_external_runtime_models("ollama", &payload);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].model_id, "qwen3:8b");
-        assert_eq!(models[0].size_bytes, Some(5_100_000_000u64));
-        assert_eq!(models[1].model_id, "llama3.2:latest");
-    }
 
-    #[test]
-    fn lm_studio_model_list_parsing_uses_openai_model_ids() {
-        let payload = serde_json::json!({
-            "data": [
-                {"id":"qwen/qwen3-8b-instruct", "object":"model"},
-                {"id":"mistral/ministral-8b", "object":"model"}
-            ]
-        });
-        let models = parse_external_runtime_models("lm-studio", &payload);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].model_id, "qwen/qwen3-8b-instruct");
-        assert_eq!(models[0].size_bytes, None);
-    }
-
-    #[test]
-    fn external_runtime_endpoints_are_loopback_only() {
-        let (_, ollama_url, _) = external_runtime_spec("ollama").unwrap();
-        let (_, lm_studio_url, _) = external_runtime_spec("lm-studio").unwrap();
-        assert!(ollama_url.starts_with("http://127.0.0.1:"));
-        assert!(lm_studio_url.starts_with("http://127.0.0.1:"));
-        assert!(external_runtime_spec("remote").is_err());
-    }
 }
 
