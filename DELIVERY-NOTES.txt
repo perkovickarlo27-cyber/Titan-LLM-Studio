@@ -1,30 +1,31 @@
-TITAN LLM STUDIO — ALPHA.5 WEBSITE + DESKTOP BUILD SOURCE
+TITAN LLM STUDIO — SOURCE HARDENING UPDATE
+
+DESIGN
+- Titan keeps its own brand mark, layout, copy and component language.
+- The design direction is calm, editorial and restrained: warm ivory, graphite, terracotta, readable sans-serif UI and serif display headings.
+- Desktop and website support persistent light/dark themes.
+- This is inspired by the quality and clarity of polished assistant products, not a clone of another product's page or app.
+
+DESKTOP
+- Collapsible sidebar, New chat entry and a more cohesive composer.
+- Home, model library, project browser, tools, memory, benchmarks and settings use the same Titan tokens.
+- Native telemetry and model objects are normalized from Rust camelCase before UI use.
+- Hardware discovery runs without blocking initial workspace rendering.
+- Titan Core restart and in-app runtime log controls are included.
+
+RUNTIME
+- Titan Core owns model storage, local process supervision, health checks, local authentication, logs, streaming and cancellation.
+- The packaged inference worker is built from upstream llama.cpp.
+- Windows child processes use CREATE_NO_WINDOW.
+- Windows x64 Vulkan dependencies are checked before process launch. Missing OpenSSL DLLs cause CPU fallback instead of a Windows loader dialog.
+- External model-server adapters and the old external manifest scanner are removed.
 
 WEBSITE
-- Uses the user-provided black brain-to-processor mark as the Titan logo.
-- Adds a restrained black intro: “Titan LLM Studio” wordmark, then the icon.
-- Increases body copy and UI text sizes; improves contrast, hierarchy and mobile layouts.
-- Uses a real CPU photo from Wikimedia Commons / Pixabay and credits it CC0 1.0. No AI-generated illustrative screenshots are included.
-- Supports exact architecture recommendations for Windows, Linux and macOS. Ambiguous browser architecture requires manual choice.
-- Download buttons remain disabled until a real installer and matching SHA-256 checksum exist.
-- No invented minimum CPU/RAM requirements.
-- SEO and GitHub links are generated at deploy time from GITHUB_REPOSITORY and SITE_URL.
+- Existing Titan download and marketing sections use the original Titan design language.
+- A persistent site theme switch stores the selected preference.
+- Download status labels use explicit release states rather than blank placeholders.
 
-DESKTOP CI TARGETS
-- Windows x86 32-bit / x64 / ARM64: NSIS EXE installers.
-- Linux x64 / ARM64: AppImage and DEB packages.
-- macOS Intel x64 / Apple Silicon ARM64: DMG packages.
-- Android, iOS, Linux x86 and ARMHF 32-bit are not part of this desktop release.
-- App product name and Windows shortcut label: Titan LLM Studio.
-- Platform icons: Windows ICO, macOS ICNS, Linux PNG variants.
-
-RELEASE
-1. Push the complete source to the intended GitHub repository.
-2. Confirm GitHub Actions runners are available for the repository's plan/visibility.
-3. Push tag v3.0.0-alpha.5.
-4. Inspect all seven native platform/architecture jobs and the publish job.
-5. Confirm every required package has a .sha256 sidecar.
-6. Configure SITE_URL to the final HTTPS domain and deploy the website.
-
-IMPORTANT
-This archive is not the compiled desktop installers. CI must run successfully before EXE/AppImage/DEB/DMG downloads can be enabled. macOS code signing and notarization still need setup for a smooth public release. The live website was not uploaded because no connected GitHub repository or deployment account/URL was available in this session.
+VERIFICATION
+- Source tests and website checks run in GitHub Actions.
+- Native-check builds the desktop frontend, compiles the Rust/Tauri backend on Linux and runs Rust unit tests.
+- The alpha.7 published installers do not contain this branch's changes. A new tagged build is required after merge.
