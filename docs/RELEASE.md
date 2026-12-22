@@ -1,16 +1,18 @@
-# Desktop release checklist — Titan LLM Studio alpha.5
+# Titan LLM Studio — next desktop release checklist
 
-1. Confirm the release tag is exactly `v3.0.0-alpha.5` and matches `native-app/package.json`, Cargo and `tauri.conf.json`. Review the pinned llama.cpp tag `v1.2.0` and upstream security notes.
-2. Run `npm test` and `npm run check`.
-3. Confirm repository eligibility for Windows, Linux and macOS runners. ARM64 runner availability depends on GitHub plan and repository visibility.
-4. Push the source to GitHub and create/push tag `v3.0.0-alpha.5`.
-5. Verify Windows x86, Windows x64 and Windows ARM64 jobs produce matching NSIS EXE installers and SHA-256 sidecars. For x86, verify both Titan and llama-server PE machine types are `0x014C`.
-6. Verify Linux x64 and ARM64 jobs each produce a matching AppImage and DEB, with checksums and no unresolved runtime libraries.
-7. Verify macOS Intel and Apple Silicon jobs each build their own llama-server binary, generate a DMG, pass `hdiutil verify` and create a SHA-256 sidecar.
-8. Smoke-test each installer on matching OS/CPU hardware or VMs. Test app launch, model import, CPU inference, project browsing and guarded file actions.
-9. Configure Apple Developer signing/notarization before claiming the macOS packages are ready for a smooth public installation experience.
-10. Confirm the GitHub Release contains all seven primary architecture-specific package assets plus Linux DEB alternatives and every checksum sidecar.
-11. Confirm release-manifest sync updates the exact URLs and hashes; the website must not enable any unpublished or mismatched target.
-12. Configure the repository variable `SITE_URL` to the final public HTTPS URL and verify canonical metadata, sitemap, robots, social preview and repository links on the deployed site.
+This checklist applies to the next tagged release after the current alpha.7 baseline. Do not publish installers from an unverified source branch.
 
-Do not claim code signing unless Authenticode / Apple signing is configured. Do not claim GPU acceleration; this source snapshot configures a CPU-only runtime. Do not call an installer built until the matching CI job finishes and its binary is verified.
+1. Merge the Titan Core hardening branch only after the root source/platform tests, website checks, frontend production build, Rust compile and Rust unit tests all pass.
+2. Bump the version consistently in `native-app/package.json`, `native-app/src-tauri/Cargo.toml`, `native-app/src-tauri/tauri.conf.json`, and release workflow defaults. Use the same new tag everywhere.
+3. Confirm Windows x86, Windows x64, Windows ARM64, Linux x64, Linux ARM64, macOS Intel and macOS Apple Silicon jobs run on matching native runners.
+4. On Windows x64, inspect the packaged Vulkan worker and verify that its required OpenSSL DLLs are included. Also test the negative path: remove one DLL from a local test package and verify Titan Core chooses CPU before launching the GPU worker and no system DLL dialog appears.
+5. Verify all child processes are hidden, loopback-only, authenticated with a per-session token and terminated when the model is unloaded.
+6. Test model import, GGUF header validation, installed model selection, warm start, GPU compatibility detection and CPU fallback.
+7. Test streaming, stop generation, native project tools, file approval, backups and bounded log display.
+8. Smoke-test the original Titan light/dark design at common desktop scaling levels and narrow window widths. Check that hardware, model, server and memory statuses never render raw missing values.
+9. Verify website manual platform selection, exact architecture matching, theme persistence, mobile navigation and checksum-gated download links.
+10. Confirm each published release asset has its expected SHA-256 sidecar and the release manifest points to the exact new tag.
+11. Deploy the static website only after the release manifest is synced; then check the live download URLs and desktop preview content.
+12. Keep macOS signing/notarization and hardware minimums clearly labelled as pending until they have been actually completed and measured.
+
+The Titan Core supervisor is Titan-owned. The packaged inference worker is built from upstream llama.cpp. Do not describe the worker's inference kernels as written from scratch by Titan.
