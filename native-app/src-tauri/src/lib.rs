@@ -161,6 +161,126 @@ struct ModelInfo {
     display_name: String,
     size_bytes: u64,
 }
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct MemoryEntry {
+    id: String,
+    fact: String,
+    category: String,
+    created_at: String,
+    updated_at: String,
+}
+
+fn memory_file(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_data(app)?.join("memory.json"))
+}
+
+fn read_memory_entries(app: &AppHandle) -> Result<Vec<MemoryEntry>, String> {
+    let path = memory_file(app)?;
+    if !path.is_file() { return Ok(Vec::new()); }
+    let bytes = fs::read(&path).map_err(|error| format!("Could not read Titan Memory: {error}"))?;
+    serde_json::from_slice(&bytes).map_err(|error| format!("Titan Memory file is invalid: {error}"))
+}
+
+fn write_memory_entries(app: &AppHandle, entries: &[MemoryEntry]) -> Result<(), String> {
+    let path = memory_file(app)?;
+    let temporary = path.with_extension(format!("{}.part", Uuid::new_v4()));
+    let bytes = serde_json::to_vec_pretty(entries).map_err(|error| format!("Could not serialize Titan Memory: {error}"))?;
+    let mut file = fs::File::create(&temporary).map_err(|error| format!("Could not stage Titan Memory: {error}"))?;
+    file.write_all(&bytes).map_err(|error| format!("Could not write Titan Memory: {error}"))?;
+    file.sync_all().map_err(|error| format!("Could not flush Titan Memory: {error}"))?;
+    drop(file);
+
+    if !path.exists() {
+        return fs::rename(&temporary, &path).map_err(|error| {
+            let _ = fs::remove_file(&temporary);
+            format!("Could not save Titan Memory: {error}")
+        });
+    }
+
+    let backup = path.with_extension("json.previous");
+    if backup.exists() { fs::remove_file(&backup).map_err(|error| format!("Could not rotate Titan Memory backup: {error}"))?; }
+    fs::rename(&path, &backup).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("Could not stage the previous Titan Memory version: {error}")
+    })?;
+    match fs::rename(&temporary, &path) {
+        Ok(()) => {
+            let _ = fs::remove_file(&backup);
+            Ok(())
+        }
+        Err(error) => {
+            let restore = fs::rename(&backup, &path);
+            let _ = fs::remove_file(&temporary);
+            match restore {
+                Ok(()) => Err(format!("Could not replace Titan Memory; the previous version was restored: {error}")),
+                Err(restore_error) => Err(format!("Could not replace Titan Memory ({error}) and automatic rollback failed ({restore_error}). The backup remains at {}.", backup.display()))
+            }
+        }
+    }
+}
+
+fn normalize_memory_category(value: Option<String>) -> String {
+    match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        "preferences" => "preferences",
+        "projects" => "projects",
+        "coding" => "coding",
+        "workflow" => "workflow",
+        "research" => "research",
+        _ => "general",
+    }.into()
+}
+
+#[tauri::command]
+fn list_memory(app: AppHandle) -> Result<Vec<MemoryEntry>, String> {
+    read_memory_entries(&app)
+}
+
+#[tauri::command]
+fn save_memory(
+    app: AppHandle,
+    id: Option<String>,
+    fact: String,
+    category: Option<String>,
+) -> Result<MemoryEntry, String> {
+    let fact = fact.trim().to_string();
+    if fact.is_empty() { return Err("Memory fact cannot be empty.".into()); }
+    if fact.len() > 4000 { return Err("Memory fact is too long. Keep it under 4,000 UTF-8 bytes.".into()); }
+    let mut entries = read_memory_entries(&app)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().to_string();
+    let category = normalize_memory_category(category);
+    let entry = if let Some(id) = id.filter(|id| !id.trim().is_empty()) {
+        let existing = entries.iter_mut().find(|entry| entry.id == id).ok_or("This memory entry no longer exists. Refresh the list and try again.")?;
+        existing.fact = fact;
+        existing.category = category;
+        existing.updated_at = now;
+        existing.clone()
+    } else {
+        let entry = MemoryEntry {
+            id: Uuid::new_v4().to_string(),
+            fact,
+            category,
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        entries.push(entry.clone());
+        entry
+    };
+    entries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    write_memory_entries(&app, &entries)?;
+    Ok(entry)
+}
+
+#[tauri::command]
+fn delete_memory(app: AppHandle, id: String) -> Result<(), String> {
+    let mut entries = read_memory_entries(&app)?;
+    let before = entries.len();
+    entries.retain(|entry| entry.id != id);
+    if entries.len() == before { return Err("This memory entry no longer exists.".into()); }
+    write_memory_entries(&app, &entries)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeInfo {
@@ -2168,7 +2288,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
+            get_hardware_profile, list_memory, save_memory, delete_memory, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, read_runtime_logs, native_chat, cancel_native_chat
         ])
