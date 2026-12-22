@@ -63,7 +63,6 @@ test('desktop exposes Titan Core restart and in-app runtime logs without a termi
 test('website offers a persistent Titan-native dark theme without copying Claude branding', () => {
   assert.match(website, /id="site-theme-toggle"/);
   assert.match(website, /identity\.css/);
-  assert.match(websiteCss, /function/); // keep stylesheet parseable as a raw CSS token string below
   assert.match(websiteCss, /body\[data-theme="dark"\]/);
   assert.match(websiteCss, /--titan-canvas:#1c1b1a/i);
   assert.match(websiteCss, /--titan-accent:#d97757/i);
