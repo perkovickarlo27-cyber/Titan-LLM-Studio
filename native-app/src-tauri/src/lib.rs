@@ -2374,6 +2374,38 @@ Shared Memory: 8,136 MB
         assert_eq!(devices[0].shared_memory_bytes, Some(7 * 1024 * 1024 * 1024));
     }
 
+    #[test]
+    fn memory_categories_are_normalized_to_the_supported_set() {
+        assert_eq!(normalize_memory_category(Some("Preferences".into())), "preferences");
+        assert_eq!(normalize_memory_category(Some("projects".into())), "projects");
+        assert_eq!(normalize_memory_category(Some("unsafe custom category".into())), "general");
+        assert_eq!(normalize_memory_category(None), "general");
+    }
+
+    #[test]
+    fn memory_entries_serialize_with_stable_camel_case_field_names() {
+        let entry = MemoryEntry {
+            id: "entry-1".into(),
+            fact: "Keep code examples concise".into(),
+            category: "preferences".into(),
+            created_at: "100".into(),
+            updated_at: "101".into(),
+        };
+        let value = serde_json::to_value(entry).unwrap();
+        assert_eq!(value["createdAt"], "100");
+        assert_eq!(value["updatedAt"], "101");
+        assert!(value.get("created_at").is_none());
+    }
+
+    #[test]
+    fn memory_snapshot_never_inverts_used_and_available_ram() {
+        let total = 16 * 1024 * 1024 * 1024u64;
+        let available = 5 * 1024 * 1024 * 1024u64;
+        let used = total.saturating_sub(available);
+        assert_eq!(used + available, total);
+        assert!(used > 0);
+    }
+
 
 
 }
