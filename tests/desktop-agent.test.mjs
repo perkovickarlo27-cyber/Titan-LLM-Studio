@@ -384,7 +384,7 @@ test('hardware profile access follows the native camelCase serialization contrac
 });
 
 test('GPU full offload is selected through a VRAM safety estimator, never a UI magic number', () => {
-  assert.match(frontend, /import \{ chooseGpuOffload \} from '\.\/gpu-offload\.js'/);
+  assert.ok(frontend.includes("import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';"));
   assert.match(frontend, /function getGpuOffloadDecision\(\)/);
   assert.match(frontend, /gpuLayers:gpuDecision\.gpuLayers/);
   assert.match(frontend, /updateGpuBackendNote\(\)/);
