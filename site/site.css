@@ -2405,3 +2405,6 @@ body { color: #171717; background: #fff; }
   .workflow-step p { font-size: 13px; line-height: 1.72; }
   .privacy-detail p { font-size: 12px; line-height: 1.7; }
 }
+
+.device-icon, .build-platform-icon { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .035em; }
+.download-button .download-button-label { font: 8px var(--font-mono); letter-spacing: .08em; }
