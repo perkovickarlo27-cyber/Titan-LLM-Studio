@@ -170,7 +170,9 @@ test('Windows and Linux share resolved npm and Cargo lockfiles and build in lock
 
 test('download manifest accepts only absolute HTTPS release assets', async () => {
   const { safeExternalDownloadUrl } = await import('../site/download-safety.js');
-  assert.equal(safeExternalDownloadUrl('https://github.com/example/titan/releases/download/v1/app.exe'), 'https://github.com/example/titan/releases/download/v1/app.exe');
+  const titanAsset = 'https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v1.0.0/Titan.LLM.Studio_1.0.0_x64-setup.exe';
+  assert.equal(safeExternalDownloadUrl(titanAsset), titanAsset);
+  assert.equal(safeExternalDownloadUrl('https://github.com/example/titan/releases/download/v1.0.0/app.exe'), '#');
   for (const value of ['', null, 'javascript:alert(1)', 'http://example.com/file.exe', '/relative/file.exe', 'file:///etc/passwd']) {
     assert.equal(safeExternalDownloadUrl(value), '#');
   }

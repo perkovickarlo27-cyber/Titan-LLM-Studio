@@ -1,8 +1,17 @@
 /**
- * Accept only Titan installer assets from the canonical GitHub release path.
+ * Allow only Titan installer assets from this repository's canonical GitHub release path.
  * HTTPS alone is not a trust boundary: arbitrary third-party hosts are rejected.
  */
-const TITAN_RELEASE_PATH = /^\/perkovickarl27-cyber\/Titan-LLM-Studio\/releases\/download\/v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?\/[A-Za-z0-9._+-]+$/;
+const TITAN_RELEASE_PREFIX = '/perkovickarl27-cyber/Titan-LLM-Studio/releases/download/';
+
+function isTitanReleaseAssetPath(pathname) {
+  if (typeof pathname !== 'string' || !pathname.startsWith(TITAN_RELEASE_PREFIX)) return false;
+  const parts = pathname.slice(TITAN_RELEASE_PREFIX.length).split('/');
+  if (parts.length !== 2) return false;
+  const [tag, filename] = parts;
+  return /^v\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(tag)
+    && /^[A-Za-z0-9._+-]+$/.test(filename);
+}
 
 export function safeExternalDownloadUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return '#';
@@ -16,7 +25,7 @@ export function safeExternalDownloadUrl(value) {
       url.password ||
       url.search ||
       url.hash ||
-      !TITAN_RELEASE_PATH.test(url.pathname)
+      !isTitanReleaseAssetPath(url.pathname)
     ) return '#';
     return url.href;
   } catch {

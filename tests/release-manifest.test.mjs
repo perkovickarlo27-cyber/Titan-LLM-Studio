@@ -70,5 +70,7 @@ test('app and website versions stay aligned for the native alpha release', async
   assert.equal(pkg.version, appPkg.version);
   assert.equal(pkg.version, tauri.version);
   assert.equal(manifest.version, pkg.version);
-  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);\n  assert.equal(manifest.assets['macos-arm64'].status, 'published');\n  assert.equal(manifest.assets['macos-arm64'].sha256, '663d76e0836a2dcc7c3ba28e0d9649cb167d5452c3cc94f8a15b2f20301c3d06');
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
+  assert.equal(manifest.assets['macos-arm64'].status, 'published');
+  assert.equal(manifest.assets['macos-arm64'].sha256, '663d76e0836a2dcc7c3ba28e0d9649cb167d5452c3cc94f8a15b2f20301c3d06');
 });
