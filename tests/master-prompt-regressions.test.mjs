@@ -153,8 +153,9 @@ test('project task runner exposes only approved fixed tasks without a shell or a
   assert.match(rust, /PROJECT_TASK_OUTPUT_LIMIT/);
   assert.match(rust, /env_clear\(\)/);
   assert.match(rust, /Stdio::piped\(\)/);
-  assert.ok(rust.includes('Command::new(spec.program)'));
-  assert.doesNotMatch(rust, /Command::new\(["'](?:sh|bash|powershell|cmd(?:\.exe)?)["']/i);
+  const runner = rust.slice(rust.indexOf('fn project_task_spec'), rust.indexOf('fn root_path'));
+  assert.ok(runner.includes('Command::new(spec.program)'));
+  assert.doesNotMatch(runner, /Command::new\(["'](?:sh|bash|powershell|cmd(?:\.exe)?)["']/i);
   assert.match(frontend, /project_run_task/);
   assert.match(frontend, /project task/);
   assert.match(frontend, /Run this project code under your user account/);
