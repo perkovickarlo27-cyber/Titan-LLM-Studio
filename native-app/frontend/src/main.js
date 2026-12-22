@@ -76,7 +76,7 @@ function renderShell(){
       <div class="os-intro-caption" id="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</div>
       <div class="os-intro-progress" aria-hidden="true"><i></i></div>
       <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
-    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><button class="new-chat-button" id="new-chat-sidebar" type="button">＋ &nbsp; New chat</button><button class="sidebar-collapse" id="sidebar-collapse" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="home"><span class="nav-glyph">⌂</span><span>Home</span></button><button class="nav" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models" data-model-tab-nav="discover">${icon('models')}<span>Model Library</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-glyph">▣</span><span>Installed Models</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-glyph">↓</span><span>Downloads</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
+    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><button class="new-chat-button" id="new-chat-sidebar" type="button">＋ &nbsp; New chat</button><button class="sidebar-collapse" id="sidebar-collapse" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="home"><span class="nav-glyph">⌂</span><span>Home</span></button><button class="nav" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models" data-model-tab-nav="discover">${icon('models')}<span>Model Library</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-glyph">▣</span><span>Installed Models</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-glyph">↓</span><span>Downloads</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Titan Core · Stopped</span></div><div class="runtime-actions"><button id="restart-runtime-sidebar" type="button" title="Restart the selected local model">Restart</button><button id="runtime-logs-open" type="button" title="View Titan Core logs">Logs</button></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
   <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Home</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Checking this device…</span><span class="top-model-chip" id="top-model-chip">No model loaded</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-home">
     <div class="page-heading dashboard-heading"><span class="eyebrow">TITAN LOCAL AI STUDIO</span><h1>Good to see you.</h1><p>Your models, projects, hardware and agent tools — all running from this computer.</p></div>
     <div class="dashboard-grid">
@@ -186,10 +186,14 @@ function renderShell(){
     </div>
   </section>
 
-  </main><div id="toast" class="toast" role="status"></div>`;
+  </main><section class="runtime-log-overlay" id="runtime-log-overlay" role="dialog" aria-modal="true" aria-labelledby="runtime-log-title" hidden><div class="runtime-log-sheet"><div class="runtime-log-head"><div><span class="eyebrow">TITAN CORE / DIAGNOSTICS</span><h2 id="runtime-log-title">Runtime log</h2></div><button class="button secondary" id="runtime-log-close" type="button">Close</button></div><pre id="runtime-log-content">Loading runtime log…</pre><div class="runtime-log-foot">Local diagnostic output · last 64 KB · stays on this device</div></div></section><div id="toast" class="toast" role="status"></div>`;
   $('intro-skip')?.addEventListener('click',()=>dismissIntro('home'));
   $('sidebar-collapse')?.addEventListener('click',toggleSidebar);
   $('new-chat-sidebar')?.addEventListener('click',()=>{showView('chat');startNewConversation();});
+  $('restart-runtime-sidebar')?.addEventListener('click',restartRuntime);
+  $('runtime-logs-open')?.addEventListener('click',openRuntimeLogs);
+  $('runtime-log-close')?.addEventListener('click',closeRuntimeLogs);
+  $('runtime-log-overlay')?.addEventListener('click',event=>{if(event.target===$('runtime-log-overlay'))closeRuntimeLogs();});
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('home');});
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
   const savedEffort=localStorage.getItem('titan-agent-effort');
@@ -724,6 +728,24 @@ async function loadModel(automatic=false){
     $('runtime-status').textContent=String(error);
     toast(String(error));
   }finally{$('load-model').disabled=!state.selectedModel||state.loaded;}
+}
+function closeRuntimeLogs(){const overlay=$('runtime-log-overlay');if(overlay)overlay.hidden=true;}
+async function openRuntimeLogs(){
+  const overlay=$('runtime-log-overlay');
+  const content=$('runtime-log-content');
+  if(!overlay||!content)return;
+  overlay.hidden=false;
+  content.textContent='Reading Titan Core log…';
+  try{content.textContent=await invoke('read_runtime_logs');}
+  catch(error){content.textContent=`Could not read Titan Core log: ${String(error)}`;}
+}
+async function restartRuntime(){
+  if(!state.selectedModel){toast('Choose a local GGUF model before restarting Titan Core.');showView('models');showModelTab('installed');return;}
+  if(state.loaded){
+    await stopRuntime();
+    if(state.loaded)return;
+  }
+  await loadModel();
 }
 async function stopRuntime(){
   try{
