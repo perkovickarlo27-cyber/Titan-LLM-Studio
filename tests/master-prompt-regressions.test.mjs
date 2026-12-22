@@ -143,3 +143,21 @@ test('project backups are listed with integrity metadata and restored inside the
   assert.match(frontend, /invoke\('project_restore_backup'/);
   assert.match(frontend, /Current file will be backed up before restore/);
 });
+
+test('project task runner exposes only approved fixed tasks without a shell or arbitrary arguments', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const frontend = await read('../native-app/frontend/src/main.js');
+  assert.match(rust, /fn project_task_spec/);
+  assert.match(rust, /fn project_run_task/);
+  assert.match(rust, /PROJECT_TASK_TIMEOUT/);
+  assert.match(rust, /PROJECT_TASK_OUTPUT_LIMIT/);
+  assert.match(rust, /env_clear\(\)/);
+  assert.match(rust, /Stdio::piped\(\)/);
+  assert.match(rust, /Command::new\(program\)/);
+  assert.doesNotMatch(rust, /Command::new\(["'](?:sh|bash|powershell|cmd(?:\.exe)?)["']/i);
+  assert.match(frontend, /project_run_task/);
+  assert.match(frontend, /project task/);
+  assert.match(frontend, /Run this project code under your user account/);
+  assert.match(frontend, /confirm\(/);
+  assert.match(frontend, /invoke\('project_run_task'/);
+});

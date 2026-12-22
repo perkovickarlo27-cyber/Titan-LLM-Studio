@@ -2899,6 +2899,39 @@ Shared Memory: 8,136 MB
     }
 
     #[test]
+    fn project_task_spec_is_a_fixed_allowlist_with_no_user_supplied_arguments() {
+        let root = std::env::temp_dir().join(format!("titan-task-spec-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("package.json"), r#"{"name":"fixture"}"#).unwrap();
+        fs::write(root.join("Cargo.toml"), "[package]\nname='fixture'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+
+        let node = project_task_spec("node-test", &root).unwrap();
+        assert_eq!(node.program, "node");
+        assert_eq!(node.args, vec!["--test"]);
+
+        let check = project_task_spec("cargo-check", &root).unwrap();
+        assert_eq!(check.program, "cargo");
+        assert_eq!(check.args, vec!["check"]);
+
+        let test = project_task_spec("cargo-test", &root).unwrap();
+        assert_eq!(test.program, "cargo");
+        assert_eq!(test.args, vec!["test", "--lib"]);
+
+        assert!(project_task_spec("shell", &root).is_err());
+        assert!(project_task_spec("node-test --eval", &root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn project_task_spec_requires_the_matching_project_manifest() {
+        let root = std::env::temp_dir().join(format!("titan-task-empty-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        assert!(project_task_spec("node-test", &root).is_err());
+        assert!(project_task_spec("cargo-check", &root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn staged_change_sha256_is_stable_and_content_sensitive() {
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert_ne!(sha256_hex(b"approved"), sha256_hex(b"tampered"));
