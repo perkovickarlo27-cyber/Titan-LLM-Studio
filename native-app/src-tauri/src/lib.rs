@@ -93,6 +93,15 @@ struct HardwareProfile {
     gpu_backend_status: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemorySnapshot {
+    total_memory_bytes: u64,
+    used_memory_bytes: u64,
+    available_memory_bytes: u64,
+    process_memory_bytes: Option<u64>,
+}
+
 #[derive(Default)]
 struct DxDiagGpuMemory {
     name: String,
@@ -882,6 +891,22 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
         gpu_backend_status,
     })
 }
+#[tauri::command]
+fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
+    let mut system = System::new_all();
+    system.refresh_memory();
+    let total_memory_bytes = system.total_memory();
+    let available_memory_bytes = system.available_memory();
+    let process_memory_bytes = system.process(sysinfo::Pid::from_u32(std::process::id()))
+        .map(|process| process.memory());
+    Ok(MemorySnapshot {
+        total_memory_bytes,
+        used_memory_bytes: total_memory_bytes.saturating_sub(available_memory_bytes),
+        available_memory_bytes,
+        process_memory_bytes,
+    })
+}
+
 #[tauri::command]
 fn pick_project_folder(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     #[cfg(target_os = "android")]
@@ -2288,7 +2313,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            get_hardware_profile, list_memory, save_memory, delete_memory, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
+            get_hardware_profile, get_memory_snapshot, list_memory, save_memory, delete_memory, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_write_file, project_rename_file, project_delete_file, project_create_folder,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, read_runtime_logs, native_chat, cancel_native_chat
         ])
