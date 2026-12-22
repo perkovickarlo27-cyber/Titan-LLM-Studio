@@ -20,10 +20,12 @@ test('download portal exposes Windows, Linux and macOS desktop targets built by 
   assert.match(workflow, /tauri build --bundles appimage,deb/);
   assert.match(workflow, /build_macos_arm64:/);
   assert.match(workflow, /inputs\.build_macos_arm64 == true/);
-  const publishBlock = workflow.split('  publish:\\n')[1] || '';
-  assert.match(publishBlock, /github\.event_name == 'pull_request'/);
+  const publishStart = workflow.indexOf('\\n  publish:\\n');
+  const publishBlock = publishStart >= 0 ? workflow.slice(publishStart) : '';
+  assert.ok(publishBlock, 'publish job must exist');
+  assert.match(publishBlock, /github\\.event_name == 'pull_request'/);
   assert.match(publishBlock, /Verify the release gate without publishing/);
-  assert.match(publishBlock, /needs: \\[quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64\\]/);
+  assert.ok(publishBlock.includes('needs: [quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64]'));
   assert.doesNotMatch(publishBlock, /macos-arm64/);
   assert.doesNotMatch(workflow, /tauri android build --apk/);
 });
