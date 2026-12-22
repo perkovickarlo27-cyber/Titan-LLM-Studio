@@ -3,25 +3,26 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [html, css, js, logo, headers] = await Promise.all([
+const [html, css, js, logoPng, headers] = await Promise.all([
   read('../index.html'),
   read('../site.css'),
   read('../site.js'),
-  read('../titan-mark.svg'),
+  readFile(new URL('../titan-mark.png', import.meta.url)),
   read('../_headers'),
 ]);
 
-test('the brand mark stays consistent and decorative artwork uses real transparent PNG cutouts', () => {
-  assert.match(html, /rel="icon" href="titan-mark\.svg" type="image\/svg\+xml"/);
-  assert.match(html, /class="brand-symbol"><img src="titan-mark\.svg"/);
-  assert.match(html, /class="closing-mark"><img src="titan-mark\.svg"/);
+test('the brand mark and decorative artwork use real transparent PNG files', () => {
+  assert.match(html, /rel="icon" href="titan-mark\.png" type="image\/png"/);
+  assert.match(html, /class="brand-symbol"><img src="titan-mark\.png"/);
+  assert.match(html, /class="closing-mark"><img src="titan-mark\.png"/);
   assert.match(html, /class="intro-device" src="https:\/\/upload\.wikimedia\.org/);
   assert.match(html, /class="capability-art capability-art-laptop"><img src="https:\/\/upload\.wikimedia\.org/);
   assert.match(html, /class="capability-art capability-art-chip"><img src="https:\/\/upload\.wikimedia\.org/);
   assert.doesNotMatch(html, /class="capability-icon|class="workflow-icon|class="privacy-lock/);
+  assert.deepEqual([...logoPng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.ok(logoPng.includes(Buffer.from('tRNS')), 'the Titan PNG mark retains its transparent palette');
   assert.match(css, /\.capability-art img\s*\{[^}]*object-fit:\s*contain/s);
   assert.match(css, /\.intro-device\s*\{[^}]*filter:[^}]*drop-shadow/s);
-  assert.match(logo, /Titan LLM Studio brain-to-processor logo/);
 });
 
 test('the scroll progress indicator is accessible and updates without blocking scrolling', () => {
