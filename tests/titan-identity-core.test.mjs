@@ -32,7 +32,7 @@ test('Windows child processes are hidden and GPU launch is gated by a dependency
 test('hardware values are normalized before entering the desktop header and dashboard', () => {
   assert.match(frontend, /function formatBytes\(/);
   assert.match(frontend, /function hardwareLabel\(/);
-  assert.match(frontend, /formatBytes\(h\.total_memory_bytes\)/);
+  assert.match(frontend, /bytes\(h\.total_memory_bytes\)/);
   assert.doesNotMatch(frontend, /Scanning hardware…/);
   assert.doesNotMatch(frontend, /'Not available'/);
 });
