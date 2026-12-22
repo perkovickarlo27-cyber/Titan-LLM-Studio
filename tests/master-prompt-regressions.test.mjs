@@ -59,7 +59,7 @@ test('native model import rejects non-GGUF content before finalizing the importe
 
 test('project writes cannot replace a binary file with UTF-8 text', async () => {
   const rust = await read('../native-app/src-tauri/src/lib.rs');
-  const write = rust.slice(rust.indexOf('fn project_write_file'), rust.indexOf('fn project_rename_file'));
+  const write = rust.slice(rust.length, rust.indexOf('fn project_rename_file'));
   assert.match(write, /is_text_file_path\(&target\)/);
   assert.match(rust, /fn is_text_file_path/);
   assert.match(rust, /binary files cannot be edited as text/i);
@@ -100,8 +100,8 @@ test('agent file writes use a side-by-side review and a content-hash-bound nativ
   assert.match(rust, /pending_project_changes/);
   assert.match(rust, /fn project_stage_write_file/);
   assert.match(rust, /fn project_apply_staged_write/);
-  assert.doesNotMatch(rust, /fn project_write_file\\(/);
-  assert.doesNotMatch(rust, /\\bproject_write_file,/);
+  assert.equal(rust.includes('fn project_write_file('), false);
+  assert.equal(rust.includes('            project_write_file,'), false);
   assert.match(rust, /approved_sha256/);
   assert.match(rust, /original_sha256/);
   const apply = rust.slice(rust.indexOf('fn project_apply_staged_write'), rust.indexOf('fn project_write_file'));

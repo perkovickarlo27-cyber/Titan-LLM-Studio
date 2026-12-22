@@ -79,11 +79,12 @@ test('build scripts preserve the upstream llama.cpp license in installer resourc
   assert.match(android, /llama\.cpp-LICENSE\.txt/);
 });
 
-test('editing an existing project file has a Windows-safe replacement and rollback path', () => {
-  assert.match(rust, /std::fs::rename cannot replace an existing[\s\S]*destination on Windows/);
-  assert.match(rust, /fs::rename\(&target, &displaced\)/);
-  assert.match(rust, /fs::rename\(&displaced, &target\)/);
-  assert.match(rust, /automatic rollback failed/);
+test('approved project file writes have a Windows-safe replacement and rollback path', () => {
+  const apply = rust.slice(rust.indexOf('fn project_apply_staged_write'), rust.indexOf('fn project_rename_file'));
+  assert.match(apply, /fs::rename\(&target, &displaced\)/);
+  assert.match(apply, /fs::rename\(&displaced, &target\)/);
+  assert.match(apply, /the original was restored/);
+  assert.match(apply, /backup_file\(&root, &target, "approved-edit"\)/);
 });
 
 test('automatic warm start skips a model above the estimated safe RAM budget', () => {
