@@ -35,6 +35,7 @@ struct AppState {
     download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
     generations: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>>,
     local_discovered_models: Mutex<HashMap<String, LocalModelDiscovery>>,
+    memory_lock: Mutex<()>,
 }
 struct RuntimeProcess {
     child: Option<Child>,
@@ -242,7 +243,8 @@ fn normalize_memory_category(value: Option<String>) -> String {
 }
 
 #[tauri::command]
-fn list_memory(app: AppHandle) -> Result<Vec<MemoryEntry>, String> {
+fn list_memory(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<MemoryEntry>, String> {
+    let _guard = state.memory_lock.lock().map_err(|_| "Titan Memory lock failed".to_string())?;
     read_memory_entries(&app)
 }
 
@@ -252,7 +254,9 @@ fn save_memory(
     id: Option<String>,
     fact: String,
     category: Option<String>,
+    state: State<'_, AppState>,
 ) -> Result<MemoryEntry, String> {
+    let _guard = state.memory_lock.lock().map_err(|_| "Titan Memory lock failed".to_string())?;
     let fact = fact.trim().to_string();
     if fact.is_empty() { return Err("Memory fact cannot be empty.".into()); }
     if fact.len() > 4000 { return Err("Memory fact is too long. Keep it under 4,000 UTF-8 bytes.".into()); }
@@ -282,7 +286,8 @@ fn save_memory(
 }
 
 #[tauri::command]
-fn delete_memory(app: AppHandle, id: String) -> Result<(), String> {
+fn delete_memory(app: AppHandle, id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let _guard = state.memory_lock.lock().map_err(|_| "Titan Memory lock failed".to_string())?;
     let mut entries = read_memory_entries(&app)?;
     let before = entries.len();
     entries.retain(|entry| entry.id != id);
