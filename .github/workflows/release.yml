@@ -586,18 +586,15 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && startsWith(github.ref, 'refs/heads/release/'))
       ) &&
       (
-        github.event_name == 'pull_request' ||
-        (
-          needs.quality.result == 'success' &&
-          needs.native-check.result == 'success' &&
-          needs.resolve-lockfiles.result == 'success' &&
-          needs.windows-x86.result == 'success' &&
-          needs.windows-x64.result == 'success' &&
-          needs.windows-arm64.result == 'success' &&
-          needs.linux-x64.result == 'success' &&
-          needs.linux-arm64.result == 'success' &&
-          needs.macos-x64.result == 'success'
-        )
+        needs.quality.result == 'success' &&
+        needs.native-check.result == 'success' &&
+        needs.resolve-lockfiles.result == 'success' &&
+        needs.windows-x86.result == 'success' &&
+        needs.windows-x64.result == 'success' &&
+        needs.windows-arm64.result == 'success' &&
+        needs.linux-x64.result == 'success' &&
+        needs.linux-arm64.result == 'success' &&
+        needs.macos-x64.result == 'success'
       )
     needs: [quality, native-check, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64]
     runs-on: ubuntu-latest
