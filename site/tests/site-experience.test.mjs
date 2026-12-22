@@ -73,6 +73,10 @@ test('the hero pairs a focused Titan workspace preview with licensed transparent
   assert.match(html, /AMD_Phenom_die\.png/);
   assert.match(html, /Computer_monitor_remix_transparent\.png/);
   assert.doesNotMatch(html, /images\.unsplash\.com/);
+  assert.match(html, /Illustrative workspace preview — not a captured screenshot/);
+  assert.match(html, /loads fonts from Google Fonts and transparent PNG product images from Wikimedia Commons/);
+  assert.doesNotMatch(css, /images\.unsplash\.com/);
+  assert.doesNotMatch(headers, /images\.unsplash\.com/);
 });
 
 test('the website has multiple purposeful image, hover and staggered motion interactions', () => {

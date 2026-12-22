@@ -15,3 +15,10 @@
 - **Transparent desktop monitor PNG** — Zzubnik / AGreuet, Wikimedia Commons, public domain. Source: https://commons.wikimedia.org/wiki/File:Computer_monitor_remix_transparent.png.
 
 The website uses the original transparent PNG assets with CSS positioning and monochrome presentation; the image files themselves are not redrawn.
+
+
+## External asset and font hosting
+
+The transparent MacBook, AMD processor die and desktop monitor PNGs listed above are currently loaded from Wikimedia Commons rather than stored in this repository. The available download environment did not provide the source binaries for repository-local copying, so these are not described as local assets. The decorative Unsplash background was removed from the website CSS.
+
+The page loads DM Sans, DM Mono and Instrument Serif through Google Fonts. These third-party font requests are disclosed in the website privacy section. The site does not upload browser platform hints, run analytics or transmit chat/project data.
