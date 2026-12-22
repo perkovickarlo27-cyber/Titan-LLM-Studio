@@ -30,7 +30,7 @@ RUNTIME BACKEND MATRIX
 Titan uses a GPU backend only when a matching usable device is enumerated. Detecting a graphics adapter alone does not mean GPU inference is active.
 
 DEPLOY
-- Cloudflare Pages from the full source repository: build command `node site/prepare-site.mjs`; output directory `site`. Set GITHUB_REPOSITORY and SITE_URL.
+- Cloudflare Pages from the full source repository: build command `node site/prepare-site.mjs`; output directory `site`. Set GITHUB_REPOSITORY and SITE_URL. Preserve the existing sitemap lastmod by default; use SITE_LAST_MODIFIED (YYYY-MM-DD) or SOURCE_DATE_EPOCH when the page content changes.
 - GitHub Pages: use the full source repository and site workflow. It derives the default Pages URL from GITHUB_REPOSITORY; set SITE_URL for a custom HTTPS domain.
 - Netlify from the full source repository: root netlify.toml prepares metadata and publishes site/. Set SITE_URL for a custom domain.
 - Website-only package: run `node prepare-site.mjs` with GITHUB_REPOSITORY and SITE_URL set, then publish the folder root.

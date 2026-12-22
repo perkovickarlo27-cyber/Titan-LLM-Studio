@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, copyFile, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, copyFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { platformFromHints, platformLabels } from '../site/platform-detect.js';
@@ -99,11 +99,24 @@ test('production website host is Cloudflare Pages, not disabled GitHub Pages', a
 });
 
 
+test('sitemap lastmod is reproducible and does not change on every build', async () => {
+  const { resolveLastModified } = await import('../site/prepare-site.mjs');
+  const existing = '<url><lastmod>2026-12-20</lastmod></url>';
+  assert.equal(resolveLastModified({}, existing), '2026-12-20');
+  assert.equal(resolveLastModified({ SITE_LAST_MODIFIED: '2026-12-22' }, existing), '2026-12-22');
+  assert.equal(
+    resolveLastModified({ SOURCE_DATE_EPOCH: '1797897600' }, existing),
+    new Date(1797897600 * 1000).toISOString().slice(0, 10)
+  );
+  assert.equal(resolveLastModified({ SITE_LAST_MODIFIED: 'not-a-date' }, existing), '2026-12-20');
+});
+
 test('site preparation creates canonical, sitemap, robots, social image and real repository links from deployment settings', async () => {
   const { prepareSite } = await import('../site/prepare-site.mjs');
   const siteDir = await mkdtemp(path.join(tmpdir(), 'titan-site-seo-'));
   try {
     await copyFile(new URL('../site/index.html', import.meta.url), path.join(siteDir, 'index.html'));
+    await writeFile(path.join(siteDir, 'sitemap.xml'), '<urlset><url><lastmod>2026-12-20</lastmod></url></urlset>');
     const config = await prepareSite({
       GITHUB_REPOSITORY: 'sample-owner/titan-studio',
       SITE_URL: 'https://studio.example.test/downloads',
@@ -119,6 +132,7 @@ test('site preparation creates canonical, sitemap, robots, social image and real
     assert.match(html, /property="og:url" content="https:\/\/studio\.example\.test\/downloads\//);
     assert.match(html, /property="og:image" content="https:\/\/studio\.example\.test\/downloads\/social-preview\.png"/);
     assert.match(sitemap, /<loc>https:\/\/studio\.example\.test\/downloads\//);
+    assert.match(sitemap, /<lastmod>2026-12-20<\/lastmod>/);
     assert.match(robots, /Sitemap: https:\/\/studio\.example\.test\/downloads\/sitemap\.xml/);
     assert.deepEqual(generatedConfig, config);
   } finally {
