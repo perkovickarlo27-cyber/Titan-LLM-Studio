@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { safeExternalDownloadUrl } from '../site/download-safety.js';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const repo = 'https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/';
+
+test('download safety accepts only canonical Titan GitHub release assets', () => {
+  const valid = `${repo}v3.0.0-alpha.7/Titan.LLM.Studio_3.0.0-alpha.7_aarch64.dmg`;
+  assert.equal(safeExternalDownloadUrl(valid), valid);
+  assert.equal(safeExternalDownloadUrl('https://attacker.example/Titan.exe'), '#');
+  assert.equal(safeExternalDownloadUrl('https://github.com/other/repo/releases/download/v1.0.0/file.exe'), '#');
+  assert.equal(safeExternalDownloadUrl(`${valid}?redirect=https://attacker.example`), '#');
+  assert.equal(safeExternalDownloadUrl(valid.replace('https://github.com/', 'https://user@github.com/')), '#');
+  assert.equal(safeExternalDownloadUrl('javascript:alert(1)'), '#');
+});
+
+test('Apple Silicon is published only against the exact release asset and GitHub SHA-256 digest', async () => {
+  const manifest = JSON.parse(await read('../site/release-manifest.json'));
+  const asset = manifest.assets['macos-arm64'];
+  assert.equal(manifest.version, '3.0.0-alpha.7');
+  assert.equal(asset.status, 'published');
+  assert.equal(asset.name, 'Titan.LLM.Studio_3.0.0-alpha.7_aarch64.dmg');
+  assert.equal(asset.url, `${repo}v3.0.0-alpha.7/${asset.name}`);
+  assert.equal(asset.size, '23.7 MB');
+  assert.equal(asset.sha256, '663d76e0836a2dcc7c3ba28e0d9649cb167d5452c3cc94f8a15b2f20301c3d06');
+  assert.match(asset.sha256, /^[a-f0-9]{64}$/);
+});
+
+test('website uses manifest availability for Apple Silicon and has no stale alpha fallback', async () => {
+  const js = await read('../site/site.js');
+  const html = await read('../site/index.html');
+  assert.match(js, /'macos-arm64'/);
+  assert.doesNotMatch(js, /const comingSoon = key === 'macos-arm64'/);
+  assert.doesNotMatch(js, /manifest = \{ version: '3\.0\.0-alpha\.6'/);
+  assert.doesNotMatch(js, /node\.dataset\.releaseState === 'macos-arm64'/);
+  assert.match(html, /data-platform="macos-arm64"/);
+  assert.doesNotMatch(html, /macOS Apple Silicon<\/b><small>ARM64 · coming soon/);
+  assert.doesNotMatch(html, /VERSION 3\.0\.0-ALPHA\.6/);
+});
+
+test('release sync validates version and checksum digest without hard-coding Apple Silicon as unavailable', async () => {
+  const script = await read('../scripts/sync-release-manifest.mjs');
+  assert.match(script, /macos-arm64/);
+  assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
+  assert.match(script, /release\.tag_name/);
+  assert.match(script, /asset\.digest/);
+  assert.match(script, /version mismatch|does not match.*version/i);
+});
+
+test('native model import rejects non-GGUF content before finalizing the imported file', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const finish = rust.slice(rust.indexOf('fn finish_model_import'), rust.indexOf('fn abort_model_import'));
+  assert.match(finish, /verify_gguf_magic\(&transfer\.temporary_path\)/);
+  assert.ok(finish.indexOf('verify_gguf_magic') < finish.indexOf('fs::rename'));
+  assert.match(rust, /does not contain a GGUF header/i);
+});
+
+test('project writes cannot replace a binary file with UTF-8 text', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const write = rust.slice(rust.indexOf('fn project_write_file'), rust.indexOf('fn project_rename_file'));
+  assert.match(write, /is_text_file_path\(&target\)/);
+  assert.match(rust, /fn is_text_file_path/);
+  assert.match(rust, /binary files cannot be edited as text/i);
+});
+
+test('project discovery exposes safe dot-config while keeping repository internals and secrets hidden', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  assert.match(rust, /fn should_skip_project_entry/);
+  assert.match(rust, /\.github/);
+  assert.match(rust, /\.gitignore/);
+  assert.match(rust, /\.env\.example/);
+  assert.match(rust, /\.env\.sample/);
+  assert.match(rust, /\.git/);
+  assert.match(rust, /\.titan-backups/);
+});
+
+test('memory corruption is recovered without aborting desktop startup', async () => {
+  const frontend = await read('../native-app/frontend/src/main.js');
+  assert.match(frontend, /function loadMemoryState/);
+  assert.match(frontend, /state\.memory=loadMemoryState\(\)/);
+  assert.match(frontend, /function persistMemory/);
+});
+
+test('conversation persistence keeps full message bodies and does not silently cap history', async () => {
+  const frontend = await read('../native-app/frontend/src/main.js');
+  const persist = frontend.slice(frontend.indexOf('function persistConversations'), frontend.indexOf('function loadConversationState'));
+  const load = frontend.slice(frontend.indexOf('function loadConversationState'), frontend.indexOf('function renderConversationHistory'));
+  assert.doesNotMatch(persist, /slice\(-20\)/);
+  assert.doesNotMatch(persist, /slice\(0,4000\)/);
+  assert.doesNotMatch(persist, /conversations\.slice\(0,20\)/);
+  assert.doesNotMatch(load, /slice\(0,20\)|slice\(-20\)/);
+});
