@@ -11,16 +11,17 @@ const [html, css, js, logo, headers] = await Promise.all([
   read('../_headers'),
 ]);
 
-test('the website uses the official Titan brain-to-processor icon everywhere', () => {
+test('the brand mark stays consistent and decorative artwork uses real transparent PNG cutouts', () => {
   assert.match(html, /rel="icon" href="titan-mark\.svg" type="image\/svg\+xml"/);
   assert.match(html, /class="brand-symbol"><img src="titan-mark\.svg"/);
-  assert.match(html, /class="intro-icon-card"><img src="titan-mark\.svg"/);
   assert.match(html, /class="closing-mark"><img src="titan-mark\.svg"/);
-  assert.doesNotMatch(html, /titan-mark\.png/);
+  assert.match(html, /class="intro-device" src="https:\/\/upload\.wikimedia\.org/);
+  assert.match(html, /class="capability-art capability-art-laptop"><img src="https:\/\/upload\.wikimedia\.org/);
+  assert.match(html, /class="capability-art capability-art-chip"><img src="https:\/\/upload\.wikimedia\.org/);
+  assert.doesNotMatch(html, /class="capability-icon|class="workflow-icon|class="privacy-lock/);
+  assert.match(css, /\.capability-art img\s*\{[^}]*object-fit:\s*contain/s);
+  assert.match(css, /\.intro-device\s*\{[^}]*filter:[^}]*drop-shadow/s);
   assert.match(logo, /Titan LLM Studio brain-to-processor logo/);
-  assert.match(logo, /data:image\/png;base64,/);
-  assert.match(css, /\.brand-symbol\s*\{[^}]*background:\s*#fff/s);
-  assert.match(css, /\.closing-mark\s*\{[^}]*background:\s*#fff/s);
 });
 
 test('the scroll progress indicator is accessible and updates without blocking scrolling', () => {
@@ -63,11 +64,14 @@ test('the website keeps strict static-site security headers', () => {
 });
 
 
-test('the hero shows one focused Titan workspace preview instead of scattered stock photography', () => {
+test('the hero pairs a focused Titan workspace preview with licensed transparent product PNGs', () => {
   assert.match(html, /class="preview-window"/);
   assert.match(html, /class="preview-workspace"/);
   assert.match(html, /class="preview-tool"/);
-  assert.doesNotMatch(html, /images\.unsplash\.com|upload\.wikimedia\.org/);
+  assert.match(html, /850G3_Transparent_Touchscreen\.png/);
+  assert.match(html, /AMD_Phenom_die\.png/);
+  assert.match(html, /Computer_monitor_remix_transparent\.png/);
+  assert.doesNotMatch(html, /images\.unsplash\.com/);
 });
 
 test('the website has multiple purposeful image, hover and staggered motion interactions', () => {
@@ -80,6 +84,14 @@ test('the website has multiple purposeful image, hover and staggered motion inte
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
 
+test('always-on product motion is subtle and automatically disabled for reduced-motion users', () => {
+  assert.match(css, /@keyframes titan-cutout-float/);
+  assert.match(css, /@keyframes titan-product-hover/);
+  assert.match(css, /@keyframes titan-preview-float/);
+  assert.match(css, /@keyframes titan-workflow-scan/);
+  assert.match(css, /@keyframes titan-intro-orbit/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.capability-art img[\s\S]*animation:\s*none !important/);
+});
 test('six available platform builds are counted and Apple Silicon is shown as coming soon', async () => {
   const manifest = JSON.parse(await read('../release-manifest.json'));
   const expected = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
@@ -97,22 +109,34 @@ test('scroll reveals stay sharp and card hover does not make the layout jump', (
   assert.match(css, /\.capability:hover,\.capability-grid>\.capability:hover\{transform:none/);
 });
 
-test('website intro plays on each page load and remains visible with reduced motion enabled', () => {
+test('the cinematic intro is accessible, skippable, replayed on each page load and respects reduced motion', () => {
+  assert.match(html, /id="intro-screen" role="dialog" aria-modal="true"/);
+  assert.match(html, /id="intro-skip"/);
+  assert.match(html, /class="intro-device"/);
+  assert.match(html, /class="intro-progress"/);
   assert.match(js, /function playIntroSequence\(\)/);
   assert.match(js, /const reducedMotion = window\.matchMedia/);
   assert.match(js, /intro\.hidden = false/);
-  assert.doesNotMatch(js, /if \(!intro \|\| window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return/);
+  assert.match(js, /intro\.setAttribute\('aria-hidden', 'false'\)/);
+  assert.match(js, /skip\?\.addEventListener\('click', closeIntro/);
+  assert.match(js, /event\.key === 'Escape'/);
   assert.doesNotMatch(js, /sessionStorage\.getItem\('titan-llm-studio-intro'\)/);
   assert.match(css, /\.intro-screen\.is-leaving/);
-  assert.match(css, /prefers-reduced-motion:reduce/);
+  assert.match(css, /@keyframes titan-intro-device/);
+  assert.match(css, /@keyframes titan-intro-progress/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
 
-test('editorial website copy and typography form one readable responsive system', () => {
-  assert.match(html, /Your models\.<br><span>Your workspace\.<\/span>/);
-  assert.match(html, /Clear support\.<br><em>No guessing\.<\/em>/);
+test('product copy is specific, readable and preserves accurate runtime claims', () => {
+  assert.match(html, /Local AI\.<br><span>Real work\.<\/span>/);
+  assert.match(html, /Your project, not your whole drive\./);
+  assert.match(html, /Know what will change\./);
+  assert.match(html, /role="dialog"/);
   assert.match(html, /id="compatibility-version"/);
-  assert.match(html, /Vulkan \/ Metal where supported/);
+  assert.match(html, /Vulkan or Metal only when/);
+  assert.match(html, /Apple Silicon ARM64 is coming soon/);
+  assert.doesNotMatch(html, /Clear support\.<br><em>No guessing/);
   assert.match(css, /--font-serif: "Instrument Serif"/);
   assert.match(css, /font: 400 clamp\(65px,7\.4vw,98px\)\/\.91 var\(--font-serif\)/);
   assert.match(css, /@media \(max-width: 760px\)/);
