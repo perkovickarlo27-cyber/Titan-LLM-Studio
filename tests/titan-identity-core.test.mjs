@@ -4,9 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [rust, frontend, baseDesktopCss, desktopCss, website, baseWebsiteCss, websiteCss, readme, architecture] = await Promise.all([
+const [rust, frontend, desktopHtml, baseDesktopCss, desktopCss, website, baseWebsiteCss, websiteCss, readme, architecture] = await Promise.all([
   read('../native-app/src-tauri/src/lib.rs'),
   read('../native-app/frontend/src/main.js'),
+  read('../native-app/frontend/index.html'),
   read('../native-app/frontend/src/style.css'),
   read('../native-app/frontend/src/titan-identity.css'),
   read('../site/index.html'),
@@ -130,4 +131,6 @@ test('Titan keeps every desktop and website stylesheet strictly monochrome in li
   assert.deepEqual([...new Set(coloredRgb)], [], 'all explicit RGB colors should be grayscale');
   assert.match(desktopCss, /body\[data-theme="dark"\] \.button\.primary[^}]*color:\s*#171717/i);
   assert.match(websiteCss, /body\[data-theme="dark"\] \.header-cta[^}]*color:\s*#171717/i);
+  assert.match(desktopHtml, /name="theme-color" content="#fafafa"/i);
+  assert.match(website, /name="theme-color" content="#fafafa"/i);
 });
