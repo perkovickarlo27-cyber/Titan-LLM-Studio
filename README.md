@@ -10,7 +10,7 @@ This repository contains **source and release automation**, not precompiled inst
 - `site/titan-mark.png` — transparent version of the user-provided brain-to-processor mark.
 - `site/titan-app-icon.png` and `site/favicon.png` — website/app icon assets.
 - `site/social-preview.png` — 1200×630 social preview using the approved Titan mark.
-- `native-app/` — Tauri 2 + Rust desktop application and Vite frontend.
+- `native-app/` — Tauri 2 + Rust desktop application, Vite frontend and Titan Core runtime supervisor.
 - `native-app/src-tauri/icons/icon.ico` — Windows desktop and installer icon; its product/shortcut label is **Titan LLM Studio**.
 - `native-app/src-tauri/icons/icon.icns` — macOS application icon; the `.app` and DMG use the same product name.
 - `scripts/build-llama-runtime.ps1` — Windows x86 / x64 / ARM64 CPU runtime build with PE-header architecture verification.
@@ -30,7 +30,7 @@ This repository contains **source and release automation**, not precompiled inst
 | macOS | Intel x64 | `.dmg` | CI job configured; not yet published |
 | macOS | Apple Silicon ARM64 | `.dmg` | CI job configured; not yet published |
 
-Linux x86 and ARMHF are detected so the portal can explain why they are unsupported; they do not receive another architecture's installer. Android and iOS are separate mobile targets and are not part of this desktop release. The first desktop runtime is CPU-only; no GPU backend is advertised as available.
+Linux x86 and ARMHF are detected so the portal can explain why they are unsupported; they do not receive another architecture's installer. Android and iOS are separate mobile targets and are not part of this desktop release. GPU inference is advertised only when the packaged backend passes dependency preflight and enumerates a compatible device. Windows Vulkan startup falls back to CPU before process launch when required OpenSSL DLLs are missing.
 
 macOS DMGs are not code-signed or notarized by this source workflow yet. Public distribution will need Apple Developer signing/notarization before the installer can offer the smoothest Gatekeeper experience.
 
