@@ -119,7 +119,7 @@ function renderShell(){
       <div class="download-list" id="download-list"><div class="empty-line">No downloads yet. Discover a GGUF repository and choose a file.</div></div>
     </section>
   </section>
-  <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><button class="button secondary" id="create-project-file" disabled>New file</button><button class="button secondary" id="create-project-folder" disabled>New folder</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><div class="preview-file-title"><b id="preview-name">File preview</b><span id="preview-mode">READ ONLY</span></div><div class="project-file-actions"><button class="button secondary" id="edit-project-file" type="button" disabled>Edit</button><button class="button primary" id="save-project-file" type="button" hidden>Save</button><button class="button secondary" id="rename-project-file" type="button" disabled>Rename</button><button class="button secondary" id="delete-project-file" type="button" disabled>Delete</button></div></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre><textarea id="preview-editor" spellcheck="false" aria-label="Edit project file" hidden></textarea></div></div></section>
+  <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><button class="button secondary" id="create-project-file" disabled>New file</button><button class="button secondary" id="create-project-folder" disabled>New folder</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button><button class="button secondary" id="toggle-project-backups" type="button" disabled>Backup history</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><div class="preview-file-title"><b id="preview-name">File preview</b><span id="preview-mode">READ ONLY</span></div><div class="project-file-actions"><button class="button secondary" id="edit-project-file" type="button" disabled>Edit</button><button class="button primary" id="save-project-file" type="button" hidden>Save</button><button class="button secondary" id="rename-project-file" type="button" disabled>Rename</button><button class="button secondary" id="delete-project-file" type="button" disabled>Delete</button></div></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre><textarea id="preview-editor" spellcheck="false" aria-label="Edit project file" hidden></textarea></div></div><section class="project-backups-panel panel" id="project-backups-panel" hidden><div class="project-backups-head"><div><h2>Backup history</h2><p>Restore a previous file version. Titan verifies its SHA-256 and saves the current file first.</p></div><button class="button secondary" type="button" id="refresh-project-backups">Refresh history</button></div><div class="project-backups-list" id="project-backups-list"><div class="empty-line">Open a project to inspect its backup history.</div></div></section></section>
   <section class="view" id="view-memory"><div class="page-heading"><span class="eyebrow">LOCAL PERSONALIZATION</span><h1>Titan Memory.</h1><p>Facts you explicitly ask Titan to remember stay in this app profile.</p></div><div class="panel memory-panel"><form id="memory-form"><input id="memory-input" placeholder="Remember that I prefer…"><button class="button primary" type="submit">Save memory</button></form><div id="memory-list"></div></div></section>
   <section class="view" id="view-settings"><div class="page-heading"><span class="eyebrow">DEVICE & PREFERENCES</span><h1>Settings.</h1><p>Choose how Titan looks and inspect the actual capabilities reported by the native runtime.</p></div>
     <div class="panel settings-panel">
@@ -179,7 +179,7 @@ function renderShell(){
   $('agent-effort').value=state.effort;
   $('agent-effort').addEventListener('change',()=>{state.effort=$('agent-effort').value;localStorage.setItem('titan-agent-effort',state.effort);toast(`Task effort set to ${state.effort}.`);});
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',startNewConversation);$('conversation-history-toggle').addEventListener('click',toggleConversationHistory);$('close-conversation-history').addEventListener('click',()=>setConversationHistoryOpen(false));
-  $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);
+  $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);$('toggle-project-backups').addEventListener('click',()=>{const panel=$('project-backups-panel');panel.hidden=!panel.hidden;if(!panel.hidden)refreshProjectBackups();});$('refresh-project-backups').addEventListener('click',refreshProjectBackups);
   $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');showModelTab(button.dataset.modelTabNav);}));
   $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',()=>{const choice=$('gpu-offload').value;const supported=(state.hardware?.gpu_devices||[]).some(device=>device.inferenceSupported);$('runtime-backend-note').textContent=choice==='cpu'?'CPU-only inference selected.':choice==='gpu'?(supported?'All supported layers will be offloaded to the available GPU.':'No usable GPU backend is available.'):(supported?'Auto will use the enumerated GPU backend; choose CPU only to disable it.':'No supported GPU backend is bundled or available. Auto will use the CPU runtime.');});$('memory-form').addEventListener('submit',saveMemory);
@@ -770,13 +770,57 @@ async function openProject(){
     await createWorkspaceProject();
     return;
   }
-  try{const result=await invoke('pick_project_folder');state.projectOpen=true;state.projectRoot=result.path;$('project-path').textContent=result.path;$('refresh-project').disabled=false;$('create-project-file').disabled=false;$('create-project-folder').disabled=false;await refreshProject();showView('project');toast('Project folder opened.');}
+  try{const result=await invoke('pick_project_folder');state.projectOpen=true;state.projectRoot=result.path;$('project-path').textContent=result.path;$('refresh-project').disabled=false;$('create-project-file').disabled=false;$('create-project-folder').disabled=false;$('toggle-project-backups').disabled=false;await refreshProject();showView('project');toast('Project folder opened.');}
   catch(e){if(!String(e).toLowerCase().includes('cancel'))toast(String(e));}
 }
 async function createWorkspaceProject(){
   const name=prompt('Name your Titan project:','My Project');if(name===null)return;
-  try{const result=await invoke('create_workspace_project',{name});state.projectOpen=true;state.projectRoot=result.path;$('project-path').textContent=result.path;$('refresh-project').disabled=false;$('create-project-file').disabled=false;$('create-project-folder').disabled=false;await refreshProject();showView('project');toast('Titan project created.');}
+  try{const result=await invoke('create_workspace_project',{name});state.projectOpen=true;state.projectRoot=result.path;$('project-path').textContent=result.path;$('refresh-project').disabled=false;$('create-project-file').disabled=false;$('create-project-folder').disabled=false;$('toggle-project-backups').disabled=false;await refreshProject();showView('project');toast('Titan project created.');}
   catch(e){toast(String(e));}
+}
+async function refreshProjectBackups(){
+  if(!state.projectOpen)return;
+  const list=$('project-backups-list');
+  if(!list)return;
+  list.innerHTML='<div class="empty-line">Loading backup history…</div>';
+  try{
+    const entries=await invoke('project_list_backups');
+    const backups=Array.isArray(entries)?entries:[];
+    if(!backups.length){
+      list.innerHTML='<div class="empty-line">No Titan backups yet. Approved edits, renames and deletions create restorable versions here.</div>';
+      return;
+    }
+    list.innerHTML=backups.map(item=>{
+      const date=Number(item.timestampMs);
+      const dateLabel=Number.isFinite(date)?new Date(date).toLocaleString():'Date unavailable';
+      const digest=typeof item.sha256==='string'?item.sha256:'';
+      const digestLabel=digest?digest.slice(0,12)+'…'+digest.slice(-8):'SHA-256 unavailable';
+      const action=item.restorable&&digest
+        ?`<button class="button secondary" type="button" data-backup-restore data-backup-id="${esc(item.backupId)}" data-source-path="${esc(item.sourcePath)}" data-sha256="${esc(digest)}">Restore</button>`
+        :'<span class="backup-not-restorable">Too large or unavailable</span>';
+      return `<article class="project-backup-row"><div class="project-backup-main"><b>${esc(item.sourcePath)}</b><span>${esc(dateLabel)} · ${esc(bytes(Number(item.sizeBytes)||0))} · ${esc(item.session||'Titan backup')}</span><code title="${esc(digest)}">${esc(digestLabel)}</code></div><div class="project-backup-action">${action}</div></article>`;
+    }).join('');
+    list.querySelectorAll('[data-backup-restore]').forEach(button=>{
+      button.addEventListener('click',()=>{
+        restoreProjectBackup(button.dataset.backupId,button.dataset.sha256,button.dataset.sourcePath)
+          .catch(error=>toast(String(error)));
+      });
+    });
+  }catch(error){
+    list.innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
+  }
+}
+async function restoreProjectBackup(backupId,sha256,sourcePath){
+  if(!state.projectOpen)throw new Error('Open the project that owns this backup first.');
+  if(!backupId||!sha256||!sourcePath)throw new Error('Backup metadata is incomplete. Refresh history before restoring.');
+  if(!confirm(`Restore ${sourcePath}?\n\nCurrent file will be backed up before restore. Titan will verify the selected backup SHA-256 before replacing the file.`))
+    return {status:'cancelled'};
+  const result=await invoke('project_restore_backup',{backupId,expectedSha256:sha256});
+  await refreshProject();
+  await refreshProjectBackups();
+  if(state.selectedProjectFile===sourcePath)await previewFile(sourcePath);
+  toast(`Restored ${sourcePath}. The previous version was saved to Titan backups.`);
+  return result;
 }
 async function refreshProject(){if(!state.projectOpen)return;try{const result=await invoke('project_tree');state.tree=result.entries||[];renderTree();}catch(e){toast(String(e));}}
 function renderTree(){const tree=$('project-tree');if(!state.tree.length){tree.innerHTML='<div class="empty-line">No visible files or folders in this project.</div>';return;}const byParent=new Map();for(const row of state.tree){const p=row.path.includes('/')?row.path.slice(0,row.path.lastIndexOf('/')):'';if(!byParent.has(p))byParent.set(p,[]);byParent.get(p).push(row);}for(const items of byParent.values())items.sort((a,b)=>a.kind===b.kind?a.name.localeCompare(b.name):a.kind==='directory'?-1:1);function renderLevel(parent=''){return (byParent.get(parent)||[]).map(item=>item.kind==='directory'?`<details class="tree-folder" open><summary>▸ ${esc(item.name)}</summary><div class="tree-nest">${renderLevel(item.path)}</div></details>`:`<button class="tree-file" data-path="${esc(item.path)}">▤ ${esc(item.name)} <small>${bytes(item.size)}</small></button>`).join('');}tree.innerHTML=renderLevel();tree.querySelectorAll('[data-path]').forEach(b=>b.addEventListener('click',()=>previewFile(b.dataset.path)));}

@@ -1270,3 +1270,20 @@ body[data-theme="dark"] .project-review-actions .button.secondary{background:#30
 .message-text pre.code-block[data-language]::before{content:attr(data-language);position:absolute;left:14px;top:10px;color:#b8b8b2;font:600 9px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.08em}
 .message-text pre.code-block code{display:block;padding:0;background:transparent;color:inherit;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre}
 .message-text>code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+
+
+/* Project backup history and integrity-checked restore controls. */
+.project-backups-panel{margin:16px 0 30px;padding:20px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.project-backups-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.project-backups-head h2{margin:0;color:var(--ink);font-size:16px;font-weight:650;letter-spacing:-.02em}
+.project-backups-head p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
+.project-backups-list{display:grid;gap:8px}
+.project-backup-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 13px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.project-backup-main{display:grid;gap:4px;min-width:0}
+.project-backup-main>b{color:var(--ink);font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.project-backup-main>span{color:var(--muted);font-size:10px}
+.project-backup-main>code{color:var(--ink-soft);font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.project-backup-action{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end}
+.backup-not-restorable{color:var(--muted);font-size:10px}
+.project-backups-panel[hidden]{display:none}
+@media(max-width:680px){.project-backups-head{align-items:flex-start;flex-direction:column}.project-backup-row{align-items:flex-start;flex-direction:column}.project-backup-action{width:100%;justify-content:flex-end}}
