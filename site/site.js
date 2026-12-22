@@ -59,7 +59,7 @@ function updateCompatibilityStatuses(manifest, unavailable = false) {
   document.querySelectorAll('[data-release-state]').forEach(node => {
     const asset = manifest?.assets?.[node.dataset.releaseState];
     const available = !unavailable && isVerifiedAsset(asset);
-    node.textContent = unavailable ? 'Status unavailable' : (available ? 'Available' : 'Not published');
+    node.textContent = unavailable ? 'Release check failed' : (available ? 'Available' : 'Not published');
     node.classList.toggle('is-available', available);
   });
 }
@@ -79,7 +79,7 @@ function setBuild(device, manifest, key = device.key, manifestUnavailable = fals
   $('build-name').textContent = label;
   $('build-desc').textContent = asset?.format || detail;
   $('build-icon').textContent = icon;
-  $('build-size').textContent = available ? (asset.size || 'Ready') : '—';
+  $('build-size').textContent = available ? (asset.size || 'Published') : 'Not published';
 
   const button = $('download-button');
   button.disabled = !available;
