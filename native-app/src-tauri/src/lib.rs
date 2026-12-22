@@ -23,6 +23,8 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
 use uuid::Uuid;
 const MAX_TEXT_FILE: u64 = 1_000_000;
+const MAX_BACKUP_RESTORE_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_BACKUP_ENTRIES: usize = 250;
 const MAX_TREE_ENTRIES: usize = 1800;
 const SKIP_DIRS: &[&str] = &[".git", "node_modules", "dist", "build", "target", ".next", ".nuxt", ".venv", "venv", "__pycache__", "coverage", ".idea", ".gradle"];
 
@@ -719,6 +721,87 @@ fn checked_directory_target(root: &Path, relative: &Path) -> Result<PathBuf, Str
     Ok(current)
 }
 
+fn backup_relative_parts(raw: &str) -> Result<(String, PathBuf, u128), String> {
+    let relative = safe_relative(raw)?;
+    let mut components = relative.components();
+    let session = components.next().and_then(|component| match component {
+        Component::Normal(value) => value.to_str().map(str::to_owned),
+        _ => None,
+    }).ok_or("Backup identifier must start with a backup session folder.")?;
+    let (stamp, _label) = session.split_once('-')
+        .ok_or("Backup session folder has an invalid timestamp label.")?;
+    let timestamp_ms = stamp.parse::<u128>()
+        .map_err(|_| "Backup session timestamp is invalid.")?;
+    let mut source_relative = PathBuf::new();
+    for component in components {
+        match component {
+            Component::Normal(value) => source_relative.push(value),
+            _ => return Err("Backup identifier contains an unsafe path segment.".into()),
+        }
+    }
+    if source_relative.as_os_str().is_empty() {
+        return Err("Backup identifier must include the original file path.".into());
+    }
+    Ok((session, source_relative, timestamp_ms))
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|error| format!("Could not open backup file: {error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|error| format!("Could not read backup file: {error}"))?;
+        if count == 0 { break; }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn collect_backup_files(
+    backup_root: &Path,
+    session_root: &Path,
+    current: &Path,
+    session_name: &str,
+    timestamp_ms: u128,
+    output: &mut Vec<Value>,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > 12 || output.len() >= MAX_BACKUP_ENTRIES { return Ok(()); }
+    for entry in fs::read_dir(current).map_err(|error| format!("Could not read backup history: {error}"))? {
+        if output.len() >= MAX_BACKUP_ENTRIES { break; }
+        let entry = match entry { Ok(value) => value, Err(_) => continue };
+        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
+        if file_type.is_symlink() { continue; }
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect_backup_files(backup_root, session_root, &path, session_name, timestamp_ms, output, depth + 1)?;
+            continue;
+        }
+        if !file_type.is_file() { continue; }
+        let canonical = match path.canonicalize() { Ok(value) => value, Err(_) => continue };
+        if !canonical.starts_with(session_root) || !canonical.starts_with(backup_root) { continue; }
+        let source_relative = match canonical.strip_prefix(session_root) { Ok(value) => value, Err(_) => continue };
+        if source_relative.as_os_str().is_empty() { continue; }
+        let backup_relative = match canonical.strip_prefix(backup_root) { Ok(value) => value, Err(_) => continue };
+        let metadata = match fs::metadata(&canonical) { Ok(value) => value, Err(_) => continue };
+        let checksum = if metadata.len() <= MAX_BACKUP_RESTORE_BYTES {
+            Some(sha256_file(&canonical)?)
+        } else {
+            None
+        };
+        output.push(serde_json::json!({
+            "backupId": backup_relative.to_string_lossy().replace('\\', "/"),
+            "sourcePath": source_relative.to_string_lossy().replace('\\', "/"),
+            "session": session_name,
+            "timestampMs": timestamp_ms,
+            "sizeBytes": metadata.len(),
+            "sha256": checksum,
+            "restorable": checksum.is_some()
+        }));
+    }
+    Ok(())
+}
+
 fn backup_file(root: &Path, source: &Path, label: &str) -> Result<PathBuf, String> {
     let relative = source.strip_prefix(root).map_err(|_| "Backup source is outside project root")?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
@@ -1062,6 +1145,121 @@ fn project_delete_file(path: String, state: State<'_, AppState>) -> Result<Value
     fs::remove_file(&target).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({"deleted":path,"backup":backup.to_string_lossy()}))
 }
+#[tauri::command]
+fn project_list_backups(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    let backup_dir = root.join(".titan-backups");
+    let metadata = match fs::symlink_metadata(&backup_dir) {
+        Ok(value) => value,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Could not inspect backup history: {error}")),
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("Titan backup history path is not a safe directory.".into());
+    }
+    let backup_root = backup_dir.canonicalize().map_err(|error| error.to_string())?;
+    if !backup_root.starts_with(&root) {
+        return Err("Titan backup history escapes the selected project.".into());
+    }
+    let mut output = Vec::new();
+    for entry in fs::read_dir(&backup_root).map_err(|error| error.to_string())? {
+        if output.len() >= MAX_BACKUP_ENTRIES { break; }
+        let entry = match entry { Ok(value) => value, Err(_) => continue };
+        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
+        if !file_type.is_dir() || file_type.is_symlink() { continue; }
+        let session_name = entry.file_name().to_string_lossy().to_string();
+        let (stamp, _label) = match session_name.split_once('-') { Some(value) => value, None => continue };
+        let timestamp_ms = match stamp.parse::<u128>() { Ok(value) => value, Err(_) => continue };
+        let session_root = match entry.path().canonicalize() { Ok(value) => value, Err(_) => continue };
+        if !session_root.starts_with(&backup_root) { continue; }
+        collect_backup_files(&backup_root, &session_root, &session_root, &session_name, timestamp_ms, &mut output, 0)?;
+    }
+    output.sort_by(|left, right| {
+        right.get("timestampMs").and_then(Value::as_u64)
+            .cmp(&left.get("timestampMs").and_then(Value::as_u64))
+    });
+    Ok(output)
+}
+
+#[tauri::command]
+fn project_restore_backup(
+    backup_id: String,
+    expected_sha256: String,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    if expected_sha256.len() != 64 || !expected_sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("A valid SHA-256 value is required to restore a backup.".into());
+    }
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    let backup_dir = root.join(".titan-backups");
+    let backup_root = backup_dir.canonicalize().map_err(|error| format!("No Titan backup history is available: {error}"))?;
+    if !backup_root.starts_with(&root) {
+        return Err("Titan backup history escapes the selected project.".into());
+    }
+    let (_session_name, source_relative, _timestamp_ms) = backup_relative_parts(&backup_id)?;
+    let backup_relative = safe_relative(&backup_id)?;
+    let backup_path = checked_target(&backup_root, &backup_relative, false)?;
+    if !backup_path.starts_with(&backup_root) {
+        return Err("Backup file path escapes Titan backup history.".into());
+    }
+    let metadata = fs::metadata(&backup_path).map_err(|error| error.to_string())?;
+    if metadata.len() > MAX_BACKUP_RESTORE_BYTES {
+        return Err("This backup is larger than the 128 MB restore limit.".into());
+    }
+    let actual_sha256 = sha256_file(&backup_path)?;
+    if !actual_sha256.eq_ignore_ascii_case(&expected_sha256) {
+        return Err("Backup file changed after the history was loaded. Refresh the list before restoring.".into());
+    }
+    let bytes = fs::read(&backup_path).map_err(|error| format!("Could not read backup for restore: {error}"))?;
+    if let Some(parent) = source_relative.parent() {
+        if !parent.as_os_str().is_empty() {
+            checked_directory_target(&root, parent)?;
+        }
+    }
+    let target = checked_target(&root, &source_relative, true)?;
+    if target.is_dir() {
+        return Err("Backup destination is a directory, not a file.".into());
+    }
+    let previous_backup = if target.exists() {
+        Some(backup_file(&root, &target, "before-restore")?)
+    } else {
+        None
+    };
+    let temp = target.with_extension(format!("titan-restore-{}", Uuid::new_v4()));
+    {
+        let mut file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+        file.write_all(&bytes).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
+    if target.exists() {
+        let displaced = target.with_extension(format!("titan-old-{}", Uuid::new_v4()));
+        fs::rename(&target, &displaced).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            format!("Could not stage the current file for restore: {error}")
+        })?;
+        if let Err(error) = fs::rename(&temp, &target) {
+            let restore = fs::rename(&displaced, &target);
+            let _ = fs::remove_file(&temp);
+            return Err(match restore {
+                Ok(()) => format!("Restore failed; the current file was restored: {error}"),
+                Err(restore_error) => format!("Restore failed ({error}) and rollback failed ({restore_error}); the previous version remains in .titan-backups."),
+            });
+        }
+        let _ = fs::remove_file(&displaced);
+    } else {
+        fs::rename(&temp, &target).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            error.to_string()
+        })?;
+    }
+    Ok(serde_json::json!({
+        "restored": source_relative.to_string_lossy(),
+        "bytes": bytes.len(),
+        "sha256": actual_sha256,
+        "previousBackup": previous_backup.map(|path| path.to_string_lossy().to_string())
+    }))
+}
+
 #[tauri::command]
 fn project_create_folder(path: String, state: State<'_, AppState>) -> Result<Value, String> {
     let root = root_path(&state)?;
@@ -2542,7 +2740,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
-            project_rename_file, project_delete_file, project_create_folder,
+            project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
@@ -2632,6 +2830,17 @@ Shared Memory: 8,136 MB
         fs::write(&invalid, b"<!DOCTYPE html>").unwrap();
         assert!(verify_gguf_magic(&invalid).is_err());
         let _ = fs::remove_file(&invalid);
+    }
+
+    #[test]
+    fn backup_identifiers_are_project_relative_and_include_the_original_path() {
+        let (session, source, timestamp) = backup_relative_parts("1766469000000-approved-edit/src/main.rs").unwrap();
+        assert_eq!(session, "1766469000000-approved-edit");
+        assert_eq!(source, PathBuf::from("src/main.rs"));
+        assert_eq!(timestamp, 1766469000000);
+        assert!(backup_relative_parts("../../etc/passwd").is_err());
+        assert!(backup_relative_parts("not-a-session/src/main.rs").is_err());
+        assert!(backup_relative_parts("1766469000000-approved-edit").is_err());
     }
 
     #[test]
