@@ -274,20 +274,21 @@ test('desktop preview builds every platform without publishing a release', async
   assert.ok(workflow.includes('tag_name: ${{ steps.release_meta.outputs.tag_name }}'));
 });
 
+
 test('all seven platform builds run after native-check on pull requests, without publishing a release', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  const lines = workflow.split('\\n');
+  const lines = workflow.split('\n');
   const buildJobs = ['resolve-lockfiles', 'windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64'];
   for (const name of buildJobs) {
-    const start = lines.findIndex(line => line === `  ${name}:`);
-    assert.notEqual(start, -1, `Missing workflow job: ${name}`);
+    const start = lines.findIndex(line => line === \`  \${name}:\`);
+    assert.notEqual(start, -1, \`Missing workflow job: \${name}\`);
     const next = lines.findIndex((line, index) => index > start && /^  [a-z][a-z0-9-]*:$/.test(line));
-    const block = lines.slice(start, next < 0 ? undefined : next).join('\\n');
-    assert.match(block, /^    if: .*github\\.event_name == 'pull_request'/m, `${name} must run on pull requests`);
-    assert.match(block, /needs: \\[quality, native-check(?:, resolve-lockfiles)?\\]/, `${name} must wait for native-check`);
+    const block = lines.slice(start, next < 0 ? undefined : next).join('\n');
+    assert.match(block, /^    if: .*github\.event_name == 'pull_request'/m, \`\${name} must run on pull requests\`);
+    assert.match(block, /needs: \[quality, native-check(?:, resolve-lockfiles)?\]/, \`\${name} must wait for native-check\`);
   }
   const publishStart = lines.findIndex(line => line === '  publish:');
   assert.notEqual(publishStart, -1);
-  const publishBlock = lines.slice(publishStart).join('\\n');
-  assert.doesNotMatch(publishBlock, /github\\.event_name == 'pull_request'/, 'pull requests must never publish a GitHub Release');
+  const publishBlock = lines.slice(publishStart).join('\n');
+  assert.doesNotMatch(publishBlock, /github\.event_name == 'pull_request'/, 'pull requests must never publish a GitHub Release');
 });
