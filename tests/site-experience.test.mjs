@@ -25,9 +25,10 @@ test('the website does not collect browser hardware or GPU telemetry', () => {
   assert.match(js, /will not substitute x86, x64 or ARM64 installers/);
 });
 
-test('alpha desktop release scope and compatibility are explained without promising mobile or GPU support', () => {
-  assert.match(html, /CPU-only/i);
-  assert.match(html, /GPU acceleration is not included/i);
+test('desktop release scope explains CPU fallback and conditional Vulkan or Metal support accurately', () => {
+  assert.match(html, /CPU fallback available/i);
+  assert.match(html, /Vulkan \/ Metal where supported/i);
+  assert.doesNotMatch(html, /GPU acceleration is not included/i);
   assert.match(html, /Windows x86, x64 and ARM64[\s\S]*Linux x64 and ARM64[\s\S]*macOS Intel and Apple Silicon/i);
   assert.match(html, /Android and iOS are separate products/);
   assert.match(html, /GGUF/i);
