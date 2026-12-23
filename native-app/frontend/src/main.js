@@ -283,7 +283,7 @@ function renderShell(){
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');showModelTab(button.dataset.modelTabNav);}));
   $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',updateGpuBackendNote);$('ctx-size')?.addEventListener('change',updateGpuBackendNote);$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>{localStorage.setItem('titan-warm-start',String(e.target.checked));state.preferences.startup.restoreLastModel=e.target.checked;persistDesktopPreferences();});
-  $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));$('settings-theme-toggle').addEventListener('click',toggleTheme);
+  $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
   $('tools-toggle').addEventListener('click',()=>showView('tools'));
   $('hf-search-form').addEventListener('submit',searchHuggingFace);
