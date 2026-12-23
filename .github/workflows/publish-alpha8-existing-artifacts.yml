@@ -82,13 +82,15 @@ jobs:
           require_pattern '*_aarch64.AppImage'
           require_pattern '*_x64.dmg'
           require_pattern '*.deb'
-          while IFS= read -r -d '' installer; do
-            test -s "$installer"
-            if [ ! -s "$installer.sha256" ]; then
-              echo "::error::Missing checksum sidecar for $installer"
-              exit 1
-            fi
-          done < <(find release-assets -maxdepth 2 -type f \\( -name '*.exe' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.deb' \\) -print0)
+          for extension in exe AppImage dmg deb; do
+            while IFS= read -r -d '' installer; do
+              test -s "$installer"
+              if [ ! -s "$installer.sha256" ]; then
+                echo "::error::Missing checksum sidecar for $installer"
+                exit 1
+              fi
+            done < <(find release-assets -maxdepth 2 -type f -name "*.$extension" -print0)
+          done
           echo "Installer files and SHA-256 sidecars are present."
 
       - name: Replace the existing Alpha.8 release assets
