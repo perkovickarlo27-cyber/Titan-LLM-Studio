@@ -1,0 +1,84 @@
+name: Publish verified Titan alpha.8 packages
+
+on:
+  push:
+    branches: [release/alpha8-publish-verified-build]
+    paths:
+      - ".github/workflows/publish-verified-alpha8.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact merged Titan source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js for release manifest validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download all seven verified platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: titan-studio-*
+          run-id: 51352531267
+          github-token: ${{ github.token }}
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify every alpha.8 installer and SHA-256 sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=(
+            Titan.LLM.Studio_3.0.0-alpha.8_x86-setup.exe
+            Titan.LLM.Studio_3.0.0-alpha.8_x64-setup.exe
+            Titan.LLM.Studio_3.0.0-alpha.8_arm64-setup.exe
+            Titan.LLM.Studio_3.0.0-alpha.8_amd64.AppImage
+            Titan.LLM.Studio_3.0.0-alpha.8_amd64.deb
+            Titan.LLM.Studio_3.0.0-alpha.8_aarch64.AppImage
+            Titan.LLM.Studio_3.0.0-alpha.8_arm64.deb
+            Titan.LLM.Studio_3.0.0-alpha.8_x64.dmg
+            Titan.LLM.Studio_3.0.0-alpha.8_aarch64.dmg
+          )
+          for file in "${expected[@]}"; do
+            test -s "release-assets/$file"
+            test -s "release-assets/$file.sha256"
+          done
+          echo "Verified ${#expected[@]} installers and ${#expected[@]} SHA-256 sidecars."
+          find release-assets -maxdepth 1 -type f -printf '%f\n' | sort
+
+      - name: Publish Titan LLM Studio alpha.8 release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0-alpha.8
+          target_commitish: main
+          name: Titan LLM Studio v3.0.0-alpha.8
+          files: release-assets/**/*
+          generate_release_notes: true
+          prerelease: true
+
+      - name: Synchronize the public download manifest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: v3.0.0-alpha.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          node scripts/sync-release-manifest.mjs
+          node --input-type=module -e "import fs from 'node:fs'; const m=JSON.parse(fs.readFileSync('site/release-manifest.json','utf8')); if(m.version!=='3.0.0-alpha.8'||Object.keys(m.assets||{}).length!==7||Object.keys(m.alternates||{}).length!==2) throw new Error('Manifest verification failed'); console.log('Manifest verified:',m.version,Object.keys(m.assets).length,'primary targets and',Object.keys(m.alternates).length,'alternate formats.');"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/release-manifest.json
+          git commit -m "Publish Titan LLM Studio desktop v3.0.0-alpha.8 downloads"
+          git push origin main
