@@ -80,5 +80,5 @@ test('alpha.9 source packages stay aligned while the public manifest remains on 
   assert.equal(manifest.version, '3.0.0-alpha.8');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(manifest.assets['macos-arm64'].status, 'published');
-  assert.equal(manifest.assets['macos-arm64'].sha256, '663d76e0836a2dcc7c3ba28e0d9649cb167d5452c3cc94f8a15b2f20301c3d06');
+  assert.equal(manifest.assets['macos-arm64'].sha256, '955249ed3b868cd554860c778a2023dafd7f5bee0752a4027659d9bad1f81fc8');
 });
