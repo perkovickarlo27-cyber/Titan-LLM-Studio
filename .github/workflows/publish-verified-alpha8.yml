@@ -38,22 +38,25 @@ jobs:
         run: |
           set -euo pipefail
           expected=(
-            Titan.LLM.Studio_3.0.0-alpha.8_x86-setup.exe
-            Titan.LLM.Studio_3.0.0-alpha.8_x64-setup.exe
-            Titan.LLM.Studio_3.0.0-alpha.8_arm64-setup.exe
-            Titan.LLM.Studio_3.0.0-alpha.8_amd64.AppImage
-            Titan.LLM.Studio_3.0.0-alpha.8_amd64.deb
-            Titan.LLM.Studio_3.0.0-alpha.8_aarch64.AppImage
-            Titan.LLM.Studio_3.0.0-alpha.8_arm64.deb
-            Titan.LLM.Studio_3.0.0-alpha.8_x64.dmg
-            Titan.LLM.Studio_3.0.0-alpha.8_aarch64.dmg
+            "Titan LLM Studio_3.0.0-alpha.8_x86-setup.exe"
+            "Titan LLM Studio_3.0.0-alpha.8_x64-setup.exe"
+            "Titan LLM Studio_3.0.0-alpha.8_arm64-setup.exe"
+            "Titan LLM Studio_3.0.0-alpha.8_amd64.AppImage"
+            "Titan LLM Studio_3.0.0-alpha.8_amd64.deb"
+            "Titan LLM Studio_3.0.0-alpha.8_aarch64.AppImage"
+            "Titan LLM Studio_3.0.0-alpha.8_arm64.deb"
+            "Titan LLM Studio_3.0.0-alpha.8_x64.dmg"
+            "Titan LLM Studio_3.0.0-alpha.8_aarch64.dmg"
           )
           for file in "${expected[@]}"; do
-            test -s "release-assets/$file"
-            test -s "release-assets/$file.sha256"
+            path="$(find release-assets -type f -name "$file" -print -quit)"
+            test -n "$path"
+            test -s "$path"
+            test -s "$path.sha256"
+            (cd "$(dirname "$path")" && sha256sum -c "$(basename "$path").sha256")
           done
           echo "Verified ${#expected[@]} installers and ${#expected[@]} SHA-256 sidecars."
-          find release-assets -maxdepth 1 -type f -printf '%f\n' | sort
+          find release-assets -type f -printf '%P\n' | sort
 
       - name: Publish Titan LLM Studio alpha.8 release
         uses: softprops/action-gh-release@v2
