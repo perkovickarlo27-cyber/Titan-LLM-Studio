@@ -270,7 +270,8 @@ test('desktop preview builds every platform without publishing a release', async
   const publish = workflow.slice(workflow.indexOf('  publish:'));
   assert.doesNotMatch(publish, /refs\/heads\/preview/);
   assert.match(publish, /inputs\.publish_release == true/);
-  assert.match(workflow, /version="\$\(node -p 'require\("\.\/native-app\/package\.json"\)\.version'\)"/);\n  assert.match(workflow, /tag="v\$\{version\}"/);
+  assert.match(workflow, /version="\$\(node -p 'require\("\.\/native-app\/package\.json"\)\.version'\)"/);
+  assert.match(workflow, /tag="v\$\{version\}"/);
   assert.ok(workflow.includes('tag_name: ${{ steps.release_meta.outputs.tag_name }}'));
 });
 
