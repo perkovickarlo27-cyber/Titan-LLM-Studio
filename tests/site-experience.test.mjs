@@ -76,8 +76,8 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(js, /playIntroSequence/);
   assert.match(css, /@keyframes titan-intro-title/);
   assert.match(css, /@keyframes titan-intro-icon/);
-  assert.match(html, /class="hero-photo"/);
-  assert.match(html, /class="capability-photo"/);
+  assert.match(html, /class="hero-photo motion-scene"/);
+  assert.match(html, /class="capability-photo motion-scene"/);
   assert.ok(!html.includes('images.unsplash.com'), 'the current website uses the approved transparent product PNGs, not stock hero photos');
   assert.ok(html.includes('upload.wikimedia.org'));
   assert.ok(html.includes('RGB_desktop_computer_setup_with_keyboard_and_monitor.jpg'));
@@ -99,6 +99,7 @@ test('website delivery headers block objects, inline scripts and cross-origin AP
   assert.match(headers, /object-src 'none'/);
   assert.match(headers, /script-src 'self'/);
   assert.match(headers, /connect-src 'self'/);
+  assert.match(headers, /img-src[^\\n]*https:\\/\\/thumb\\.wikimedia\\.org/);
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/i);
 });

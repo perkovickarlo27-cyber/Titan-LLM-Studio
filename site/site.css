@@ -2622,7 +2622,7 @@ body { color: #171717; background: #fff; }
   .photo-disclosure { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-photo::before,.hero-photo::after,.hero-photo-scan,.hero-photo .motion-image,
+  .hero-photo::before,.hero-photo::after,.hero-photo-scan,.hero-photo .motion-image,.hero-photo-live i,
   .motion-ribbon-track,.capability-photo img,.intro-device {
     animation: none !important;
     transition: none !important;

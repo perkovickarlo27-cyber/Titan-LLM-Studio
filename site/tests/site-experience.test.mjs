@@ -66,7 +66,7 @@ test('the website keeps strict static-site security headers', () => {
 
 
 test('the hero uses a real workstation photograph and identifies it as contextual photography', async () => {
-  assert.match(html, /class="hero-photo"/);
+  assert.match(html, /class="hero-photo motion-scene"/);
   assert.match(html, /RGB_desktop_computer_setup_with_keyboard_and_monitor\.jpg/);
   assert.match(html, /Real workstation photography/);
   assert.match(html, /not screenshots of the Titan application/);
@@ -77,6 +77,7 @@ test('the hero uses a real workstation photograph and identifies it as contextua
   assert.match(html, /loads fonts from Google Fonts and real workstation and hardware photographs from Wikimedia Commons/);
   assert.doesNotMatch(await read('../IMAGE-CREDITS.md'), /unsplash\.com/i);
   assert.match(css, /@keyframes titan-photo-sweep/);
+  assert.match(headers, /img-src[^\\n]*https:\\/\\/thumb\\.wikimedia\\.org/);
 });
 
 
@@ -119,7 +120,7 @@ test('scroll reveals stay sharp and card hover does not make the layout jump', (
 test('the cinematic intro is accessible, skippable, replayed on each page load and respects reduced motion', () => {
   assert.match(html, /id="intro-screen" role="dialog" aria-modal="true"/);
   assert.match(html, /id="intro-skip"/);
-  assert.match(html, /class="intro-device"/);
+  assert.match(html, /class="intro-device motion-image"/);
   assert.match(html, /class="intro-progress"/);
   assert.match(js, /function playIntroSequence\(\)/);
   assert.match(js, /const reducedMotion = window\.matchMedia/);
