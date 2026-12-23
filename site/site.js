@@ -354,6 +354,20 @@ function setupScrollProgress() {
   update();
 }
 
+
+function enableAmbientMotion() {
+  const scenes = [...document.querySelectorAll('.motion-scene')];
+  if (!scenes.length || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.documentElement.classList.add('ambient-motion-ready');
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('is-in-view', entry.isIntersecting && entry.intersectionRatio > 0.08);
+    }
+  }, { threshold: [0, 0.08, 0.25], rootMargin: '80px 0px 80px 0px' });
+  scenes.forEach(scene => observer.observe(scene));
+}
+
+enableAmbientMotion();
 enableRevealMotion();
 setupScrollProgress();
 setupSectionNavigation();

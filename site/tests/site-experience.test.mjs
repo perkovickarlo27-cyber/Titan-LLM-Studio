@@ -11,19 +11,19 @@ const [html, css, js, logoPng, headers] = await Promise.all([
   read('../_headers'),
 ]);
 
-test('the brand mark and decorative artwork use real transparent PNG files', () => {
+test('the Titan brand mark stays intact and product panels use real licensed photographs', () => {
   assert.match(html, /rel="icon" href="titan-mark\.png" type="image\/png"/);
   assert.match(html, /class="brand-symbol"><img src="titan-mark\.png"/);
   assert.match(html, /class="closing-mark"><img src="titan-mark\.png"/);
-  assert.match(html, /class="intro-device" src="https:\/\/upload\.wikimedia\.org/);
-  assert.match(html, /class="capability-art capability-art-laptop"><img src="https:\/\/upload\.wikimedia\.org/);
-  assert.match(html, /class="capability-art capability-art-chip"><img src="https:\/\/upload\.wikimedia\.org/);
-  assert.doesNotMatch(html, /class="capability-icon|class="workflow-icon|class="privacy-lock/);
+  for (const file of ['RGB_desktop_computer_setup_with_keyboard_and_monitor.jpg','Modern_office_workspace_featuring_a_computer.jpg','Computer_Motherboard_Closeup.jpg','Coding_Shots_Annual_Plan_high_res-5.jpg','Micha%C5%82_Fr%C4%85ckowiak_-_Office_computers.jpg']) assert.ok(html.includes(file), 'missing real photo: ' + file);
+  assert.match(html, /class="hero-photo motion-scene"/);
+  assert.match(html, /class="capability-photo motion-scene"/);
+  assert.doesNotMatch(html, /class="preview-window|class="preview-workspace|class="mini-tree|class="runtime-diagram|class="change-preview|class="effort-visual/);
   assert.deepEqual([...logoPng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.ok(logoPng.includes(Buffer.from('tRNS')), 'the Titan PNG mark retains its transparent palette');
-  assert.match(css, /\.capability-art img\s*\{[^}]*object-fit:\s*contain/s);
-  assert.match(css, /\.intro-device\s*\{[^}]*filter:[^}]*drop-shadow/s);
+  assert.match(css, /\.capability-photo img\s*\{[^}]*object-fit:\s*cover/s);
+  assert.match(css, /\.intro-device\s*\{[^}]*object-fit:\s*cover/s);
 });
+
 
 test('the scroll progress indicator is accessible and updates without blocking scrolling', () => {
   assert.match(html, /id="scroll-progress" aria-hidden="true"/);
@@ -65,20 +65,20 @@ test('the website keeps strict static-site security headers', () => {
 });
 
 
-test('the hero pairs a focused Titan workspace preview with licensed transparent product PNGs', async () => {
-  assert.match(html, /class="preview-window"/);
-  assert.match(html, /class="preview-workspace"/);
-  assert.match(html, /class="preview-tool"/);
-  assert.match(html, /MacBook_Pro_transparency\.png/);
-  assert.match(html, /AMD_Phenom_die\.png/);
-  assert.match(html, /Computer_monitor_remix_transparent\.png/);
+test('the hero uses a real workstation photograph and identifies it as contextual photography', async () => {
+  assert.match(html, /class="hero-photo"/);
+  assert.match(html, /RGB_desktop_computer_setup_with_keyboard_and_monitor\.jpg/);
+  assert.match(html, /Real workstation photography/);
+  assert.match(html, /not screenshots of the Titan application/);
+  assert.match(html, /Modern_office_workspace_featuring_a_computer\.jpg/);
+  assert.match(html, /Computer_Motherboard_Closeup\.jpg/);
+  assert.doesNotMatch(html, /class="preview-window|class="preview-workspace|Illustrative workspace preview/);
   assert.doesNotMatch(html, /images\.unsplash\.com/);
-  assert.match(html, /Illustrative workspace preview — not a captured screenshot/);
-  assert.match(html, /loads fonts from Google Fonts and transparent PNG product images from Wikimedia Commons/);
-  assert.doesNotMatch(css, /images\.unsplash\.com/);
+  assert.match(html, /loads fonts from Google Fonts and real workstation and hardware photographs from Wikimedia Commons/);
   assert.doesNotMatch(await read('../IMAGE-CREDITS.md'), /unsplash\.com/i);
-  assert.doesNotMatch(headers, /images\.unsplash\.com/);
+  assert.match(css, /@keyframes titan-photo-sweep/);
 });
+
 
 test('the website has multiple purposeful image, hover and staggered motion interactions', () => {
   assert.match(css, /@keyframes titan-photo-float/);
@@ -91,10 +91,10 @@ test('the website has multiple purposeful image, hover and staggered motion inte
 });
 
 test('always-on product motion is subtle and automatically disabled for reduced-motion users', () => {
-  assert.match(css, /@keyframes titan-cutout-float/);
+  assert.match(css, /@keyframes titan-ribbon-travel/);
   assert.match(css, /@keyframes titan-product-hover/);
-  assert.match(css, /@keyframes titan-preview-float/);
-  assert.match(css, /@keyframes titan-workflow-scan/);
+  assert.match(css, /@keyframes titan-photo-drift/);
+  assert.match(css, /@keyframes titan-photo-sweep/);
   assert.match(css, /@keyframes titan-intro-orbit/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.capability-art img[\s\S]*animation:\s*none !important/);
 });

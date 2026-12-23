@@ -3,17 +3,19 @@
 ## Titan-owned brand assets
 
 - `titan-mark.png` and `social-preview.png` are based on the Titan brain-to-processor mark supplied by the project owner.
-- Tauri desktop icon formats (Windows ICO, macOS ICNS and Linux PNG) are generated from `site/titan-mark.png` by the native release workflow.
+- Tauri desktop icon formats (Windows ICO, macOS ICNS and Linux PNG) are generated from the Titan brand mark by the native release workflow.
 
-## Wikimedia Commons transparent PNGs
+## Real workstation and hardware photographs
 
-The following transparent product cutouts appear on the website. They are loaded from Wikimedia Commons; the source binaries are not currently stored in this repository.
+The website uses photographs of real computer workspaces and components as contextual editorial imagery. They are not screenshots of Titan and do not depict Titan's UI.
 
-- **MacBook Pro transparency PNG** — Baryonic Being, derived from a photograph by Jarkko Laine, Wikimedia Commons, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Source: https://commons.wikimedia.org/wiki/File:MacBook_Pro_transparency.png.
-- **AMD Phenom processor die PNG** — Advanced Micro Devices, Inc. (AMD), Wikimedia Commons. Source: https://commons.wikimedia.org/wiki/File:AMD_Phenom_die.png. The image is labelled as an AMD processor die and attributed to AMD.
-- **Transparent desktop monitor PNG** — Zzubnik / AGreuet, Wikimedia Commons, public domain. Source: https://commons.wikimedia.org/wiki/File:Computer_monitor_remix_transparent.png.
+- **RGB desktop computer setup with keyboard and monitor** — SankalpSasnur, Wikimedia Commons, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Source: [File page](https://commons.wikimedia.org/wiki/File:RGB_desktop_computer_setup_with_keyboard_and_monitor.jpg). Used in the hero photograph.
+- **Modern office workspace featuring a computer** — Shixart1985, Wikimedia Commons, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Source: [File page](https://commons.wikimedia.org/wiki/File:Modern_office_workspace_featuring_a_computer.jpg). Used for project-work context.
+- **Computer Motherboard Closeup** — Lenharth Systems / ISO Republic, Wikimedia Commons, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Source: [File page](https://commons.wikimedia.org/wiki/File:Computer_Motherboard_Closeup.jpg). Used for local-compute context.
+- **Coding Shots Annual Plan, high-resolution photo 5** — Matthew (Wikimedia Foundation), Wikimedia Commons, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Source: [File page](https://commons.wikimedia.org/wiki/File:Coding_Shots_Annual_Plan_high_res-5.jpg). Used for change-review context.
+- **Michał Frąckowiak — Office computers** — Michał Frąckowiak, Wikimedia Commons, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). Source: [File page](https://commons.wikimedia.org/wiki/File:Micha%C5%82_Fr%C4%85ckowiak_-_Office_computers.jpg). Used for the intro and deep-work context.
 
-The product images are presented as transparent PNG cutouts with CSS positioning and monochrome treatment. They are not screenshots of Titan.
+Photographs are rendered in a restrained monochrome treatment. Image files are loaded from Wikimedia Commons; source links and licences are listed above.
 
 ## Fonts
 
@@ -21,8 +23,8 @@ The website loads DM Sans, DM Mono and Instrument Serif through Google Fonts. Th
 
 ## Website preview and privacy
 
-The hero workspace is an HTML/CSS illustration of Titan's intended product experience, not a captured screenshot of the live desktop application. The page labels it accordingly.
+The site no longer draws an illustrative fake desktop-app screen, code diff, file tree, runtime diagram or effort-level graphic. Real workstation and hardware photographs are clearly described as contextual imagery, not Titan screenshots.
 
-The website requests the three transparent PNGs from Wikimedia Commons and its font stylesheet/files from Google Fonts. The site does not send browser platform hints to those services, use analytics, or transmit chat or project content. Platform matching runs locally in the browser.
+The website requests the five credited photographs from Wikimedia Commons and its font stylesheet/files from Google Fonts. It does not send browser platform hints to those services, use analytics, or transmit chat or project content. Platform matching runs locally in the browser.
 
-No Unsplash image is currently referenced by the website HTML or CSS.
+No Unsplash image is referenced by the website HTML or CSS.

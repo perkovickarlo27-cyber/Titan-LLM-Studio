@@ -1,4 +1,4 @@
-TITAN LLM STUDIO WEBSITE — 3.0.0-alpha.7
+TITAN LLM STUDIO WEBSITE — alpha.8 source candidate (last published desktop release alpha.7)
 
 STATIC WEBSITE
 No frontend framework build is needed for the website-only package. Run prepare-site.mjs before deployment to generate repository links and SEO metadata.
@@ -12,6 +12,7 @@ INCLUDED
 - release-manifest.json — exact published release assets and SHA-256 values
 - titan-mark.png — Titan brain-to-processor logo, also used as favicon and touch icon
 - social-preview.png — 1200×630 Open Graph / social share image
+- Real CC0 / CC BY / CC BY-SA workstation and hardware photographs, credited in IMAGE-CREDITS.md
 - IMAGE-CREDITS.md — source and license for the hero CPU photo
 
 CURRENT RELEASE — v3.0.0-alpha.7
