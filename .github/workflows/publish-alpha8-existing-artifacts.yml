@@ -63,18 +63,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_x86-setup.exe' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_x64-setup.exe' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_arm64-setup.exe' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_amd64.AppImage' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_aarch64.AppImage' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_x64.dmg' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*.deb' -print -quit)"
-          for installer in release-assets/*; do
-            case "$installer" in
-              *.exe|*.AppImage|*.dmg|*.deb) test -s "$installer"; test -s "$installer.sha256" ;;
-            esac
-          done
+          echo "Downloaded installer files:"
+          find release-assets -maxdepth 2 -type f -printf '%P (%s bytes)\\n' | sort
+          require_pattern() {
+            local pattern="$1"
+            local found
+            found="$(find release-assets -maxdepth 2 -type f -name "$pattern" -print -quit)"
+            if [ -z "$found" ]; then
+              echo "::error::Missing required installer matching: $pattern"
+              return 1
+            fi
+            echo "Verified: $found"
+          }
+          require_pattern '*_x86-setup.exe'
+          require_pattern '*_x64-setup.exe'
+          require_pattern '*_arm64-setup.exe'
+          require_pattern '*_amd64.AppImage'
+          require_pattern '*_aarch64.AppImage'
+          require_pattern '*_x64.dmg'
+          require_pattern '*.deb'
+          while IFS= read -r -d '' installer; do
+            test -s "$installer"
+            if [ ! -s "$installer.sha256" ]; then
+              echo "::error::Missing checksum sidecar for $installer"
+              exit 1
+            fi
+          done < <(find release-assets -maxdepth 2 -type f \\( -name '*.exe' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.deb' \\) -print0)
           echo "Installer files and SHA-256 sidecars are present."
 
       - name: Replace the existing Alpha.8 release assets
