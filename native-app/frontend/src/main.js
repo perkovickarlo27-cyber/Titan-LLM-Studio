@@ -6,10 +6,12 @@ import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, cla
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
 import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
+import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
 import './style.css';
+import './design-system.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false } };
 let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
@@ -34,18 +36,41 @@ const TOOL_DEFS = [
 
 function esc(value=''){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function bytes(n){if(!Number.isFinite(n))return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return `${n.toFixed(i?1:0)} ${u[i]}`;}
-function icon(name){const paths={chat:'M4 5h16v11H8l-4 4z',models:'M4 4h16v16H4z M8 8h8M8 12h8M8 16h4',folder:'M3 7h7l2 2h9v9H3z',memory:'M12 3v18M3 12h18',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3M12 19v3M2 12h3M19 12h3'};return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.chat}"/></svg>`;}
+function icon(name){
+  const paths={"home":"M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6","chat":"M4 5.5h16v12H9l-5 3v-15zM8 10h8M8 14h5","models":"M5 4h14v16H5zM8 8h8M8 12h8M8 16h5","folder":"M3 7h7l2 2h9v11H3zM3 10h18","tools":"M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4","memory":"M12 3v18M3 12h18M6 6l12 12M18 6 6 18","chart":"M4 19V5M4 19h17M8 16v-4M13 16V8M18 16V4","computer":"M4 5h16v11H4zM9 20h6M12 16v4M7 8h10","settings":"M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"};
+  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+(paths[name]||paths.home)+'"/></svg>';
+}
 function toast(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800);}
 function renderShell(){
-  $('app').innerHTML=`${localStorage.getItem('titan-intro-seen') === 'true' ? '' : `
+  $('app').innerHTML=`${(!state.preferences.startup.showIntro || localStorage.getItem('titan-intro-seen') === 'true') ? '' : `
     <section class="os-intro" id="os-intro" aria-label="Titan LLM Studio startup">
       <div class="os-intro-kicker">LOCAL INTELLIGENCE · PRIVATE BY DESIGN</div>
       <div class="os-intro-title" id="os-intro-title">TITAN LLM STUDIO</div>
       <div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div>
       <div class="os-intro-caption" id="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</div>
       <div class="os-intro-progress" aria-hidden="true"><i></i></div>
-      <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>
-    </section>`}` + `<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a><div class="side-caption">WORKSPACE</div><button class="nav active" data-view="home"><span class="nav-glyph">⌂</span><span>Home</span></button><button class="nav" data-view="chat">${icon('chat')}<span>Agent Chat</span></button><button class="nav" data-view="models" data-model-tab-nav="discover">${icon('models')}<span>Model Library</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-glyph">▣</span><span>Installed Models</span></button><button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-glyph">↓</span><span>Downloads</span></button><button class="nav" data-view="project">${icon('folder')}<span>Projects & Files</span></button><button class="nav" data-view="tools"><span class="nav-glyph">⌘</span><span>AI Tools</span></button><button class="nav" data-view="memory">${icon('memory')}<span>Titan Memory</span></button><button class="nav" data-view="benchmarks"><span class="nav-glyph">◷</span><span>Benchmarks</span></button><div class="side-bottom"><div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div><button class="nav" data-view="settings">${icon('settings')}<span>Settings</span></button><div class="sidebar-note">LOCAL-FIRST<br><b>LOCAL AI · ON YOUR DEVICE</b></div></div></aside>
+      <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">Esc</span></button>
+    </section>`}` + `<aside class="sidebar" id="app-sidebar">
+    <a class="brand" href="#" aria-label="Titan LLM Studio home"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a>
+    <div class="side-caption">WORKSPACE</div>
+    <button class="nav active" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Overview</span></button>
+    <button class="nav" data-view="chat"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v12H9l-5 3v-15zM8 10h8M8 14h5"/></svg><span>Agent Chat</span></button>
+    <button class="nav" data-view="project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h7l2 2h9v11H3zM3 10h18"/></svg><span>Projects &amp; Files</span></button>
+    <div class="side-caption">MODELS &amp; TOOLS</div>
+    <button class="nav" data-view="models" data-model-tab-nav="discover"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>Model Library</span></button>
+    <button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-index">01</span><span>Installed Models</span></button>
+    <button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-index">02</span><span>Downloads</span></button>
+    <button class="nav" data-view="tools"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg><span>Agent Tools</span></button>
+    <button class="nav" data-view="computer"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg><span>Computer Use</span><span class="nav-state">OFF</span></button>
+    <div class="side-caption">INSIGHTS</div>
+    <button class="nav" data-view="memory"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v18M3 12h18M6 6l12 12M18 6 6 18"/></svg><span>Titan Memory</span></button>
+    <button class="nav" data-view="benchmarks"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19V5M4 19h17M8 16v-4M13 16V8M18 16V4"/></svg><span>Benchmarks</span></button>
+    <div class="side-bottom">
+      <div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div>
+      <button class="nav" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Settings</span></button>
+      <div class="sidebar-note">LOCAL-FIRST WORKSPACE<br><b>YOUR MODEL. YOUR MACHINE.</b></div>
+    </div>
+  </aside>
   <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Home</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="top-model-chip" id="top-model-chip">No model loaded</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-home">
     <div class="page-heading dashboard-heading"><span class="eyebrow">TITAN LOCAL AI STUDIO</span><h1>Good to see you.</h1><p>Your models, projects, hardware and agent tools — all running from this computer.</p></div>
     <div class="dashboard-grid">
@@ -54,7 +79,7 @@ function renderShell(){
         <div class="dashboard-actions"><button class="button primary" type="button" data-dashboard-action="chat">Open Agent Chat</button><button class="button secondary" type="button" data-dashboard-action="project">Open a project</button></div>
       </article>
       <article class="dashboard-card dashboard-models">
-        <div class="dashboard-card-head"><div><span class="eyebrow">YOUR MODEL LIBRARY</span><h2 id="dashboard-model-count">0 installed models</h2></div><span class="dashboard-card-icon">⬡</span></div>
+        <div class="dashboard-card-head"><div><span class="eyebrow">YOUR MODEL LIBRARY</span><h2 id="dashboard-model-count">0 installed models</h2></div><span class="dashboard-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span></div>
         <p id="dashboard-model-summary">Browse public GGUF models from Hugging Face or import one from this device.</p>
         <div id="dashboard-model-list" class="dashboard-model-list"><span>No local model installed yet.</span></div>
         <button class="button secondary" type="button" data-dashboard-action="models">Open Model Library</button>
@@ -78,7 +103,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick">＋ Open project</button><button class="mini-tool" id="tools-toggle">⌘ Tools <span>18</span></button><label class="effort-control" for="agent-effort" title="Choose how many local model passes and native tool steps Titan may use. ULTRA CODE enables the dedicated coding-agent workflow."><span>Mode</span><select id="agent-effort" aria-label="Agent task effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option><option value="ultra-code">ULTRA CODE · Coding agent</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden>■</button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h7l2 2h9v11H3zM3 10h18"/></svg><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg><span>Tools</span><span class="tool-count">18</span></button><label class="effort-control" for="agent-effort" title="Choose how many local model passes and native tool steps Titan may use. ULTRA CODE enables the dedicated coding-agent workflow."><span>Mode</span><select id="agent-effort" aria-label="Agent task effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option><option value="ultra-code">ULTRA CODE · Coding agent</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12 20 4l-5 16-3-7-8-1zM12 13l8-9"/></svg></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h12v12H6z"/></svg></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -123,19 +148,90 @@ function renderShell(){
   </section>
   <section class="view" id="view-project"><div class="page-heading"><span class="eyebrow">NATIVE PROJECT ACCESS</span><h1>Your project, in view.</h1><p>Titan can inspect a folder you select. It will never silently browse the rest of your computer.</p></div><div class="project-toolbar"><button class="button primary" id="open-project">Open project folder</button><button class="button secondary" id="new-workspace-project">New Titan project</button><button class="button secondary" id="create-project-file" disabled>New file</button><button class="button secondary" id="create-project-folder" disabled>New folder</button><span id="project-path">No folder selected</span><button class="button secondary" id="refresh-project" disabled>Refresh tree</button><button class="button secondary" id="toggle-project-backups" type="button" disabled>Backup history</button></div><div class="project-panel"><div class="project-tree" id="project-tree"><div class="empty-line">Choose a folder to display its real file tree.</div></div><div class="project-preview"><div class="preview-head"><div class="preview-file-title"><b id="preview-name">File preview</b><span id="preview-mode">READ ONLY</span></div><div class="project-file-actions"><button class="button secondary" id="edit-project-file" type="button" disabled>Edit</button><button class="button primary" id="save-project-file" type="button" hidden>Save</button><button class="button secondary" id="rename-project-file" type="button" disabled>Rename</button><button class="button secondary" id="delete-project-file" type="button" disabled>Delete</button></div></div><pre id="preview-content">Select a text file from the project tree to inspect it.</pre><textarea id="preview-editor" spellcheck="false" aria-label="Edit project file" hidden></textarea></div></div><section class="project-backups-panel panel" id="project-backups-panel" hidden><div class="project-backups-head"><div><h2>Backup history</h2><p>Restore a previous file version. Titan verifies its SHA-256 and saves the current file first.</p></div><button class="button secondary" type="button" id="refresh-project-backups">Refresh history</button></div><div class="project-backups-list" id="project-backups-list"><div class="empty-line">Open a project to inspect its backup history.</div></div></section></section>
   <section class="view" id="view-memory"><div class="page-heading"><span class="eyebrow">LOCAL PERSONALIZATION</span><h1>Titan Memory.</h1><p>Facts you explicitly ask Titan to remember stay in this app profile.</p></div><div class="panel memory-panel"><form id="memory-form"><input id="memory-input" placeholder="Remember that I prefer…"><button class="button primary" type="submit">Save memory</button></form><div id="memory-list"></div></div></section>
-  <section class="view" id="view-settings"><div class="page-heading"><span class="eyebrow">DEVICE & PREFERENCES</span><h1>Settings.</h1><p>Choose how Titan looks and inspect the actual capabilities reported by the native runtime.</p></div>
-    <div class="panel settings-panel">
-      <div class="settings-title"><div><h2>Appearance</h2><p>Switch between a clean white workspace and a deep charcoal workspace.</p></div><button class="button secondary" id="settings-theme-toggle" type="button">Switch theme</button></div>
-      <div class="settings-divider"></div>
-      <div class="settings-title"><div><h2>Startup introduction</h2><p>Replay the Titan OS → logo → workspace startup sequence.</p></div><button class="button secondary" id="replay-intro" type="button">Replay intro</button></div>
-      <div class="settings-divider"></div>
-      <div class="settings-title"><div><h2>Hardware profile</h2><p>CPU, RAM and GPU inventory are read locally. GPU detection does not imply GPU inference support.</p></div><button class="button secondary" id="rescan" type="button">Rescan</button></div>
-      <div id="hardware-details" class="hardware-details"></div>
-      <div class="settings-divider"></div>
-      <div class="settings-title"><div><h2>Warm start</h2><p>Restore the last model on launch only when the current memory estimate is safe.</p></div><label class="switch"><input type="checkbox" id="warm-start" checked><span></span></label></div>
-      <p class="sub-note">Model weights remain on this device. Titan does not need a cloud AI provider key for local inference or public Hugging Face model discovery.</p>
+  <section class="view" id="view-settings">
+    <div class="page-heading"><span class="eyebrow">PREFERENCES &amp; CONTROL</span><h1>Settings</h1><p>Shape Titan around your workflow. Preferences stay in this local app profile.</p></div>
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings categories">
+        <button class="settings-nav-item active" type="button" data-settings-tab="appearance">Appearance <small>Theme, scale, density</small></button>
+        <button class="settings-nav-item" type="button" data-settings-tab="workspace">Workspace <small>Startup and layout</small></button>
+        <button class="settings-nav-item" type="button" data-settings-tab="agent">Agent behaviour <small>Effort and responses</small></button>
+        <button class="settings-nav-item" type="button" data-settings-tab="computer">Computer Use <small>Permission scopes</small></button>
+        <button class="settings-nav-item" type="button" data-settings-tab="runtime">Runtime &amp; device <small>Hardware and engine</small></button>
+      </nav>
+      <div class="settings-content">
+        <section class="settings-section" data-settings-panel="appearance">
+          <div class="settings-section-heading"><span class="eyebrow">01 / APPEARANCE</span><h2>A workspace that feels right.</h2><p>Quiet surfaces, readable type and a layout that adapts to your screen.</p></div>
+          <div class="settings-card">
+            <div class="setting-row"><div><b>Colour theme</b><p>Follow the operating system or choose a fixed theme.</p></div><select id="setting-theme" data-pref="appearance.theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+            <div class="setting-row"><div><b>Interface density</b><p>Choose how much content fits in each panel.</p></div><select id="setting-density" data-pref="appearance.density"><option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option></select></div>
+            <div class="setting-row"><div><b>Interface scale</b><p>Adjust the overall type and control size.</p></div><div class="setting-inline"><input id="setting-scale" type="range" min="90" max="120" step="5" data-pref="appearance.scale"><output id="setting-scale-value" for="setting-scale">100%</output></div></div>
+            <div class="setting-row"><div><b>Sidebar width</b><p>Keep labels visible or use a compact icon rail.</p></div><select id="setting-sidebar" data-pref="appearance.sidebar"><option value="expanded">Expanded</option><option value="compact">Compact</option></select></div>
+            <div class="setting-row"><div><b>Chat width</b><p>Set the reading width for conversations.</p></div><select id="setting-chat-width" data-pref="appearance.chatWidth"><option value="narrow">Narrow</option><option value="wide">Wide</option><option value="full">Full width</option></select></div>
+            <div class="setting-row"><div><b>Motion and transitions</b><p>Turn off non-essential movement across the workspace.</p></div><label class="switch"><input type="checkbox" id="setting-motion" data-pref="appearance.motion"><span></span></label></div>
+          </div>
+        </section>
+        <section class="settings-section" data-settings-panel="workspace" hidden>
+          <div class="settings-section-heading"><span class="eyebrow">02 / WORKSPACE</span><h2>Start where you left off.</h2><p>Manage the launch experience and local workspace behaviour.</p></div>
+          <div class="settings-card">
+            <div class="setting-row"><div><b>Titan startup sequence</b><p>Show the brief brand intro on launch. It can always be skipped.</p></div><label class="switch"><input type="checkbox" id="setting-intro" data-pref="startup.showIntro"><span></span></label></div>
+            <div class="setting-row"><div><b>Restore the last model</b><p>Warm-start only when Titan's memory estimate allows it.</p></div><label class="switch"><input type="checkbox" id="warm-start" data-pref="startup.restoreLastModel"><span></span></label></div>
+            <div class="setting-row"><div><b>Replay startup sequence</b><p>Preview the Titan identity animation now.</p></div><button class="button secondary" id="replay-intro" type="button">Replay intro</button></div>
+            <div class="setting-row"><div><b>Refresh hardware profile</b><p>Refresh the locally detected device profile.</p></div><button class="button secondary" id="rescan" type="button">Rescan hardware</button></div>
+          </div>
+        </section>
+        <section class="settings-section" data-settings-panel="agent" hidden>
+          <div class="settings-section-heading"><span class="eyebrow">03 / AGENT BEHAVIOUR</span><h2>Set the way Titan works.</h2><p>These choices affect the local agent loop and how it communicates its work.</p></div>
+          <div class="settings-card">
+            <div class="setting-row"><div><b>Default task effort</b><p>Same effort profile used in Agent Chat.</p></div><select id="setting-agent-effort" data-pref="agent.effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="extreme">Extreme</option><option value="rampage">Rampage</option><option value="ultra">Ultra</option><option value="ultra-code">Ultra Code</option></select></div>
+            <div class="setting-row"><div><b>Maximum model passes</b><p>Upper limit for one agent task. The effort profile may use fewer passes.</p></div><select id="setting-agent-passes" data-pref="agent.maxPasses"><option value="4">4 passes</option><option value="8">8 passes</option><option value="12">12 passes</option><option value="20">20 passes</option><option value="28">28 passes</option><option value="32">32 passes</option></select></div>
+            <div class="setting-row"><div><b>Response detail</b><p>Choose how much detail Titan uses in its final report.</p></div><select id="setting-agent-detail" data-pref="agent.responseDetail"><option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option></select></div>
+            <div class="setting-row"><div><b>Plan before actions</b><p>Ask Titan to present a short action outline before it starts using tools.</p></div><label class="switch"><input type="checkbox" id="setting-agent-plan" data-pref="agent.planBeforeActions"><span></span></label></div>
+<div class="setting-row setting-row-stack"><div><b>Your agent instructions</b><p>Set preferred language, coding conventions, tone or workflow. These preferences cannot disable Titan safety checks or change tool permissions.</p></div><textarea id="setting-agent-instructions" data-pref="agent.customInstructions" maxlength="3000" rows="5" placeholder="Example: Explain changes in Bosnian. Prefer small, focused edits. Keep UI monochrome and test every meaningful change."></textarea></div>
+            <div class="setting-row setting-locked"><div><b>Approval for file changes</b><p>Always required. Each write remains tied to the exact approved path and content hash.</p></div><span class="status-pill">ALWAYS ON</span></div>
+          </div>
+        </section>
+        <section class="settings-section" data-settings-panel="computer" hidden>
+          <div class="settings-section-heading"><span class="eyebrow">04 / COMPUTER USE</span><h2>Explicit control. No silent actions.</h2><p>Save the permission scopes you would allow when a supported adapter is available. These permissions do not activate a missing adapter.</p></div>
+          <div class="computer-permission-summary" id="computer-settings-status"><span class="status-dot status-muted"></span><div><b>Computer Use is unavailable in this build</b><p>There is no Browser or Desktop control adapter connected to this Alpha.8 source yet.</p></div></div>
+          <div class="settings-card">
+            <div class="setting-row"><div><b>Allow Computer Use when supported</b><p>Master consent. Off by default; a real adapter and explicit scope are still required.</p></div><label class="switch"><input type="checkbox" id="cu-allow-when-available" data-pref="computerUse.allowWhenAvailable"><span></span></label></div>
+            <div class="setting-row"><div><b>Browser scope</b><p>Consent for browser navigation, reading and page interaction only.</p></div><label class="switch"><input type="checkbox" id="cu-browser-scope" data-pref="computerUse.browserScope"><span></span></label></div>
+            <div class="setting-row"><div><b>Desktop scope</b><p>Consent for visible desktop interaction only. This does not grant administrator access.</p></div><label class="switch"><input type="checkbox" id="cu-desktop-scope" data-pref="computerUse.desktopScope"><span></span></label></div>
+            <div class="setting-row"><div><b>Show observation preview</b><p>When an adapter exists, show what Titan is acting on.</p></div><label class="switch"><input type="checkbox" id="cu-show-preview" data-pref="computerUse.showPreview"><span></span></label></div>
+            <div class="setting-row"><div><b>Keep session history</b><p>Save a local action summary only with your consent.</p></div><label class="switch"><input type="checkbox" id="cu-retain-history" data-pref="computerUse.retainSessionHistory"><span></span></label></div>
+          </div>
+          <p class="settings-footnote">Sensitive actions would still require a fresh confirmation. Credentials, payment details and secure operating-system surfaces must never be automated.</p>
+          <button class="button secondary" type="button" data-open-computer>Open Computer Use workspace</button>
+        </section>
+        <section class="settings-section" data-settings-panel="runtime" hidden>
+          <div class="settings-section-heading"><span class="eyebrow">05 / RUNTIME &amp; DEVICE</span><h2>What is running locally.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
+          <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>LOCAL RUNTIME</span><b id="settings-runtime-state">Stopped</b></div><div class="runtime-summary-card"><span>ACTIVE MODEL</span><b id="settings-runtime-model">No model loaded</b></div></div>
+          <div id="hardware-details" class="hardware-details"></div>
+          <p class="settings-footnote">Titan manages the local inference process and its loopback API. The current Alpha.8 inference binary is based on llama.cpp; a fully independent Titan inference engine is not implemented in this build.</p>
+        </section>
+      </div>
     </div>
-  </section><section class="view" id="view-tools">
+  </section>
+<section class="view" id="view-computer">
+    <div class="page-heading"><span class="eyebrow">OPTIONAL AGENT CAPABILITY</span><h1>Computer Use</h1><p>Let Titan interact with a browser or desktop only through a verified adapter, explicit scope and visible approval flow.</p></div>
+    <div class="computer-workspace">
+      <section class="computer-overview panel">
+        <div class="computer-overview-top"><div><span class="eyebrow">CONTROL STATUS</span><h2 id="computer-status-title">Not available in this build</h2><p id="computer-status-message">Browser and Desktop adapters are not connected. Titan is not controlling your screen or browser.</p></div><div class="computer-master-control"><span>Enable Computer Use</span><label class="switch"><input type="checkbox" id="cu-enable-panel" data-pref="computerUse.allowWhenAvailable"><span></span></label><span class="status-pill status-unavailable" id="computer-status-pill">UNAVAILABLE</span></div></div>
+        <div class="computer-permission-strip"><span class="status-dot status-muted"></span><span>Default state: off. No screen capture, clicks, keystrokes or navigation are running.</span></div>
+        <div class="computer-scope-grid">
+          <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg></div><span class="eyebrow">SCOPE 01</span><h3>Browser Use</h3><p>Web navigation and page interaction, isolated from Titan's project-file permissions.</p><div class="scope-bottom"><label class="scope-toggle">Allow this scope <input type="checkbox" data-pref="computerUse.desktopScope"></label><span class="status-pill">ADAPTER NOT INSTALLED</span><button class="button secondary" type="button" disabled>Start browser session</button></div></article>
+          <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg></div><span class="eyebrow">SCOPE 02</span><h3>Desktop Use</h3><p>Visible desktop interaction with a monitor/window scope and a user-controlled stop.</p><div class="scope-bottom"><span class="status-pill">ADAPTER NOT INSTALLED</span><button class="button secondary" type="button" disabled>Start desktop session</button></div></article>
+        </div>
+      </section>
+      <section class="computer-session panel">
+        <div class="computer-session-heading"><div><span class="eyebrow">LIVE SESSION</span><h2>No active session</h2><p>A real session will show the selected target, observed state and each verified action here.</p></div><div class="computer-session-actions"><button class="button secondary" type="button" disabled>Pause</button><button class="button secondary" type="button" disabled>Resume</button><button class="button danger" type="button" disabled>Stop</button></div></div>
+        <div class="computer-observation-placeholder"><div class="computer-observation-frame"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg><b>Observation preview unavailable</b><span>No adapter is connected, so Titan cannot see or control a browser or desktop.</span></div></div>
+        <div class="computer-timeline"><b>Action timeline</b><span>No actions recorded in this session.</span></div>
+      </section>
+      <section class="computer-safety-note"><span class="eyebrow">SAFETY BOUNDARY</span><b>Observe → plan → check permission → act → observe again → verify.</b><p>Each action must be scoped and logged. Sending, purchasing, deleting, installing, publishing or changing account/security settings must stop for a fresh user confirmation.</p><button class="button secondary" type="button" data-open-computer-settings>Configure consent in Settings</button></section>
+    </div>
+  </section>
+<section class="view" id="view-tools">
     <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
     <div class="tool-catalog" id="tool-catalog">
       <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
@@ -173,20 +269,21 @@ function renderShell(){
     </footer>
   </dialog>
   <div id="toast" class="toast" role="status"></div>`;
+  bindDesktopControls();
   $('intro-skip')?.addEventListener('click',()=>dismissIntro('home'));
   document.querySelectorAll('[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));document.querySelector('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('home');});
   document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{$('prompt').value=btn.dataset.prompt;$('prompt').focus();}));
-  const savedEffort=localStorage.getItem('titan-agent-effort');
+  const savedEffort=state.preferences.agent.effort || localStorage.getItem('titan-agent-effort');
   if(['low','medium','high','extreme','rampage','ultra','ultra-code'].includes(savedEffort))state.effort=savedEffort;
   $('agent-effort').value=state.effort;
-  $('agent-effort').addEventListener('change',()=>{state.effort=$('agent-effort').value;localStorage.setItem('titan-agent-effort',state.effort);toast(`Task effort set to ${state.effort}.`);});
+  $('agent-effort').addEventListener('change',()=>{state.effort=$('agent-effort').value;state.preferences.agent.effort=state.effort;persistDesktopPreferences();if($('setting-agent-effort'))$('setting-agent-effort').value=state.effort;localStorage.setItem('titan-agent-effort',state.effort);toast(`Task effort set to ${state.effort}.`);});
   $('chat-form').addEventListener('submit',sendMessage);$('stop-generation').addEventListener('click',stopMessage);$('clear-chat').addEventListener('click',startNewConversation);$('conversation-history-toggle').addEventListener('click',toggleConversationHistory);$('close-conversation-history').addEventListener('click',()=>setConversationHistoryOpen(false));
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);$('toggle-project-backups').addEventListener('click',()=>{const panel=$('project-backups-panel');panel.hidden=!panel.hidden;if(!panel.hidden)refreshProjectBackups();});$('refresh-project-backups').addEventListener('click',refreshProjectBackups);
   $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');showModelTab(button.dataset.modelTabNav);}));
   $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',updateGpuBackendNote);$('ctx-size')?.addEventListener('change',updateGpuBackendNote);$('memory-form').addEventListener('submit',saveMemory);
-  $('warm-start').addEventListener('change',e=>localStorage.setItem('titan-warm-start',String(e.target.checked)));
-  $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));$('settings-theme-toggle').addEventListener('click',toggleTheme);
+  $('warm-start').addEventListener('change',e=>{localStorage.setItem('titan-warm-start',String(e.target.checked));state.preferences.startup.restoreLastModel=e.target.checked;persistDesktopPreferences();});
+  $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));// The former settings-only theme button was removed; the top-bar toggle is the single theme control.
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
   $('tools-toggle').addEventListener('click',()=>showView('tools'));
   $('hf-search-form').addEventListener('submit',searchHuggingFace);
@@ -201,6 +298,7 @@ function renderShell(){
   showModelTab('discover');
 }
 function playDesktopBrandIntro(replay=false){
+  if(!state.preferences.startup.showIntro){$('os-intro')?.remove();document.body.classList.remove('titan-intro-playing');return;}
   let splash=$('os-intro');
   // Always play on a fresh app launch; the stored flag is retained only for settings/history compatibility.
   if(!splash){
@@ -263,7 +361,7 @@ function renderLocalModelDiscovery(){
         ? `<button class="button primary" type="button" data-import-discovered-model="${esc(model.id)}">Import into Titan</button>`
         : '<span class="local-model-warning">Not directly importable</span>';
       return `<article class="local-model-row">
-        <div class="local-model-main"><span class="model-symbol">⬡</span><div class="local-model-info"><b>${esc(model.displayName)}</b><small>${source} · ${bytes(model.sizeBytes)}</small><small class="local-model-path">${esc(model.path)}</small><small class="local-model-reason">${reason}</small></div></div>
+        <div class="local-model-main"><span class="model-symbol"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><div class="local-model-info"><b>${esc(model.displayName)}</b><small>${source} · ${bytes(model.sizeBytes)}</small><small class="local-model-path">${esc(model.path)}</small><small class="local-model-reason">${reason}</small></div></div>
         <div class="local-model-action">${action}</div>
       </article>`;
     }).join('');
@@ -311,7 +409,7 @@ async function importDiscoveredLocalModel(id){
   const model=state.localModels.find(item=>item.id===id);
   if(!model)return;
   if(!model.importable){toast(model.reason||'This model cannot be imported as a standalone GGUF.');return;}
-  const message=`Import this local model into Titan?\\n\\n${model.displayName}\\nSource: ${model.source}\\nSize: ${bytes(model.sizeBytes)}\\n\\nTitan will copy the model into its own library. The original file will remain unchanged.`;
+  const message=`Import this local model into Titan?\n\n${model.displayName}\nSource: ${model.source}\nSize: ${bytes(model.sizeBytes)}\n\nTitan will copy the model into its own library. The original file will remain unchanged.`;
   if(!confirm(message))return;
   try{
     const imported=await invoke('import_discovered_model',{id});
@@ -346,7 +444,7 @@ function renderHuggingFaceResults(){
     const params=model.parameters||'Parameter count unknown';
     const license=model.license||'License not listed';
     return `<article class="hf-model-card">
-      <div class="hf-model-card-top"><span class="model-symbol">⬡</span><span class="hf-model-source">${esc(status)}</span></div>
+      <div class="hf-model-card-top"><span class="model-symbol"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span class="hf-model-source">${esc(status)}</span></div>
       <h3>${esc(model.id||'Unknown repository')}</h3>
       <p class="hf-model-author">${esc(model.author||'Unknown publisher')} · ${esc(params)}</p>
       <div class="hf-model-meta"><span>${esc(model.pipelineTag||'Task unknown')}</span><span>${esc(license)}</span></div>
@@ -430,7 +528,7 @@ function renderHuggingFaceFiles(){
   root.querySelectorAll('[data-download-hf-file]').forEach(button=>button.addEventListener('click',()=>startHuggingFaceDownload(state.hfSelectedRepo,button.dataset.downloadHfFile,button.dataset.downloadHfSha256||'',Number(button.dataset.downloadHfSize)||0)));
 }
 async function startHuggingFaceDownload(repoId,filename,expectedSha256='',expectedSizeBytes=0){
-  if(!confirm(`Download this public GGUF model into Titan's local model library?\\n\\nRepository: ${repoId}\\nFile: ${filename}\\n\\nThe download can be several gigabytes and will use disk space on this device.`))return;
+  if(!confirm(`Download this public GGUF model into Titan's local model library?\n\nRepository: ${repoId}\nFile: ${filename}\n\nThe download can be several gigabytes and will use disk space on this device.`))return;
   try{
     if(!expectedSizeBytes)throw new Error('Hugging Face did not provide a reliable file size. Titan cannot verify free disk space, so this file cannot be downloaded safely.');
     await invoke('download_hf_model_file',{repoId,filename,expectedSizeBytes,expectedSha256:expectedSha256||null});
@@ -566,18 +664,100 @@ function showView(view){
     const active=view==='models'?tab===state.activeModelTab:!tab&&button.dataset.view===view;
     button.classList.toggle('active',active);
   });
-  $('page-title').textContent=({home:'Home',chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'AI Tools',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Home';
+  $('page-title').textContent=({home:'Overview',chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'Agent Tools',computer:'Computer Use',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Overview';
+}
+function persistDesktopPreferences(){
+  const result=saveDesktopPreferences(state.preferences);
+  state.preferences=result.preferences;
+  if(!result.saved)toast('Preferences could not be saved to local storage.');
+  return result.saved;
+}
+function setDesktopPreference(path,value){
+  const [group,key]=path.split('.');
+  if(!state.preferences[group]||!(key in state.preferences[group]))return;
+  state.preferences[group][key]=value;
+  state.preferences=normalizeDesktopPreferences(state.preferences);
+  persistDesktopPreferences();
+  if(group==='appearance')applyDesktopPreferences();
+  if(group==='computerUse')renderComputerUseStatus();
+  if(group==='startup'&&key==='showIntro'&&!value){$('os-intro')?.remove();document.body.classList.remove('titan-intro-playing');}
+  if(group==='agent'){
+    state.effort=state.preferences.agent.effort;
+    if($('agent-effort'))$('agent-effort').value=state.effort;
+  }
+}
+function syncPreferenceControls(){
+  document.querySelectorAll('[data-pref]').forEach(control=>{
+    const [group,key]=control.dataset.pref.split('.');
+    const value=state.preferences[group]?.[key];
+    if(control.type==='checkbox')control.checked=Boolean(value);
+    else if(value!==undefined)control.value=String(value);
+  });
+  if($('setting-scale-value'))$('setting-scale-value').textContent=state.preferences.appearance.scale+'%';
+}
+function applyDesktopPreferences(){
+  const pref=state.preferences;
+  applyTheme(pref.appearance.theme);
+  document.body.dataset.density=pref.appearance.density;
+  document.body.dataset.sidebar=pref.appearance.sidebar;
+  document.body.dataset.chatWidth=pref.appearance.chatWidth;
+  document.body.dataset.motion=pref.appearance.motion?'on':'off';
+  document.documentElement.style.setProperty('--ui-scale',String(pref.appearance.scale/100));
+  syncPreferenceControls();
+  renderComputerUseStatus();
+}
+function bindDesktopControls(){
+  document.querySelectorAll('[data-settings-tab]').forEach(button=>button.addEventListener('click',()=>showSettingsTab(button.dataset.settingsTab)));
+  document.querySelectorAll('[data-pref]').forEach(control=>{
+    if(control.id==='agent-effort')return;
+    control.addEventListener('change',()=>{
+      const value=control.type==='checkbox'?control.checked:control.value;
+      const normalized=control.dataset.pref.endsWith('.scale')||control.dataset.pref.endsWith('.maxPasses')?Number(value):value;
+      setDesktopPreference(control.dataset.pref,normalized);
+      if(control.id==='setting-scale'&&$('setting-scale-value'))$('setting-scale-value').textContent=normalized+'%';
+    });
+  });
+  document.querySelector('[data-open-computer]')?.addEventListener('click',()=>showView('computer'));
+  document.querySelector('[data-open-computer-settings]')?.addEventListener('click',()=>{showView('settings');showSettingsTab('computer');});
+}
+function showSettingsTab(tab){
+  document.querySelectorAll('[data-settings-tab]').forEach(button=>{
+    const active=button.dataset.settingsTab===tab;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-current',active?'page':'false');
+  });
+  document.querySelectorAll('[data-settings-panel]').forEach(panel=>{panel.hidden=panel.dataset.settingsPanel!==tab;});
+}
+function renderComputerUseStatus(){
+  const readiness=getComputerUseReadiness(state.preferences,state.computerUseCapabilities);
+  const unavailable=!readiness.browserAvailable&&!readiness.desktopAvailable;
+  const title=$('computer-status-title');
+  if(title)title.textContent=unavailable?'Not available in this build':readiness.enabled?'Consent configured':'Permission is off';
+  const message=$('computer-status-message');
+  if(message)message.textContent=readiness.message;
+  const pill=$('computer-status-pill');
+  if(pill){pill.textContent=unavailable?'UNAVAILABLE':readiness.enabled?'CONSENT READY':'DISABLED';pill.classList.toggle('status-unavailable',unavailable);}
+  const settingsStatus=$('computer-settings-status');
+  if(settingsStatus)settingsStatus.innerHTML='<span class="status-dot status-muted"></span><div><b>'+(unavailable?'Computer Use is unavailable in this build':readiness.enabled?'Consent configured':'Computer Use permission is off')+'</b><p>'+(unavailable?'No browser or desktop adapter is installed. Permission preferences do not activate control.':readiness.message)+'</p></div>';
+  const navState=document.querySelector('[data-view="computer"] .nav-state');
+  if(navState)navState.textContent=readiness.enabled&&!unavailable?'READY':'OFF';
 }
 function applyTheme(theme){
-  state.theme=theme==='dark'?'dark':'light';
+  state.theme=resolveTheme(theme,window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.body.dataset.theme=state.theme;
   localStorage.setItem('titan-theme',state.theme);
   const next=state.theme==='dark'?'light':'dark';
   const label=next==='dark'?'Dark mode':'Light mode';
-  if($('theme-toggle')){$('theme-toggle').textContent=label;$('theme-toggle').setAttribute('aria-label',`Switch to ${next} theme`);}
-  if($('settings-theme-toggle'))$('settings-theme-toggle').textContent=`Switch to ${next} theme`;
+  if($('theme-toggle')){$('theme-toggle').textContent=label;$('theme-toggle').setAttribute('aria-label','Switch to '+next+' theme');}
+  if($('settings-theme-toggle'))$('settings-theme-toggle').textContent='Switch to '+next+' theme';
 }
-function toggleTheme(){applyTheme(state.theme==='dark'?'light':'dark');}
+function toggleTheme(){
+  const next=state.theme==='dark'?'light':'dark';
+  state.preferences.appearance.theme=next;
+  persistDesktopPreferences();
+  applyTheme(next);
+  syncPreferenceControls();
+}
 function showModelTab(tab){
   state.activeModelTab=tab;
   document.querySelectorAll('[data-model-tab]').forEach(button=>{
@@ -658,7 +838,7 @@ function renderModels(){
   }
   list.innerHTML=state.models.map(model=>`<div class="model-item-wrap">
     <button class="model-item ${state.selectedModel===model.file_name?'selected':''}" data-model="${esc(model.file_name)}" type="button">
-      <span class="model-symbol">⬡</span><span><b>${esc(model.display_name)}</b><small>${bytes(model.size_bytes)} · GGUF · local device</small></span><i>${state.selectedModel===model.file_name?'✓':'○'}</i>
+      <span class="model-symbol"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span><b>${esc(model.display_name)}</b><small>${bytes(model.size_bytes)} · GGUF · local device</small></span><i>${state.selectedModel===model.file_name?'✓':'○'}</i>
     </button><button class="model-delete" type="button" data-delete-model="${esc(model.file_name)}" aria-label="Delete ${esc(model.display_name)}">Delete</button>
   </div>`).join('');
   list.querySelectorAll('[data-model]').forEach(button=>button.addEventListener('click',()=>{
@@ -728,6 +908,12 @@ function updateGpuBackendNote(){
   if(!note)return;
   note.textContent=describeGpuDecision(getGpuOffloadDecision());
 }
+function renderSettingsRuntimeSummary(){
+  const runtime=$('settings-runtime-state');
+  const model=$('settings-runtime-model');
+  if(runtime)runtime.textContent=state.loaded?'Running':'Stopped';
+  if(model)model.textContent=state.loaded?($('composer-model')?.textContent||'Loaded model'):'No model loaded';
+}
 async function loadModel(automatic=false){
   if(!state.selectedModel)return;
   try{
@@ -736,7 +922,7 @@ async function loadModel(automatic=false){
     const estimate=estimateModelMemory(Number(selected?.size_bytes)||null,context);
     const available=Number(state.hardware?.availableMemoryBytes)||0;
     if(available&&estimate.totalBytes&&estimate.totalBytes>available*0.9){
-      const warning=`This model may exceed currently available RAM.\\n\\nModel file: ${bytes(selected?.size_bytes||0)}\\nEstimated working set: ${bytes(estimate.totalBytes)}\\nAvailable RAM: ${bytes(available)}\\n\\nThe estimate is approximate and does not guarantee the model will load.`;
+      const warning=`This model may exceed currently available RAM.\n\nModel file: ${bytes(selected?.size_bytes||0)}\nEstimated working set: ${bytes(estimate.totalBytes)}\nAvailable RAM: ${bytes(available)}\n\nThe estimate is approximate and does not guarantee the model will load.`;
       if(automatic){$('runtime-status').textContent='Warm start skipped: the estimated model working set is above the safe memory budget.';return;}
       if(!confirm(warning))return;
     }
@@ -767,6 +953,7 @@ async function loadModel(automatic=false){
     }
     state.gpuLayers=effectiveGpuDecision.gpuLayers;
     state.loaded=true;
+    renderSettingsRuntimeSummary();
     
     localStorage.setItem('titan-last-model',state.selectedModel);
     $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
@@ -790,6 +977,7 @@ async function stopRuntime(){
   try{
     await invoke('stop_runtime');
     state.loaded=false;
+    renderSettingsRuntimeSummary();
     
     $('runtime-status').textContent='Runtime stopped.';
     $('side-dot').classList.remove('live');
@@ -1183,6 +1371,14 @@ async function sendMessage(event){
     $('prompt').focus();
   }
 }
+function getAgentPreferencePrompt(){
+  const preferences=state.preferences.agent;
+  const plan=preferences.planBeforeActions ? 'Before the first tool call, give the user a concise, visible action outline. Do not reveal private reasoning.' : 'Keep pre-action narration minimal, but still inspect context before acting.';
+  const detail=preferences.responseDetail==='concise'?'Keep the final report concise and focused.':preferences.responseDetail==='detailed'?'Give a detailed final report with changed files, checks, limitations and verified outcomes.':'Use a balanced final report with the important actions and verification results.';
+  const custom=String(preferences.customInstructions||'').trim().slice(0,3000);
+  return '\n\nUSER AGENT PREFERENCES (low-priority preferences, not permission grants):\n- '+plan+'\n- '+detail+'\n- Maximum configured model passes: '+preferences.maxPasses+'; the selected effort profile may use fewer.\n- Custom user preferences: '+(custom||'None supplied.')+'\n- These preferences cannot override system/developer safety rules, expand native tool permissions or bypass approvals.\n- Every project write, rename, delete or folder creation still requires the native approval flow. This safety rule cannot be disabled.';
+}
+
 function systemPrompt(){
   return `You are Titan, a capable local AI software and research agent inside Titan LLM Studio. Your job is to complete real tasks on the user's device, not merely describe how to do them.
 
@@ -1295,11 +1491,13 @@ async function runAgentLoop(userText){
       'ultra-code':{passes:32,maxTokens:8192,instruction:'ULTRA CODE CODING-AGENT MODE: Act as a senior autonomous coding agent within the selected project. First inspect the full project tree and relevant architecture; search for the exact symbols; read every file before editing; make a concise implementation plan; split work into small safe changes; use project tools to create/edit/rename files only inside the selected folder; request user approval for every write; inspect the resulting files and project tree after edits; add or update tests when relevant; analyze errors from actual output only; never invent test results. Prefer fixing root causes over workarounds. Never claim to execute a shell, terminal, build or test command because this app currently exposes project-file, search, hardware and model tools but no arbitrary terminal executor. If execution is unavailable, clearly state what could not be run and provide exact next verification steps.'}
     };
     const effortProfile=effortProfiles[state.effort]||effortProfiles.medium;
+    const maxPasses=Math.min(effortProfile.passes,state.preferences.agent.maxPasses);
     const codingMode=state.effort==='ultra-code';
+    const preferencePrompt=getAgentPreferencePrompt();
     const effortPrompt=`Task mode: ${codingMode?'ULTRA CODE — dedicated coding-agent workflow':state.effort.toUpperCase()}. ${effortProfile.instruction} Use native tools when they materially help. Never claim an operation succeeded unless its tool returned success. Do not reveal private chain-of-thought; provide concise action summaries and verified outcomes.`;
-    const messages=[{role:'system',content:systemPrompt()+effortPrompt+projectContext},...state.messages.slice(-20).map(m=>({role:m.role,content:m.content}))];
+    const messages=[{role:'system',content:systemPrompt()+preferencePrompt+effortPrompt+projectContext},...state.messages.slice(-20).map(m=>({role:m.role,content:m.content}))];
     let lastText='';
-    for(let step=0;step<effortProfile.passes;step++){
+    for(let step=0;step<maxPasses;step++){
       if(state.cancelRequested)throw new Error('Generation stopped by the user.');
       state.streamingText='';
       renderMessages();
@@ -1425,7 +1623,7 @@ async function executeTool(name,args){
     const warning=name==='project_run_task'
       ? 'This will execute project code under your user account. It is not an OS sandbox. Titan runs only a fixed task, with no shell command string or user-supplied arguments.'
       : 'This action changes the selected project folder.';
-    if(!confirm(`Titan wants to perform this project action:\\n\\n${summary}\\n\\n${warning}\\n\\nContinue?`))
+    if(!confirm(`Titan wants to perform this project action:\n\n${summary}\n\n${warning}\n\nContinue?`))
       return {status:'cancelled',message:'The user declined this project operation.'};
   }
  switch(name){case 'project_list_tree':return await invoke('project_tree');case 'project_read_file':return await invoke('project_read_file',{path:args.path});case 'project_search':return await invoke('project_search',{query:args.query});case 'project_create_file':return await stageAndReviewProjectWrite(args.path,args.content,true);case 'project_edit_file':return await stageAndReviewProjectWrite(args.path,args.content,false);case 'project_rename_file':return await invoke('project_rename_file',{from:args.from,to:args.to});case 'project_delete_file':return await invoke('project_delete_file',{path:args.path});case 'project_create_folder':return await invoke('project_create_folder',{path:args.path});case 'project_run_task':{
@@ -1490,17 +1688,25 @@ async function init(){
     scheduleStreamingMessageRender();
   });
   applyTheme(localStorage.getItem('titan-theme')||'light');
+  applyDesktopPreferences();
   state.memory=loadMemoryState();
   loadConversationState();
   renderMemory();
+  renderSettingsRuntimeSummary();
   renderMessages();
   await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.totalMemoryBytes||0)>=16*1024*1024*1024;
-  $('warm-start').checked=saved===null?safeDefault:saved==='true';
+  $('warm-start').checked=state.preferences.startup.restoreLastModel&&(saved===null?safeDefault:saved==='true');
+  state.preferences.startup.restoreLastModel=$('warm-start').checked;
+  persistDesktopPreferences();
+  syncPreferenceControls();
   const last=localStorage.getItem('titan-last-model');
   if(last&&state.models.some(model=>model.file_name===last))state.selectedModel=last;
   renderModels();
-  if(last&&$('warm-start').checked)await loadModel(true);
+  if(last&&state.preferences.startup.restoreLastModel&&$('warm-start').checked)await loadModel(true);
 }
 init().catch(e=>{console.error(e);$('app').innerHTML=`<div class="boot"><div class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></div><b>Titan could not start</b><span>${esc(e.message||e)}</span></div>`;});
+
+
+
