@@ -1,11 +1,11 @@
-name: Build Titan LLM Studio desktop releases
+name: Titan Alpha.9 Startup Recovery — Full Build & Publish
 on:
   workflow_dispatch:
     inputs:
       release_tag:
         description: Release tag to create (must match the app version)
         required: true
-        default: v3.0.0-alpha.8
+        default: v3.0.0-alpha.9
         type: string
       publish_release:
         description: Publish a GitHub Release after every platform build succeeds
@@ -79,7 +79,7 @@ jobs:
         run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
 
   resolve-lockfiles:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check]
     runs-on: ubuntu-latest
     steps:
@@ -101,7 +101,7 @@ jobs:
           if-no-files-found: error
 
   windows-x86:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     # Build 32-bit binaries on the Windows x64 hosted runner using Win32 MSVC.
     runs-on: windows-latest
@@ -178,7 +178,7 @@ jobs:
           if-no-files-found: error
 
   windows-x64:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: windows-latest
     env:
@@ -262,7 +262,7 @@ jobs:
           if-no-files-found: error
 
   windows-arm64:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     # GitHub standard ARM64 runners are available for public repositories.
     runs-on: windows-11-arm
@@ -327,7 +327,7 @@ jobs:
           if-no-files-found: error
 
   linux-x64:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: ubuntu-22.04
     env:
@@ -399,7 +399,7 @@ jobs:
           if-no-files-found: error
 
   linux-arm64:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     # Ubuntu 22.04 ARM64 matches the x64 glibc/WebKitGTK baseline.
     runs-on: ubuntu-22.04-arm
@@ -461,7 +461,7 @@ jobs:
 
 
   macos-x64:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: macos-15-intel
     env:
@@ -515,7 +515,7 @@ jobs:
           if-no-files-found: error
 
   macos-arm64:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
     needs: [quality, native-check, resolve-lockfiles]
     runs-on: macos-15
     env:
@@ -569,7 +569,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
+    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
     needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
     runs-on: ubuntu-latest
     steps:
