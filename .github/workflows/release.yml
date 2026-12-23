@@ -615,3 +615,5 @@ jobs:
           git push origin main
       - name: Report website refresh requirement
         run: echo 'Release manifest verified and committed. The static Cloudflare Pages deployment is refreshed separately after release verification.'
+
+# Dedicated 2026-12-23 Alpha.8 startup hotfix publish branch. Existing release assets are overwritten only after all platform builds succeed.
