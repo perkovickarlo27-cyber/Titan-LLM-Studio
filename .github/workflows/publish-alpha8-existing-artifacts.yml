@@ -14,7 +14,7 @@ jobs:
     name: Publish already-built Alpha.8 installers
     runs-on: ubuntu-latest
     steps:
-      - name: Wait for every platform artifact from the verified build
+      - name: Wait for all six successful platform artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN_ID: "51400479447"
@@ -28,7 +28,6 @@ jobs:
             titan-studio-linux-x64
             titan-studio-linux-arm64
             titan-studio-macos-x64
-            titan-studio-macos-arm64
           )
           for attempt in $(seq 1 90); do
             names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
@@ -37,7 +36,7 @@ jobs:
               grep -Fxq "$name" <<< "$names" || missing+=("$name")
             done
             if [ "${#missing[@]}" -eq 0 ]; then
-              echo "All seven platform artifacts are available."
+              echo "All six successful platform artifacts are available; the existing Apple Silicon release asset will be preserved."
               exit 0
             fi
             conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "macos-arm64") | .conclusion // empty' | head -n 1)"
@@ -70,7 +69,6 @@ jobs:
           test -n "$(find release-assets -maxdepth 1 -type f -name '*_amd64.AppImage' -print -quit)"
           test -n "$(find release-assets -maxdepth 1 -type f -name '*_aarch64.AppImage' -print -quit)"
           test -n "$(find release-assets -maxdepth 1 -type f -name '*_x64.dmg' -print -quit)"
-          test -n "$(find release-assets -maxdepth 1 -type f -name '*_aarch64.dmg' -print -quit)"
           test -n "$(find release-assets -maxdepth 1 -type f -name '*.deb' -print -quit)"
           for installer in release-assets/*; do
             case "$installer" in
