@@ -26,6 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="motion.css">
 </head>
 <body>
   <div class="intro-screen" id="intro-screen" role="dialog" aria-modal="true" aria-label="Titan LLM Studio introduction" aria-hidden="true" hidden>
@@ -34,7 +35,7 @@
       <button class="intro-skip" id="intro-skip" type="button">Skip intro</button>
     </div>
     <div class="intro-main">
-      <div class="intro-art">
+      <div class="intro-art motion-scene">
         <div class="intro-orbit intro-orbit-one" aria-hidden="true"></div>
         <div class="intro-orbit intro-orbit-two" aria-hidden="true"></div>
         <div class="intro-crosshair intro-crosshair-one" aria-hidden="true"></div>
@@ -259,7 +260,7 @@
           <div><h2>Install. Load.<br><em>Get to work.</em></h2></div>
           <p>The path is simple: install the build for your device, load a model, open a project folder, then review any change Titan proposes.</p>
         </div>
-        <div class="workflow-list">
+        <div class="workflow-list motion-scene">
           <article class="workflow-step reveal"><span class="workflow-number">01</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Install Titan</h3><p>Choose the installer built for your operating system and processor.</p></div></article>
           <article class="workflow-step reveal"><span class="workflow-number">02</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Load a GGUF model</h3><p>Import a compatible model you have downloaded or already stored locally.</p></div></article>
           <article class="workflow-step reveal"><span class="workflow-number">03</span><div class="workflow-step-line" aria-hidden="true"></div><div><h3>Open one project folder</h3><p>Give Titan the workspace it can inspect and use for project file actions.</p></div></article>

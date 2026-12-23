@@ -5,18 +5,18 @@ No frontend framework build is needed for the website-only package. Run prepare-
 
 INCLUDED
 - index.html — product page, OS/CPU recommendation, compatibility matrix and FAQ
-- site.css — responsive monochrome design system, readable typography and purposeful motion
-- site.js — intro sequence, section navigation, seven-platform matching, release lookup and checksum-gated downloads
+- site.css and motion.css — responsive monochrome design system with continuous CSS motion and reduced-motion support
+- site.js and motion.js — platform matching, checksum-gated downloads, section navigation and a visibility-aware TweenService built on the Web Animations API
 - platform-detect.js — conservative operating-system and CPU-architecture detection
 - download-safety.js — HTTPS allowlist restricted to Titan's canonical GitHub release asset path
 - release-manifest.json — exact published release assets and SHA-256 values
 - titan-mark.png — Titan brain-to-processor logo, also used as favicon and touch icon
 - social-preview.png — 1200×630 Open Graph / social share image
 - Real CC0 / CC BY / CC BY-SA workstation and hardware photographs, credited in IMAGE-CREDITS.md
-- IMAGE-CREDITS.md — source and license for the hero CPU photo
+- IMAGE-CREDITS.md — sources and licences for every contextual photograph
 
-CURRENT RELEASE — v3.0.0-alpha.7
-https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v3.0.0-alpha.7
+CURRENT RELEASE STATE — alpha.8 source candidate
+The production download page and public GitHub Release remain on alpha.7 until the alpha.8 release workflow has completed all seven platform builds and published its release assets. Do not advertise alpha.8 as downloadable before that workflow succeeds.
 
 PUBLISHED DESKTOP TARGETS
 - Windows x86, x64 and ARM64 — NSIS EXE
@@ -37,13 +37,13 @@ DEPLOY
 - Website-only package: run `node prepare-site.mjs` with GITHUB_REPOSITORY and SITE_URL set, then publish the folder root.
 
 RELEASE STATE
-Installers are published separately from this static website. The manifest lists the exact GitHub asset URL, file name, displayed size and SHA-256 string. Website validation confirms the URL is in the canonical Titan release path and the SHA-256 has the expected format; it does not hash the downloaded installer in the browser. Users can verify the installer locally with their OS SHA-256 utility.
+Installers are published separately from this static website. The release workflow must finish all seven exact architecture builds, publish the GitHub Release, and synchronize site/release-manifest.json before the site is deployed. The manifest lists the exact GitHub asset URL, file name, displayed size and SHA-256 string. Website validation confirms the URL is in the canonical Titan release path and the SHA-256 has the expected format; it does not hash the downloaded installer in the browser. Users can verify the installer locally with their OS SHA-256 utility.
 
 APP ICON
 The desktop app uses the same black brain-to-processor mark. Windows gets icon.ico, macOS icon.icns, and Linux gets PNG icons. The OS-visible product and shortcut name is Titan LLM Studio.
 
 IMAGE SOURCES AND PRIVACY
-The hero includes a CSS/HTML product-workspace preview and the Titan brand mark. The preview is illustrative, not a captured screenshot of the live desktop application. Three transparent product PNGs load from Wikimedia Commons and the page fonts load from Google Fonts. The privacy section discloses those third-party requests. No Unsplash image is referenced by the current website HTML or CSS. See IMAGE-CREDITS.md for image attributions.
+The website contains no hand-drawn app window, fake code editor, pretend file tree, or illustrative runtime dashboard. Those UI drawings have been removed from the markup. The page uses the Titan-owned brain-to-processor logo plus five real, credited Wikimedia Commons photographs of workstations and computer hardware. They are contextual product photography, not screenshots of the Titan app. The five image sources and their CC0 / CC BY / CC BY-SA licences are listed in IMAGE-CREDITS.md. The page also loads DM Sans, DM Mono and Instrument Serif from Google Fonts. The privacy section discloses these third-party requests; no browser hardware telemetry, analytics or project data is sent.
 
 CURRENT FEATURE LIMITS
 The published alpha.7 application includes a local GGUF model library, local inference, project file tools and explicit permission controls. Newer source-branch work adds hash-bound side-by-side file review, backup history/restore, safe Markdown chat, incremental streaming, TTFT-aware benchmarking and VRAM-aware GPU fallback; those changes require a later installer release. The source branch also has a fixed allowlist of Node/Cargo project tasks behind explicit approval, not a general terminal; those tasks execute project code under the user account and are not an OS sandbox. Computer Use, a general shell, Windows signing, Apple signing and notarization are not part of alpha.7. Do not describe pending source features as shipped.

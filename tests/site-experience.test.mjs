@@ -78,7 +78,7 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(css, /@keyframes titan-intro-icon/);
   assert.match(html, /class="hero-photo motion-scene"/);
   assert.match(html, /class="capability-photo motion-scene"/);
-  assert.ok(!html.includes('images.unsplash.com'), 'the current website uses the approved transparent product PNGs, not stock hero photos');
+  assert.ok(!html.includes('images.unsplash.com'), 'only the credited Wikimedia Commons photographs are used; no uncredited stock image is loaded');
   assert.ok(html.includes('upload.wikimedia.org'));
   assert.ok(html.includes('RGB_desktop_computer_setup_with_keyboard_and_monitor.jpg'));
   assert.ok(html.includes('Computer_Motherboard_Closeup.jpg'));

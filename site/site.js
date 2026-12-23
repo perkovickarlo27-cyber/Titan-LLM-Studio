@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 import { platformLabels, platformFromHints } from './platform-detect.js';
 import { safeExternalDownloadUrl } from './download-safety.js';
+import './motion.js';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
