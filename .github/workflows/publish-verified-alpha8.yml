@@ -53,7 +53,9 @@ jobs:
             test -n "$path"
             test -s "$path"
             test -s "$path.sha256"
-            (cd "$(dirname "$path")" && sha256sum -c "$(basename "$path").sha256")
+            expected_hash="$(awk '{print $1}' "$path.sha256")"
+            actual_hash="$(sha256sum "$path" | awk '{print $1}')"
+            test "$expected_hash" = "$actual_hash"
           done
           echo "Verified ${#expected[@]} installers and ${#expected[@]} SHA-256 sidecars."
           find release-assets -type f -printf '%P\n' | sort
