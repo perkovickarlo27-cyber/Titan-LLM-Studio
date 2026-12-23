@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-alpha.9 — Desktop startup recovery
+
+- Fixed a fatal startup crash caused by an event listener being attached to the removed Settings theme control. The top-bar theme toggle remains the single active theme control.
+- Updated the desktop package, Tauri bundle and Rust crate versions to 3.0.0-alpha.9 so the repaired app ships as a clearly identifiable release.
+
+
 ## Unreleased — 3.0.0-alpha.8 candidate
 
 These changes are in the current source implementation branch. They are not part of the already-published alpha.7 installer until merged and shipped in a later release.
