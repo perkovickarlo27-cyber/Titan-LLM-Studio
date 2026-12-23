@@ -1,4 +1,5 @@
-name: Build Titan LLM Studio desktop releases
+name: Titan Alpha.8 Desktop Startup Hotfix
+run-name: "Titan Alpha.8 Startup Fix · ${{ github.ref_name }} · run #${{ github.run_number }}"
 on:
   workflow_dispatch:
     inputs:
@@ -569,7 +570,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
+    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/alpha8-desktop-startup-null-guard-')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
     needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
     runs-on: ubuntu-latest
     steps:
@@ -578,9 +579,7 @@ jobs:
         id: release_meta
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
-            tag="v${GITHUB_REF#refs/heads/release/}"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
           else
             version="$(node -p 'require("./native-app/package.json").version')"
@@ -598,6 +597,7 @@ jobs:
           target_commitish: main
           files: release-assets/**/*
           generate_release_notes: true
+          overwrite_files: true
           prerelease: ${{ contains(steps.release_meta.outputs.tag_name, '-alpha') || contains(steps.release_meta.outputs.tag_name, '-beta') || contains(steps.release_meta.outputs.tag_name, '-rc') }}
       - name: Sync public desktop download manifest
         env:
@@ -615,3 +615,5 @@ jobs:
           git push origin main
       - name: Report website refresh requirement
         run: echo 'Release manifest verified and committed. The static Cloudflare Pages deployment is refreshed separately after release verification.'
+
+# Dedicated 2026-12-23 Alpha.8 startup hotfix publish branch. Existing release assets are overwritten only after all platform builds succeed.

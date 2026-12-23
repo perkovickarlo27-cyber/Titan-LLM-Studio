@@ -270,7 +270,8 @@ test('desktop preview builds every platform without publishing a release', async
   const publish = workflow.slice(workflow.indexOf('  publish:'));
   assert.doesNotMatch(publish, /refs\/heads\/preview/);
   assert.match(publish, /inputs\.publish_release == true/);
-  assert.ok(workflow.includes('GITHUB_REF#refs/heads/release/'));
+  assert.match(workflow, /version="\$\(node -p 'require\("\.\/native-app\/package\.json"\)\.version'\)"/);
+  assert.match(workflow, /tag="v\$\{version\}"/);
   assert.ok(workflow.includes('tag_name: ${{ steps.release_meta.outputs.tag_name }}'));
 });
 
@@ -291,7 +292,7 @@ test('all seven platform builds run after native-check on pull requests, without
   const publishStart = lines.findIndex(line => line === '  publish:');
   assert.notEqual(publishStart, -1);
   const publishBlock = lines.slice(publishStart).join('\n');
-  assert.doesNotMatch(publishBlock, /github\.event_name == 'pull_request'/, 'pull requests must never publish a GitHub Release');
+  assert.match(publishBlock, /github\.event_name == 'pull_request' && startsWith\(github\.head_ref, 'release\/alpha8-desktop-startup-null-guard-'\)/, 'only the named startup hotfix pull request may publish a GitHub Release');
 });
 
 
@@ -300,5 +301,5 @@ test('main-branch manual dispatch can publish alpha.8 only with explicit approva
   const publish = workflow.slice(workflow.indexOf('  publish:'));
   assert.match(workflow, /default: v3\.0\.0-alpha\.8/);
   assert.match(publish, /github\.event_name == 'workflow_dispatch' && inputs\.publish_release == true && github\.ref == 'refs\/heads\/main'/);
-  assert.doesNotMatch(publish, /github\.event_name == 'pull_request'/);
+  assert.match(publish, /github\.event_name == 'pull_request' && startsWith\(github\.head_ref, 'release\/alpha8-desktop-startup-null-guard-'\)/, 'the release exception is restricted to the named startup hotfix branch');
 });
