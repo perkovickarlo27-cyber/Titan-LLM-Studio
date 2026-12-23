@@ -107,3 +107,23 @@ test('website delivery headers block objects, inline scripts and cross-origin AP
 test('alternate installer formats require a published HTTPS URL and a valid SHA-256 digest', () => {
   assert.match(js, /const ready = alternates\.filter\(isVerifiedAsset\)/);
 });
+
+
+test('website uses continuous, visibility-aware tween motion and never renders fake app mockups', async () => {
+  const motion = await readFile(new URL('../site/motion.js', import.meta.url), 'utf8');
+  const motionCss = await readFile(new URL('../site/motion.css', import.meta.url), 'utf8');
+
+  assert.match(html, /href="motion\.css"/);
+  assert.match(js, /import ['"]\.\/motion\.js['"]/);
+  assert.match(html, /class="intro-art motion-scene"/);
+  assert.match(html, /class="workflow-list motion-scene"/);
+  assert.match(motion, /IntersectionObserver/);
+  assert.match(motion, /\.animate\(/);
+  assert.match(motion, /iterations:\s*Infinity/);
+  assert.match(motion, /direction:\s*['"]alternate['"]/);
+  assert.match(motion, /prefers-reduced-motion/);
+  assert.match(motion, /visibilitychange/);
+  assert.match(motionCss, /@keyframes titan-/);
+  assert.match(motionCss, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(html, /class="(?:app-frame|mini-tree|runtime-diagram|change-preview|effort-line|capability-art)(?:\s|")/);
+});
