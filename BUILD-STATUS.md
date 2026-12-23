@@ -1,4 +1,7 @@
-# Titan LLM Studio 3.0.0-alpha.7 — build status
+# Titan LLM Studio 3.0.0-alpha.8 — release candidate build status
+
+## Current source candidate
+Source packages target **v3.0.0-alpha.8**. The public download manifest deliberately remains on alpha.7 until the new installers and SHA-256 sidecars are published and synchronized.
 
 ## Published release
 

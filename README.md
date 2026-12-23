@@ -1,4 +1,4 @@
-# Titan LLM Studio 3.0.0-alpha.7
+# Titan LLM Studio — source candidate 3.0.0-alpha.8
 
 Titan LLM Studio is a native desktop workspace for local GGUF models, private on-device inference and permission-scoped project tools. The static website detects the likely operating system and CPU architecture and links to the exact published package.
 
@@ -7,7 +7,7 @@ Titan LLM Studio is a native desktop workspace for local GGUF models, private on
 
 ## What is published
 
-The GitHub Release contains real installer assets and SHA-256 sidecars for all seven desktop targets:
+The published GitHub Release remains **v3.0.0-alpha.7** with real installer assets and SHA-256 sidecars for all seven desktop targets. The current source targets **v3.0.0-alpha.8**; its installers and manifest are not public until all seven platform builds and checksum verification complete:
 
 | OS / architecture | Package | Published size |
 |---|---|---:|

@@ -107,9 +107,9 @@ test('Cargo, Tauri and the download manifest share the same alpha version', asyn
   const appPkg = JSON.parse(await read('../native-app/package.json'));
   const sitePkg = JSON.parse(await read('../package.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
-  assert.match(cargo, /version = "3.0.0-alpha.7"/);
-  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.7');
-  assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6', '3.0.0-alpha.7'].includes(manifest.version), 'manifest remains on the last published release until alpha.6 installers are uploaded');
+  assert.match(cargo, /version = "3.0.0-alpha.8"/);
+  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.8');
+  assert.equal(manifest.version, '3.0.0-alpha.7', 'the public manifest stays on alpha.7 until alpha.8 installers are actually published');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
 });
@@ -292,4 +292,13 @@ test('all seven platform builds run after native-check on pull requests, without
   assert.notEqual(publishStart, -1);
   const publishBlock = lines.slice(publishStart).join('\n');
   assert.doesNotMatch(publishBlock, /github\.event_name == 'pull_request'/, 'pull requests must never publish a GitHub Release');
+});
+
+
+test('main-branch manual dispatch can publish alpha.8 only with explicit approval', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const publish = workflow.slice(workflow.indexOf('  publish:'));
+  assert.match(workflow, /default: v3\.0\.0-alpha\.8/);
+  assert.match(publish, /github\.event_name == 'workflow_dispatch' && inputs\.publish_release == true && github\.ref == 'refs\/heads\/main'/);
+  assert.doesNotMatch(publish, /github\.event_name == 'pull_request'/);
 });

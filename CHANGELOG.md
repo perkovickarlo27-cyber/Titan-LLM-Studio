@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — pending the next desktop installer
+## Unreleased — 3.0.0-alpha.8 candidate
 
 These changes are in the current source implementation branch. They are not part of the already-published alpha.7 installer until merged and shipped in a later release.
 
