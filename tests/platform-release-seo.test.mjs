@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, copyFile, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, copyFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { platformFromHints, platformLabels } from '../site/platform-detect.js';
@@ -44,10 +44,6 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
       assert.match(asset.url, /^https:\/\/github\.com\//);
       assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
       assert.ok(asset.name);
-    } else if (asset.status === 'coming_soon') {
-      assert.equal(key, 'macos-arm64');
-      assert.equal(asset.url, '');
-      assert.equal(asset.sha256, '');
     } else {
       assert.equal(asset.status, 'not-published');
       assert.equal(asset.url, '');
@@ -73,8 +69,7 @@ test('release sync requires matching ARM64 and x64 installer files and checksum 
   for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(script.includes(`'${key}'`));
   assert.match(script, /Missing SHA-256 sidecar/);
   assert.match(script, /Required release asset missing/);
-  assert.match(script, /key === 'macos-arm64'/);
-  assert.match(script, /status: 'coming_soon'/);
+  assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
 
 test('site metadata is generated from the real repository and configured production URL', async () => {
@@ -104,11 +99,24 @@ test('production website host is Cloudflare Pages, not disabled GitHub Pages', a
 });
 
 
+test('sitemap lastmod is reproducible and does not change on every build', async () => {
+  const { resolveLastModified } = await import('../site/prepare-site.mjs');
+  const existing = '<url><lastmod>2026-12-20</lastmod></url>';
+  assert.equal(resolveLastModified({}, existing), '2026-12-20');
+  assert.equal(resolveLastModified({ SITE_LAST_MODIFIED: '2026-12-22' }, existing), '2026-12-22');
+  assert.equal(
+    resolveLastModified({ SOURCE_DATE_EPOCH: '1797897600' }, existing),
+    new Date(1797897600 * 1000).toISOString().slice(0, 10)
+  );
+  assert.equal(resolveLastModified({ SITE_LAST_MODIFIED: 'not-a-date' }, existing), '2026-12-20');
+});
+
 test('site preparation creates canonical, sitemap, robots, social image and real repository links from deployment settings', async () => {
   const { prepareSite } = await import('../site/prepare-site.mjs');
   const siteDir = await mkdtemp(path.join(tmpdir(), 'titan-site-seo-'));
   try {
     await copyFile(new URL('../site/index.html', import.meta.url), path.join(siteDir, 'index.html'));
+    await writeFile(path.join(siteDir, 'sitemap.xml'), '<urlset><url><lastmod>2026-12-20</lastmod></url></urlset>');
     const config = await prepareSite({
       GITHUB_REPOSITORY: 'sample-owner/titan-studio',
       SITE_URL: 'https://studio.example.test/downloads',
@@ -124,6 +132,7 @@ test('site preparation creates canonical, sitemap, robots, social image and real
     assert.match(html, /property="og:url" content="https:\/\/studio\.example\.test\/downloads\//);
     assert.match(html, /property="og:image" content="https:\/\/studio\.example\.test\/downloads\/social-preview\.png"/);
     assert.match(sitemap, /<loc>https:\/\/studio\.example\.test\/downloads\//);
+    assert.match(sitemap, /<lastmod>2026-12-20<\/lastmod>/);
     assert.match(robots, /Sitemap: https:\/\/studio\.example\.test\/downloads\/sitemap\.xml/);
     assert.deepEqual(generatedConfig, config);
   } finally {

@@ -35,10 +35,13 @@ test('GGUF import is chunked instead of copying a multi-gigabyte model through o
   assert.match(frontend, /append_model_import_chunk/);
 });
 
-test('AI agent exposes project and memory tools without generic shell execution', () => {
+test('AI agent exposes project, staged approval and memory tools without generic shell execution', () => {
   assert.match(frontend, /project_list_tree/);
   assert.match(frontend, /project_read_file/);
-  assert.match(frontend, /project_write_file/);
+  assert.match(frontend, /project_stage_write_file/);
+  assert.match(frontend, /project_apply_staged_write/);
+  assert.match(frontend, /project_discard_staged_write/);
+  assert.match(rust, /project_stage_write_file, project_discard_staged_write, project_apply_staged_write/);
   assert.match(frontend, /memory_save/);
   assert.doesNotMatch(frontend, /shell_exec|run_command|execute_terminal/);
 });
@@ -76,11 +79,12 @@ test('build scripts preserve the upstream llama.cpp license in installer resourc
   assert.match(android, /llama\.cpp-LICENSE\.txt/);
 });
 
-test('editing an existing project file has a Windows-safe replacement and rollback path', () => {
-  assert.match(rust, /std::fs::rename cannot replace an existing[\s\S]*destination on Windows/);
-  assert.match(rust, /fs::rename\(&target, &displaced\)/);
-  assert.match(rust, /fs::rename\(&displaced, &target\)/);
-  assert.match(rust, /automatic rollback failed/);
+test('approved project file writes have a Windows-safe replacement and rollback path', () => {
+  const apply = rust.slice(rust.indexOf('fn project_apply_staged_write'), rust.indexOf('fn project_rename_file'));
+  assert.match(apply, /fs::rename\(&target, &displaced\)/);
+  assert.match(apply, /fs::rename\(&displaced, &target\)/);
+  assert.match(apply, /the original was restored/);
+  assert.match(apply, /backup_file\(&root, &target, "approved-edit"\)/);
 });
 
 test('automatic warm start skips a model above the estimated safe RAM budget', () => {

@@ -23,6 +23,9 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
 use uuid::Uuid;
 const MAX_TEXT_FILE: u64 = 1_000_000;
+const MAX_BACKUP_RESTORE_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_BACKUP_HASH_SCAN_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_BACKUP_ENTRIES: usize = 250;
 const MAX_TREE_ENTRIES: usize = 1800;
 const SKIP_DIRS: &[&str] = &[".git", "node_modules", "dist", "build", "target", ".next", ".nuxt", ".venv", "venv", "__pycache__", "coverage", ".idea", ".gradle"];
 
@@ -35,6 +38,7 @@ struct AppState {
     download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
     generations: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>>,
     local_discovered_models: Mutex<HashMap<String, LocalModelDiscovery>>,
+    pending_project_changes: Mutex<HashMap<String, StagedProjectChange>>,
 }
 struct RuntimeProcess {
     child: Option<Child>,
@@ -59,6 +63,15 @@ struct ModelTransfer {
     file: fs::File,
     expected_bytes: u64,
     written_bytes: u64,
+}
+
+#[derive(Clone)]
+struct StagedProjectChange {
+    project_root: PathBuf,
+    relative_path: PathBuf,
+    content: String,
+    content_sha256: String,
+    original_sha256: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -589,6 +602,147 @@ fn runtime_matches_gpu(runtime_devices: &str, device: &GpuDevice) -> bool {
     !model_tokens.is_empty() && runtime.contains(&vendor) &&
         model_tokens.iter().any(|token| runtime.contains(token))
 }
+#[derive(Clone)]
+struct ProjectTaskSpec {
+    program: &'static str,
+    args: Vec<&'static str>,
+    label: &'static str,
+}
+
+const PROJECT_TASK_TIMEOUT: Duration = Duration::from_secs(180);
+const PROJECT_TASK_OUTPUT_LIMIT: usize = 64 * 1024;
+
+fn project_task_spec(task: &str, root: &Path) -> Result<ProjectTaskSpec, String> {
+    match task {
+        "node-test" => {
+            if !root.join("package.json").is_file() {
+                return Err("Node test task requires a package.json in the opened project root.".into());
+            }
+            Ok(ProjectTaskSpec {
+                program: "node",
+                args: vec!["--test"],
+                label: "Node.js test suite",
+            })
+        }
+        "cargo-check" => {
+            if !root.join("Cargo.toml").is_file() {
+                return Err("Cargo check requires a Cargo.toml in the opened project root.".into());
+            }
+            Ok(ProjectTaskSpec {
+                program: "cargo",
+                args: vec!["check"],
+                label: "Cargo check",
+            })
+        }
+        "cargo-test" => {
+            if !root.join("Cargo.toml").is_file() {
+                return Err("Cargo tests require a Cargo.toml in the opened project root.".into());
+            }
+            Ok(ProjectTaskSpec {
+                program: "cargo",
+                args: vec!["test", "--lib"],
+                label: "Cargo library tests",
+            })
+        }
+        _ => Err("Unknown project task. Allowed tasks: node-test, cargo-check, cargo-test.".into()),
+    }
+}
+
+fn read_task_output<R: Read>(mut reader: R, limit: usize) -> std::io::Result<(String, bool)> {
+    let mut captured = Vec::with_capacity(limit.min(8192));
+    let mut buffer = [0u8; 8192];
+    let mut truncated = false;
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 { break; }
+        let remaining = limit.saturating_sub(captured.len());
+        let copy = count.min(remaining);
+        if copy > 0 {
+            captured.extend_from_slice(&buffer[..copy]);
+        }
+        if copy < count { truncated = true; }
+    }
+    Ok((String::from_utf8_lossy(&captured).to_string(), truncated))
+}
+
+fn project_task_environment(command: &mut Command) {
+    // Project tasks may execute project scripts. Do not forward cloud API tokens,
+    // proxy credentials or arbitrary application environment variables.
+    command.env_clear();
+    for key in [
+        "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR",
+        "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA",
+        "LANG", "LC_ALL", "CARGO_HOME", "RUSTUP_HOME",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+}
+
+#[tauri::command]
+fn project_run_task(task: String, state: State<'_, AppState>) -> Result<Value, String> {
+    let root = root_path(&state)?.canonicalize()
+        .map_err(|error| format!("Selected project root is unavailable: {error}"))?;
+    if !root.is_dir() {
+        return Err("Selected project root is not a directory.".into());
+    }
+    let spec = project_task_spec(&task, &root)?;
+    let mut command = Command::new(spec.program);
+    command.args(&spec.args)
+        .current_dir(&root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    project_task_environment(&mut command);
+
+    let started = Instant::now();
+    let mut child = command.spawn().map_err(|error| {
+        format!("Could not start {} ({}): {error}. Check that the tool is installed and available on PATH.", spec.label, spec.program)
+    })?;
+    let stdout = child.stdout.take().ok_or("Could not capture project task stdout.")?;
+    let stderr = child.stderr.take().ok_or("Could not capture project task stderr.")?;
+    let stdout_reader = thread::spawn(move || read_task_output(stdout, PROJECT_TASK_OUTPUT_LIMIT));
+    let stderr_reader = thread::spawn(move || read_task_output(stderr, PROJECT_TASK_OUTPUT_LIMIT));
+
+    let (status, timed_out) = loop {
+        match child.try_wait().map_err(|error| format!("Could not inspect project task process: {error}"))? {
+            Some(status) => break (status, false),
+            None if started.elapsed() >= PROJECT_TASK_TIMEOUT => {
+                let _ = child.kill();
+                let status = child.wait().map_err(|error| format!("Could not stop timed-out project task: {error}"))?;
+                break (status, true);
+            }
+            None => thread::sleep(Duration::from_millis(100)),
+        }
+    };
+
+    let (stdout, stdout_truncated) = stdout_reader.join()
+        .map_err(|_| "Project task stdout reader stopped unexpectedly.".to_string())?
+        .map_err(|error| format!("Could not read project task stdout: {error}"))?;
+    let (stderr, stderr_truncated) = stderr_reader.join()
+        .map_err(|_| "Project task stderr reader stopped unexpectedly.".to_string())?
+        .map_err(|error| format!("Could not read project task stderr: {error}"))?;
+    let duration_ms = started.elapsed().as_millis();
+    let exit_code = status.code();
+    Ok(serde_json::json!({
+        "task": task,
+        "label": spec.label,
+        "program": spec.program,
+        "args": spec.args,
+        "workingDirectory": root.to_string_lossy(),
+        "exitCode": exit_code,
+        "success": status.success() && !timed_out,
+        "timedOut": timed_out,
+        "durationMs": duration_ms,
+        "stdout": stdout,
+        "stderr": stderr,
+        "outputTruncated": stdout_truncated || stderr_truncated,
+        "outputLimitBytesPerStream": PROJECT_TASK_OUTPUT_LIMIT,
+        "timeoutSeconds": PROJECT_TASK_TIMEOUT.as_secs()
+    }))
+}
+
 fn root_path(state: &AppState) -> Result<PathBuf, String> {
     state.project_root.lock().map_err(|_| "Project state lock failed".to_string())?.clone().ok_or_else(|| "Open a project folder first.".to_string())
 }
@@ -633,6 +787,62 @@ fn checked_target(root: &Path, relative: &Path, allow_missing: bool) -> Result<P
         Ok(canonical)
     } else if allow_missing { Ok(target) } else { Err("Project file does not exist.".into()) }
 }
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+}
+
+fn approval_hash_matches(approved_sha256: &str, content: &str, expected_sha256: &str) -> bool {
+    approved_sha256 == expected_sha256 && sha256_hex(content.as_bytes()) == expected_sha256
+}
+
+fn original_file_hash_matches(current_sha256: Option<&str>, original_sha256: Option<&str>) -> bool {
+    current_sha256 == original_sha256
+}
+
+// Resolve an existing or new file without creating parent folders. Staging must have
+// no project side-effects until the user approves the exact contents.
+fn checked_target_readonly(root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let root = root.canonicalize().map_err(|error| format!("Project root is unavailable: {error}"))?;
+    let parts: Vec<_> = relative.components().filter_map(|component| match component {
+        Component::Normal(value) => Some(value.to_os_string()),
+        _ => None,
+    }).collect();
+    if parts.is_empty() { return Err("Empty project path rejected.".into()); }
+    let mut parent = root.clone();
+    for part in parts.iter().take(parts.len() - 1) {
+        let next = parent.join(part);
+        let metadata = fs::symlink_metadata(&next)
+            .map_err(|_| "The destination folder must already exist before staging a file change.".to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err("Project paths cannot cross symbolic links.".into());
+        }
+        let canonical = next.canonicalize().map_err(|error| error.to_string())?;
+        if !canonical.starts_with(&root) || !canonical.is_dir() {
+            return Err("Project path crosses an invalid folder or symbolic link.".into());
+        }
+        parent = canonical;
+    }
+    let target = parent.join(parts.last().unwrap());
+    match fs::symlink_metadata(&target) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() {
+                return Err("Symbolic-link targets cannot be edited through project approval.".into());
+            }
+            if metadata.is_dir() {
+                return Err("This operation expects a file, not a directory.".into());
+            }
+            let canonical = target.canonicalize().map_err(|error| error.to_string())?;
+            if !canonical.starts_with(&root) {
+                return Err("Project path escapes the selected root.".into());
+            }
+            Ok(canonical)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(target),
+        Err(error) => Err(format!("Could not inspect project destination: {error}")),
+    }
+}
+
 fn checked_directory_target(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let parts: Vec<_> = relative.components().filter_map(|c| match c { Component::Normal(v) => Some(v.to_os_string()), _ => None }).collect();
@@ -653,10 +863,95 @@ fn checked_directory_target(root: &Path, relative: &Path) -> Result<PathBuf, Str
     Ok(current)
 }
 
+fn backup_relative_parts(raw: &str) -> Result<(String, PathBuf, u128), String> {
+    let relative = safe_relative(raw)?;
+    let mut components = relative.components();
+    let session = components.next().and_then(|component| match component {
+        Component::Normal(value) => value.to_str().map(str::to_owned),
+        _ => None,
+    }).ok_or("Backup identifier must start with a backup session folder.")?;
+    let (stamp, _label) = session.split_once('-')
+        .ok_or("Backup session folder has an invalid timestamp label.")?;
+    let timestamp_ms = stamp.parse::<u128>()
+        .map_err(|_| "Backup session timestamp is invalid.")?;
+    let mut source_relative = PathBuf::new();
+    for component in components {
+        match component {
+            Component::Normal(value) => source_relative.push(value),
+            _ => return Err("Backup identifier contains an unsafe path segment.".into()),
+        }
+    }
+    if source_relative.as_os_str().is_empty() {
+        return Err("Backup identifier must include the original file path.".into());
+    }
+    Ok((session, source_relative, timestamp_ms))
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|error| format!("Could not open backup file: {error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|error| format!("Could not read backup file: {error}"))?;
+        if count == 0 { break; }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn collect_backup_files(
+    backup_root: &Path,
+    session_root: &Path,
+    current: &Path,
+    session_name: &str,
+    timestamp_ms: u128,
+    output: &mut Vec<Value>,
+    hashed_bytes: &mut u64,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > 12 || output.len() >= MAX_BACKUP_ENTRIES { return Ok(()); }
+    for entry in fs::read_dir(current).map_err(|error| format!("Could not read backup history: {error}"))? {
+        if output.len() >= MAX_BACKUP_ENTRIES { break; }
+        let entry = match entry { Ok(value) => value, Err(_) => continue };
+        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
+        if file_type.is_symlink() { continue; }
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect_backup_files(backup_root, session_root, &path, session_name, timestamp_ms, output, hashed_bytes, depth + 1)?;
+            continue;
+        }
+        if !file_type.is_file() { continue; }
+        let canonical = match path.canonicalize() { Ok(value) => value, Err(_) => continue };
+        if !canonical.starts_with(session_root) || !canonical.starts_with(backup_root) { continue; }
+        let source_relative = match canonical.strip_prefix(session_root) { Ok(value) => value, Err(_) => continue };
+        if source_relative.as_os_str().is_empty() { continue; }
+        let backup_relative = match canonical.strip_prefix(backup_root) { Ok(value) => value, Err(_) => continue };
+        let metadata = match fs::metadata(&canonical) { Ok(value) => value, Err(_) => continue };
+        let checksum = if metadata.len() <= MAX_BACKUP_RESTORE_BYTES
+            && hashed_bytes.checked_add(metadata.len()).is_some_and(|total| total <= MAX_BACKUP_HASH_SCAN_BYTES)
+        {
+            *hashed_bytes += metadata.len();
+            Some(sha256_file(&canonical)?)
+        } else {
+            None
+        };
+        output.push(serde_json::json!({
+            "backupId": backup_relative.to_string_lossy().replace('\\', "/"),
+            "sourcePath": source_relative.to_string_lossy().replace('\\', "/"),
+            "session": session_name,
+            "timestampMs": timestamp_ms,
+            "sizeBytes": metadata.len(),
+            "sha256": checksum,
+            "restorable": checksum.is_some()
+        }));
+    }
+    Ok(())
+}
+
 fn backup_file(root: &Path, source: &Path, label: &str) -> Result<PathBuf, String> {
     let relative = source.strip_prefix(root).map_err(|_| "Backup source is outside project root")?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let backup = root.join(".titan-backups").join(format!("{stamp}-{label}")).join(relative);
+    let backup = root.join(".titan-backups").join(format!("{stamp}-{label}-{}", Uuid::new_v4())).join(relative);
     let parent = backup.parent().ok_or("Invalid backup path")?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     fs::copy(source, &backup).map_err(|e| format!("Backup failed: {e}"))?;
@@ -665,6 +960,14 @@ fn backup_file(root: &Path, source: &Path, label: &str) -> Result<PathBuf, Strin
 fn is_text_extension(path: &Path) -> bool {
     matches!(path.extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase().as_str(),
         "txt"|"md"|"markdown"|"rs"|"c"|"cc"|"cpp"|"h"|"hpp"|"py"|"js"|"mjs"|"ts"|"tsx"|"jsx"|"html"|"css"|"json"|"toml"|"yaml"|"yml"|"xml"|"sh"|"bat"|"ps1"|"sql"|"java"|"kt"|"gradle"|"cmake"|"ini"|"cfg"|"log"|"svelte"|"vue"|"go"|"dart"|"swift"|"php"|"rb")
+}
+
+fn is_text_file_path(path: &Path) -> bool {
+    let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("");
+    matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig" | ".dockerignore" |
+        ".env.example" | ".env.sample" | "Dockerfile" | "Makefile" | "Justfile" |
+        "Procfile" | "LICENSE" | "NOTICE")
+        || is_text_extension(path)
 }
 
 
@@ -772,15 +1075,24 @@ fn create_workspace_project(name: String, app: AppHandle, state: State<'_, AppSt
     Ok(serde_json::json!({"path":canonical.to_string_lossy(),"kind":"titan-workspace","name":clean}))
 }
 
+fn should_skip_project_entry(name: &str, is_directory: bool) -> bool {
+    if SKIP_DIRS.iter().any(|value| value.eq_ignore_ascii_case(name))
+        || name.eq_ignore_ascii_case(".titan-backups")
+    { return true; }
+    if !name.starts_with('.') { return false; }
+    if is_directory { return !matches!(name, ".github" | ".vscode"); }
+    !matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig" | ".dockerignore" | ".env.example" | ".env.sample")
+}
+
 fn walk_project(root: &Path, folder: &Path, prefix: &str, out: &mut Vec<ProjectEntry>, depth: usize) -> Result<(), String> {
     if depth > 7 || out.len() >= MAX_TREE_ENTRIES { return Ok(()); }
     let entries = fs::read_dir(folder).map_err(|e| e.to_string())?;
     for entry in entries.flatten() {
         if out.len() >= MAX_TREE_ENTRIES { break; }
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || SKIP_DIRS.iter().any(|v| v.eq_ignore_ascii_case(&name)) { continue; }
         let path = entry.path();
         let ty = match entry.file_type() { Ok(v) => v, Err(_) => continue };
+        if should_skip_project_entry(&name, ty.is_dir()) { continue; }
         if ty.is_symlink() { continue; }
         let relative = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         if ty.is_dir() {
@@ -806,7 +1118,7 @@ fn project_read_file(path: String, state: State<'_, AppState>) -> Result<TextFil
     let root = root_path(&state)?;
     let relative = safe_relative(&path)?;
     let target = checked_target(&root, &relative, false)?;
-    if !is_text_extension(&target) { return Err("This file type is not in the native text preview allowlist.".into()); }
+    if !is_text_file_path(&target) { return Err("This file type is not in the native text preview allowlist.".into()); }
     let meta = fs::metadata(&target).map_err(|e| e.to_string())?;
     if meta.len() > MAX_TEXT_FILE { return Err("File is larger than the 1 MB preview limit.".into()); }
     let content = fs::read_to_string(&target).map_err(|_| "File is not valid UTF-8 text; binary files are not sent to the model.".to_string())?;
@@ -832,33 +1144,138 @@ fn project_search(query: String, state: State<'_, AppState>) -> Result<Vec<Value
     Ok(matches)
 }
 #[tauri::command]
-fn project_write_file(path: String, content: String, state: State<'_, AppState>) -> Result<Value, String> {
-    if content.len() > 2_000_000 { return Err("File content exceeds the 2 MB safety limit.".into()); }
-    let root = root_path(&state)?; let relative = safe_relative(&path)?;
-    let target = checked_target(&root, &relative, true)?;
-    if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
-    let backup = if target.exists() { Some(backup_file(&root, &target, "edit")?) } else { None };
-    let temp = target.with_extension(format!("titan-tmp-{}", Uuid::new_v4()));
-    { let mut file = fs::File::create(&temp).map_err(|e| e.to_string())?; file.write_all(content.as_bytes()).map_err(|e| e.to_string())?; file.sync_all().map_err(|e| e.to_string())?; }
+fn project_stage_write_file(
+    path: String,
+    content: String,
+    create_only: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    if content.len() > 2_000_000 {
+        return Err("Proposed file content exceeds the 2 MB safety limit.".into());
+    }
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    let relative = safe_relative(&path)?;
+    if !is_text_file_path(&relative) {
+        return Err("Binary files cannot be staged as text. Choose a text/source/configuration file instead.".into());
+    }
+    let target = checked_target_readonly(&root, &relative)?;
+    if create_only.unwrap_or(false) && target.exists() {
+        return Err("A file already exists at this path. Use an edit operation to review a replacement.".into());
+    }
+    let (old_content, original_sha256) = if target.exists() {
+        let metadata = fs::metadata(&target).map_err(|error| error.to_string())?;
+        if metadata.len() > MAX_TEXT_FILE {
+            return Err("The existing file is larger than the 1 MB review limit; it cannot be safely previewed.".into());
+        }
+        let bytes = fs::read(&target).map_err(|error| format!("Could not read the current file before staging: {error}"))?;
+        let old_content = String::from_utf8(bytes.clone())
+            .map_err(|_| "Binary files cannot be staged as text.".to_string())?;
+        (old_content, Some(sha256_hex(&bytes)))
+    } else {
+        (String::new(), None)
+    };
+    let is_new_file = original_sha256.is_none();
+    let content_sha256 = sha256_hex(content.as_bytes());
+    let operation_id = Uuid::new_v4().to_string();
+    let staged = StagedProjectChange {
+        project_root: root,
+        relative_path: relative,
+        content: content.clone(),
+        content_sha256: content_sha256.clone(),
+        original_sha256: original_sha256.clone(),
+    };
+    let mut pending = state.pending_project_changes.lock()
+        .map_err(|_| "Project approval state lock failed".to_string())?;
+    if pending.len() >= 8 {
+        return Err("Too many unreviewed project changes are pending. Approve or reject one before staging another.".into());
+    }
+    pending.insert(operation_id.clone(), staged);
+    Ok(serde_json::json!({
+        "operationId": operation_id,
+        "path": path,
+        "oldContent": old_content,
+        "newContent": content,
+        "sha256": content_sha256,
+        "originalSha256": original_sha256,
+        "isNewFile": is_new_file
+    }))
+}
+
+#[tauri::command]
+fn project_discard_staged_write(operation_id: String, state: State<'_, AppState>) -> Result<bool, String> {
+    let mut pending = state.pending_project_changes.lock()
+        .map_err(|_| "Project approval state lock failed".to_string())?;
+    Ok(pending.remove(&operation_id).is_some())
+}
+
+#[tauri::command]
+fn project_apply_staged_write(
+    operation_id: String,
+    approved_sha256: String,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    // Removing the proposal before applying prevents an operation ID from being replayed.
+    let staged = state.pending_project_changes.lock()
+        .map_err(|_| "Project approval state lock failed".to_string())?
+        .remove(&operation_id)
+        .ok_or("This project change is no longer pending. Stage it again for review.")?;
+    if !approval_hash_matches(&approved_sha256, &staged.content, &staged.content_sha256) {
+        return Err("Approval hash does not match the exact proposed file contents. No file was changed.".into());
+    }
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    if root != staged.project_root {
+        return Err("The active project changed after review. Reopen the original project and stage the change again.".into());
+    }
+    let target = checked_target_readonly(&root, &staged.relative_path)?;
+    let current_hash = if target.exists() {
+        let bytes = fs::read(&target).map_err(|error| format!("Could not recheck the current file: {error}"))?;
+        Some(sha256_hex(&bytes))
+    } else {
+        None
+    };
+    if !original_file_hash_matches(current_hash.as_deref(), staged.original_sha256.as_deref()) {
+        return Err("The original file changed after review. Titan refused to overwrite it; stage a fresh proposal.".into());
+    }
+    let backup = if target.exists() {
+        Some(backup_file(&root, &target, "approved-edit")?)
+    } else {
+        None
+    };
+    let temp = target.with_extension(format!("titan-approved-{}", Uuid::new_v4()));
+    {
+        let mut file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+        file.write_all(staged.content.as_bytes()).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
     if target.exists() {
-        // Move the old file aside first: std::fs::rename cannot replace an existing
-        // destination on Windows. If the new move fails, restore the original.
         let displaced = target.with_extension(format!("titan-old-{}", Uuid::new_v4()));
-        fs::rename(&target, &displaced).map_err(|e| { let _=fs::remove_file(&temp); format!("Could not stage the existing file for replacement: {e}") })?;
+        fs::rename(&target, &displaced).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            format!("Could not stage the original file for replacement: {error}")
+        })?;
         if let Err(error) = fs::rename(&temp, &target) {
             let restore = fs::rename(&displaced, &target);
             let _ = fs::remove_file(&temp);
             return Err(match restore {
-                Ok(()) => format!("Could not replace file; the original file was restored: {error}"),
-                Err(restore_error) => format!("Could not replace file ({error}) and automatic rollback failed ({restore_error}). A backup is available in .titan-backups."),
+                Ok(()) => format!("Could not apply the approved change; the original was restored: {error}"),
+                Err(restore_error) => format!("Apply failed ({error}) and rollback failed ({restore_error}); the backup remains in .titan-backups."),
             });
         }
         let _ = fs::remove_file(&displaced);
     } else {
-        fs::rename(&temp, &target).map_err(|e| { let _=fs::remove_file(&temp); e.to_string() })?;
+        fs::rename(&temp, &target).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            error.to_string()
+        })?;
     }
-    Ok(serde_json::json!({"written":path,"bytes":content.len(),"backup":backup.map(|p|p.to_string_lossy().to_string())}))
+    Ok(serde_json::json!({
+        "written": staged.relative_path.to_string_lossy(),
+        "bytes": staged.content.len(),
+        "sha256": staged.content_sha256,
+        "backup": backup.map(|path| path.to_string_lossy().to_string())
+    }))
 }
+
 #[tauri::command]
 fn project_rename_file(from: String, to: String, state: State<'_, AppState>) -> Result<Value, String> {
     let root = root_path(&state)?; let src = checked_target(&root, &safe_relative(&from)?, false)?; let dst = checked_target(&root, &safe_relative(&to)?, true)?;
@@ -874,6 +1291,132 @@ fn project_delete_file(path: String, state: State<'_, AppState>) -> Result<Value
     fs::remove_file(&target).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({"deleted":path,"backup":backup.to_string_lossy()}))
 }
+#[tauri::command]
+fn project_list_backups(state: State<'_, AppState>) -> Result<Vec<Value>, String> {
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    let backup_dir = root.join(".titan-backups");
+    let metadata = match fs::symlink_metadata(&backup_dir) {
+        Ok(value) => value,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Could not inspect backup history: {error}")),
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("Titan backup history path is not a safe directory.".into());
+    }
+    let backup_root = backup_dir.canonicalize().map_err(|error| error.to_string())?;
+    if !backup_root.starts_with(&root) {
+        return Err("Titan backup history escapes the selected project.".into());
+    }
+    let mut output = Vec::new();
+    let mut hashed_bytes = 0u64;
+    for entry in fs::read_dir(&backup_root).map_err(|error| error.to_string())? {
+        if output.len() >= MAX_BACKUP_ENTRIES { break; }
+        let entry = match entry { Ok(value) => value, Err(_) => continue };
+        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
+        if !file_type.is_dir() || file_type.is_symlink() { continue; }
+        let session_name = entry.file_name().to_string_lossy().to_string();
+        let (stamp, _label) = match session_name.split_once('-') { Some(value) => value, None => continue };
+        let timestamp_ms = match stamp.parse::<u128>() { Ok(value) => value, Err(_) => continue };
+        let session_root = match entry.path().canonicalize() { Ok(value) => value, Err(_) => continue };
+        if !session_root.starts_with(&backup_root) { continue; }
+        collect_backup_files(&backup_root, &session_root, &session_root, &session_name, timestamp_ms, &mut output, &mut hashed_bytes, 0)?;
+    }
+    output.sort_by(|left, right| {
+        right.get("timestampMs").and_then(Value::as_u64)
+            .cmp(&left.get("timestampMs").and_then(Value::as_u64))
+    });
+    Ok(output)
+}
+
+#[tauri::command]
+fn project_restore_backup(
+    backup_id: String,
+    expected_sha256: String,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    if expected_sha256.len() != 64 || !expected_sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("A valid SHA-256 value is required to restore a backup.".into());
+    }
+    let root = root_path(&state)?.canonicalize().map_err(|error| error.to_string())?;
+    let backup_dir = root.join(".titan-backups");
+    let backup_root = backup_dir.canonicalize().map_err(|error| format!("No Titan backup history is available: {error}"))?;
+    if !backup_root.starts_with(&root) {
+        return Err("Titan backup history escapes the selected project.".into());
+    }
+    let (_session_name, source_relative, _timestamp_ms) = backup_relative_parts(&backup_id)?;
+    let backup_relative = safe_relative(&backup_id)?;
+    let backup_path = checked_target_readonly(&backup_root, &backup_relative)?;
+    if !backup_path.starts_with(&backup_root) {
+        return Err("Backup file path escapes Titan backup history.".into());
+    }
+    let metadata = fs::metadata(&backup_path).map_err(|error| error.to_string())?;
+    if metadata.len() > MAX_BACKUP_RESTORE_BYTES {
+        return Err("This backup is larger than the 128 MB restore limit.".into());
+    }
+    let backup_handle = fs::File::open(&backup_path).map_err(|error| format!("Could not open backup for restore: {error}"))?;
+    let mut bytes = Vec::new();
+    backup_handle.take(MAX_BACKUP_RESTORE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Could not read backup for restore: {error}"))?;
+    if bytes.len() as u64 > MAX_BACKUP_RESTORE_BYTES {
+        return Err("Backup exceeded the 128 MB restore limit while it was being read.".into());
+    }
+    let actual_sha256 = sha256_hex(&bytes);
+    if !actual_sha256.eq_ignore_ascii_case(&expected_sha256) {
+        return Err("Backup file changed after the history was loaded. Refresh the list before restoring.".into());
+    }
+    if source_relative.components().next().is_some_and(|component| component.as_os_str() == ".titan-backups") {
+        return Err("Titan backup history itself cannot be overwritten by a restore operation.".into());
+    }
+    if let Some(parent) = source_relative.parent() {
+        if !parent.as_os_str().is_empty() {
+            checked_directory_target(&root, parent)?;
+        }
+    }
+    let target = checked_target_readonly(&root, &source_relative)?;
+    if target.is_dir() {
+        return Err("Backup destination is a directory, not a file.".into());
+    }
+    let previous_backup = if target.exists() {
+        Some(backup_file(&root, &target, "before-restore")?)
+    } else {
+        None
+    };
+    let temp = target.with_extension(format!("titan-restore-{}", Uuid::new_v4()));
+    {
+        let mut file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+        file.write_all(&bytes).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
+    if target.exists() {
+        let displaced = target.with_extension(format!("titan-old-{}", Uuid::new_v4()));
+        fs::rename(&target, &displaced).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            format!("Could not stage the current file for restore: {error}")
+        })?;
+        if let Err(error) = fs::rename(&temp, &target) {
+            let restore = fs::rename(&displaced, &target);
+            let _ = fs::remove_file(&temp);
+            return Err(match restore {
+                Ok(()) => format!("Restore failed; the current file was restored: {error}"),
+                Err(restore_error) => format!("Restore failed ({error}) and rollback failed ({restore_error}); the previous version remains in .titan-backups."),
+            });
+        }
+        let _ = fs::remove_file(&displaced);
+    } else {
+        fs::rename(&temp, &target).map_err(|error| {
+            let _ = fs::remove_file(&temp);
+            error.to_string()
+        })?;
+    }
+    Ok(serde_json::json!({
+        "restored": source_relative.to_string_lossy(),
+        "bytes": bytes.len(),
+        "sha256": actual_sha256,
+        "previousBackup": previous_backup.map(|path| path.to_string_lossy().to_string())
+    }))
+}
+
 #[tauri::command]
 fn project_create_folder(path: String, state: State<'_, AppState>) -> Result<Value, String> {
     let root = root_path(&state)?;
@@ -1864,6 +2407,10 @@ fn finish_model_import(transfer_id: String, state: State<'_, AppState>) -> Resul
         return Err(format!("Could not flush imported model to storage: {error}"));
     }
     drop(transfer.file);
+    if let Err(error) = verify_gguf_magic(&transfer.temporary_path) {
+        let _ = fs::remove_file(&transfer.temporary_path);
+        return Err(error);
+    }
     fs::rename(&transfer.temporary_path, &transfer.final_path).map_err(|e| { let _=fs::remove_file(&transfer.temporary_path); format!("Could not finalize model import: {e}") })?;
     Ok(ModelInfo { display_name:transfer.name.trim_end_matches(".gguf").to_string(), file_name:transfer.name, size_bytes:transfer.expected_bytes })
 }
@@ -2349,7 +2896,8 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
-            project_write_file, project_rename_file, project_delete_file, project_create_folder,
+            project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
+            project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder, project_run_task,
             list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
@@ -2426,6 +2974,139 @@ Shared Memory: 8,136 MB
         assert!(ollama_url.starts_with("http://127.0.0.1:"));
         assert!(lm_studio_url.starts_with("http://127.0.0.1:"));
         assert!(external_runtime_spec("remote").is_err());
+    }
+
+    #[test]
+    fn gguf_header_validation_accepts_only_the_real_magic_prefix() {
+        let valid = std::env::temp_dir().join(format!("titan-valid-{}.gguf", Uuid::new_v4()));
+        fs::write(&valid, b"GGUF\0\0\0\0").unwrap();
+        assert!(verify_gguf_magic(&valid).is_ok());
+        let _ = fs::remove_file(&valid);
+
+        let invalid = std::env::temp_dir().join(format!("titan-invalid-{}.gguf", Uuid::new_v4()));
+        fs::write(&invalid, b"<!DOCTYPE html>").unwrap();
+        assert!(verify_gguf_magic(&invalid).is_err());
+        let _ = fs::remove_file(&invalid);
+    }
+
+    #[test]
+    fn backup_file_creates_unique_sessions_that_list_with_matching_sha256() {
+        let root = std::env::temp_dir().join(format!("titan-backup-test-{}", Uuid::new_v4()));
+        let source = root.join("src").join("main.rs");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, b"before").unwrap();
+
+        let first = backup_file(&root, &source, "edit").unwrap();
+        fs::write(&source, b"after").unwrap();
+        let second = backup_file(&root, &source, "edit").unwrap();
+        assert_ne!(first, second);
+
+        let backup_root = root.join(".titan-backups");
+        for (backup, expected) in [(first, b"before".as_slice()), (second, b"after".as_slice())] {
+            let backup_id = backup.strip_prefix(&backup_root).unwrap().to_string_lossy().replace('\\', "/");
+            let (session, source_relative, timestamp_ms) = backup_relative_parts(&backup_id).unwrap();
+            assert_eq!(source_relative, PathBuf::from("src/main.rs"));
+            let session_root = backup_root.join(&session);
+            let mut listed = Vec::new();
+            let mut hashed_bytes = 0u64;
+            collect_backup_files(
+                &backup_root,
+                &session_root,
+                &session_root,
+                &session,
+                timestamp_ms,
+                &mut listed,
+                &mut hashed_bytes,
+                0,
+            ).unwrap();
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0]["sourcePath"], "src/main.rs");
+            assert_eq!(listed[0]["sha256"], sha256_hex(expected));
+            assert_eq!(listed[0]["restorable"], true);
+        }
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn backup_identifiers_are_project_relative_and_include_the_original_path() {
+        let (session, source, timestamp) = backup_relative_parts("1766469000000-approved-edit/src/main.rs").unwrap();
+        assert_eq!(session, "1766469000000-approved-edit");
+        assert_eq!(source, PathBuf::from("src/main.rs"));
+        assert_eq!(timestamp, 1766469000000);
+        assert!(backup_relative_parts("../../etc/passwd").is_err());
+        assert!(backup_relative_parts("not-a-session/src/main.rs").is_err());
+        assert!(backup_relative_parts("1766469000000-approved-edit").is_err());
+    }
+
+    #[test]
+    fn project_task_spec_is_a_fixed_allowlist_with_no_user_supplied_arguments() {
+        let root = std::env::temp_dir().join(format!("titan-task-spec-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("package.json"), r#"{"name":"fixture"}"#).unwrap();
+        fs::write(root.join("Cargo.toml"), "[package]\nname='fixture'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+
+        let node = project_task_spec("node-test", &root).unwrap();
+        assert_eq!(node.program, "node");
+        assert_eq!(node.args, vec!["--test"]);
+
+        let check = project_task_spec("cargo-check", &root).unwrap();
+        assert_eq!(check.program, "cargo");
+        assert_eq!(check.args, vec!["check"]);
+
+        let test = project_task_spec("cargo-test", &root).unwrap();
+        assert_eq!(test.program, "cargo");
+        assert_eq!(test.args, vec!["test", "--lib"]);
+
+        assert!(project_task_spec("shell", &root).is_err());
+        assert!(project_task_spec("node-test --eval", &root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn project_task_spec_requires_the_matching_project_manifest() {
+        let root = std::env::temp_dir().join(format!("titan-task-empty-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        assert!(project_task_spec("node-test", &root).is_err());
+        assert!(project_task_spec("cargo-check", &root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn task_output_is_truncated_but_the_reader_drains_the_process_pipe() {
+        let input = "x".repeat(64 * 1024 + 100);
+        let (output, truncated) = read_task_output(input.as_bytes(), 64 * 1024).unwrap();
+        assert!(truncated);
+        assert_eq!(output.len(), 64 * 1024);
+    }
+
+    #[test]
+    fn staged_change_sha256_is_stable_and_content_sensitive() {
+        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_ne!(sha256_hex(b"approved"), sha256_hex(b"tampered"));
+    }
+
+    #[test]
+    fn staged_approval_rejects_tampered_content_and_changed_original_files() {
+        let original = sha256_hex(b"before");
+        let proposed = sha256_hex(b"after");
+        assert!(approval_hash_matches(&proposed, "after", &proposed));
+        assert!(!approval_hash_matches(&proposed, "tampered", &proposed));
+        assert!(!approval_hash_matches(&original, "after", &proposed));
+        assert!(original_file_hash_matches(Some(&original), Some(&original)));
+        assert!(!original_file_hash_matches(Some(&sha256_hex(b"edited elsewhere")), Some(&original)));
+        assert!(original_file_hash_matches(None, None));
+        assert!(!original_file_hash_matches(Some(&original), None));
+    }
+
+    #[test]
+    fn project_file_filter_keeps_safe_dot_config_but_hides_secrets_and_git_internals() {
+        assert!(!should_skip_project_entry(".github", true));
+        assert!(!should_skip_project_entry(".env.example", false));
+        assert!(!should_skip_project_entry(".gitignore", false));
+        assert!(should_skip_project_entry(".git", true));
+        assert!(should_skip_project_entry(".env", false));
+        assert!(should_skip_project_entry(".titan-backups", true));
     }
 }
 

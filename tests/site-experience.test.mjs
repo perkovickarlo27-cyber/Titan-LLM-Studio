@@ -29,8 +29,8 @@ test('desktop release scope explains CPU fallback and conditional Vulkan or Meta
   assert.match(html, /CPU fallback available/i);
   assert.match(html, /Vulkan or Metal only when the matching runtime is included/i);
   assert.doesNotMatch(html, /GPU acceleration is not included/i);
-  assert.ok(html.includes('Current desktop builds are available for Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel.'));
-  assert.match(html, /Apple Silicon ARM64 is coming soon/i);
+  assert.ok(html.includes('Current desktop builds are available for Windows x86, x64 and ARM64; Linux x64 and ARM64; macOS Intel; and macOS Apple Silicon ARM64.'));
+  assert.doesNotMatch(html, /Apple Silicon ARM64 is coming soon/i);
   assert.match(html, /Linux 32-bit, Android and iOS are not included in this release/i);
   assert.match(html, /GGUF/i);
   assert.match(html, /id="compatibility"/);
@@ -76,11 +76,13 @@ test('page has useful social preview metadata, brand intro and explains unknown 
   assert.match(js, /playIntroSequence/);
   assert.match(css, /@keyframes titan-intro-title/);
   assert.match(css, /@keyframes titan-intro-icon/);
-  assert.match(html, /class="preview-window"/);
-  assert.match(html, /class="preview-workspace"/);
-  assert.ok(!html.includes('images.unsplash.com'), 'the current website uses the approved transparent product PNGs, not stock hero photos');
+  assert.match(html, /class="hero-photo motion-scene"/);
+  assert.match(html, /class="capability-photo motion-scene"/);
+  assert.ok(!html.includes('images.unsplash.com'), 'only the credited Wikimedia Commons photographs are used; no uncredited stock image is loaded');
   assert.ok(html.includes('upload.wikimedia.org'));
-  assert.ok(html.includes('MacBook_Pro_transparency.png'));
+  assert.ok(html.includes('RGB_desktop_computer_setup_with_keyboard_and_monitor.jpg'));
+  assert.ok(html.includes('Computer_Motherboard_Closeup.jpg'));
+  assert.doesNotMatch(html, /class=\"preview-window|class=\"mini-tree|class=\"runtime-diagram|class=\"change-preview/);
   assert.match(html, /name="twitter:card"/);
   assert.match(html, /Minimum hardware requirements/);
   assert.match(html, /property="og:image"/);
@@ -97,10 +99,31 @@ test('website delivery headers block objects, inline scripts and cross-origin AP
   assert.match(headers, /object-src 'none'/);
   assert.match(headers, /script-src 'self'/);
   assert.match(headers, /connect-src 'self'/);
+  assert.ok(headers.includes("https://thumb.wikimedia.org"));
   assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
   assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/i);
 });
 
 test('alternate installer formats require a published HTTPS URL and a valid SHA-256 digest', () => {
   assert.match(js, /const ready = alternates\.filter\(isVerifiedAsset\)/);
+});
+
+
+test('website uses continuous, visibility-aware tween motion and never renders fake app mockups', async () => {
+  const motion = await readFile(new URL('../site/motion.js', import.meta.url), 'utf8');
+  const motionCss = await readFile(new URL('../site/motion.css', import.meta.url), 'utf8');
+
+  assert.match(html, /href="motion\.css"/);
+  assert.match(js, /import ['"]\.\/motion\.js['"]/);
+  assert.match(html, /class="intro-art motion-scene"/);
+  assert.match(html, /class="workflow-list motion-scene"/);
+  assert.match(motion, /IntersectionObserver/);
+  assert.match(motion, /\.animate\(/);
+  assert.match(motion, /iterations:\s*Infinity/);
+  assert.match(motion, /direction:\s*['"]alternate['"]/);
+  assert.match(motion, /prefers-reduced-motion/);
+  assert.match(motion, /visibilitychange/);
+  assert.match(motionCss, /@keyframes titan-/);
+  assert.match(motionCss, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(html, /class="(?:app-frame|mini-tree|runtime-diagram|change-preview|effort-line|capability-art)(?:\s|")/);
 });

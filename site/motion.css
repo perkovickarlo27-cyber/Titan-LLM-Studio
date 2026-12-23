@@ -1,0 +1,134 @@
+/* Titan motion polish — quiet, continuous movement, never hover-dependent. */
+:root {
+  --brand: #171717;
+  --brand-deep: #050505;
+  --brand-soft: #f1f1ef;
+  --accent: #777772;
+}
+
+.brand-symbol,
+.button-primary,
+.download-button,
+.closing-mark {
+  position: relative;
+  isolation: isolate;
+}
+
+.brand-symbol { overflow: hidden; }
+.brand-symbol::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: -65% auto -65% -55%;
+  width: 28%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.52), transparent);
+  transform: translateX(-160%) skewX(-18deg);
+  animation: titan-brand-sheen 8.4s cubic-bezier(.42,0,.58,1) infinite;
+}
+
+.button-primary,
+.download-button:not(:disabled) { overflow: hidden; }
+.button-primary::after,
+.download-button:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  top: -35%;
+  bottom: -35%;
+  left: -48%;
+  width: 24%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent);
+  transform: skewX(-18deg);
+  animation: titan-button-sheen 7.6s cubic-bezier(.42,0,.58,1) infinite;
+}
+.button-primary { background-color: #111; box-shadow: 0 10px 28px rgba(0,0,0,.13); }
+.button-primary:hover { background-color: #292929; }
+
+.principle-item { position: relative; overflow: hidden; }
+.principle-item::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #191919, #999, transparent 90%);
+  animation: titan-principle-line 8s cubic-bezier(.45,0,.55,1) infinite;
+}
+.principle-item:nth-child(2)::after { animation-delay: -2s; }
+.principle-item:nth-child(3)::after { animation-delay: -4s; }
+.principle-item:nth-child(4)::after { animation-delay: -6s; }
+
+.workflow-step-line { transform-origin: left center; }
+.workflow-step-line::after { will-change: transform; }
+
+.closing-mark { isolation: isolate; }
+.closing-mark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -12px;
+  border: 1px solid rgba(20,20,20,.14);
+  border-radius: 50%;
+  animation: titan-closing-ring 7.4s ease-in-out infinite;
+}
+.closing-mark img { will-change: transform; }
+
+.motion-ribbon-track { will-change: transform; }
+.hero-photo .motion-image,
+.capability-photo img,
+.intro-device { will-change: transform; }
+.hero-photo-scan,
+.hero-photo::after,
+.hero-photo::before { will-change: transform, opacity; }
+
+@keyframes titan-brand-sheen {
+  0%, 12% { transform: translateX(-160%) skewX(-18deg); opacity: 0; }
+  24% { opacity: .75; }
+  42%, 100% { transform: translateX(580%) skewX(-18deg); opacity: 0; }
+}
+@keyframes titan-button-sheen {
+  0%, 18% { transform: translateX(-160%) skewX(-18deg); opacity: 0; }
+  35% { opacity: .8; }
+  58%, 100% { transform: translateX(610%) skewX(-18deg); opacity: 0; }
+}
+@keyframes titan-principle-line {
+  0%, 15% { transform: scaleX(.12); opacity: .22; }
+  58% { transform: scaleX(1); opacity: .76; }
+  100% { transform: scaleX(.12); opacity: .22; }
+}
+@keyframes titan-closing-ring {
+  0%, 100% { transform: scale(.94); opacity: .34; }
+  50% { transform: scale(1.08); opacity: .85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-symbol::after,
+  .button-primary::after,
+  .download-button:not(:disabled)::after,
+  .principle-item::after,
+  .closing-mark::before {
+    animation: none !important;
+  }
+  .hero-photo,
+  .intro-art,
+  .capability-photo,
+  .workflow-list,
+  .workflow-number,
+  .hero-photo-live,
+  .capability-photo figcaption {
+    animation: none !important;
+    transition: none !important;
+  }
+  .hero-photo,
+  .intro-art,
+  .capability-photo,
+  .workflow-number,
+  .hero-photo-live,
+  .capability-photo figcaption {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

@@ -1,9 +1,10 @@
 const $ = (id) => document.getElementById(id);
 import { platformLabels, platformFromHints } from './platform-detect.js';
 import { safeExternalDownloadUrl } from './download-safety.js';
+import './motion.js';
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
-const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64'];
+const SUPPORTED_PLATFORMS = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
 
 async function detectDevice() {
   const hints = { platform: navigator.userAgentData?.platform || navigator.platform || '' };
@@ -47,7 +48,7 @@ function updateReleaseStatus(manifest, unavailable = false) {
   if (!root) return;
   const published = SUPPORTED_PLATFORMS.filter(key => isVerifiedAsset(manifest?.assets?.[key])).length;
   const alternates = Object.values(manifest?.alternates || {}).flat().filter(isVerifiedAsset).length;
-  const version = manifest?.version ? `Version ${manifest.version}` : 'Preview release';
+  const version = manifest?.version ? `Version ${manifest.version}` : 'Release information unavailable';
   root.classList.toggle('is-available', published > 0);
   root.classList.toggle('is-error', unavailable);
   root.querySelector('span').textContent = unavailable
@@ -57,12 +58,6 @@ function updateReleaseStatus(manifest, unavailable = false) {
 
 function updateCompatibilityStatuses(manifest, unavailable = false) {
   document.querySelectorAll('[data-release-state]').forEach(node => {
-    if (node.dataset.releaseState === 'macos-arm64') {
-      node.textContent = 'Coming soon';
-      node.classList.remove('is-available');
-      node.classList.add('is-coming-soon');
-      return;
-    }
     const asset = manifest?.assets?.[node.dataset.releaseState];
     const available = !unavailable && isVerifiedAsset(asset);
     node.textContent = unavailable ? 'Status unavailable' : (available ? 'Available' : 'Not published');
@@ -78,38 +73,33 @@ function escapeHtml(value = '') {
 function setBuild(device, manifest, key = device.key, manifestUnavailable = false) {
   const labelData = platformLabels[key] || null;
   const [label, detail, icon] = labelData || ['Platform not supported', 'No exact platform match is available.', 'BUILD'];
-  const comingSoon = key === 'macos-arm64';
-  const asset = key && !comingSoon ? manifest?.assets?.[key] : null;
-  const supportedTarget = Boolean(key && !comingSoon && Object.hasOwn(manifest?.assets || {}, key));
-  const available = !comingSoon && !manifestUnavailable && isVerifiedAsset(asset);
+  const asset = key ? manifest?.assets?.[key] : null;
+  const supportedTarget = Boolean(key && Object.hasOwn(manifest?.assets || {}, key));
+  const available = !manifestUnavailable && isVerifiedAsset(asset);
 
   $('recommended-title').textContent = key && key === device.key ? 'Your recommended package' : 'Selected platform package';
   $('build-name').textContent = label;
-  $('build-desc').textContent = comingSoon ? 'Apple Silicon · ARM64 · coming soon' : (asset?.format || detail);
+  $('build-desc').textContent = asset?.format || detail;
   $('build-icon').textContent = icon;
-  $('build-size').textContent = comingSoon ? 'Coming soon' : (available ? (asset.size || 'Ready') : '—');
+  $('build-size').textContent = available ? (asset.size || 'Ready') : '—';
 
   const button = $('download-button');
   button.disabled = !available;
   $('download-label').textContent = available
     ? `Download for ${label}`
-    : comingSoon
-      ? 'Coming soon'
-      : manifestUnavailable
-        ? 'Release information unavailable'
-        : supportedTarget
-          ? 'Installer not published yet'
-          : 'No installer for this CPU target';
+    : manifestUnavailable
+      ? 'Release information unavailable'
+      : supportedTarget
+        ? 'Installer not published yet'
+        : 'No installer for this CPU target';
 
   $('download-state').textContent = manifestUnavailable
     ? 'Release information could not be loaded. Check your connection and refresh this page.'
-    : comingSoon
-      ? 'The macOS Apple Silicon build is coming soon. Titan will not substitute the Intel DMG for an ARM64 device.'
-      : available
-        ? `Version ${manifest.version} · SHA-256 verified in the release manifest. This download matches ${label}.`
-        : supportedTarget
-          ? `${label} is recognized, but its exact installer is not published yet. Titan will not substitute x86, x64 or ARM64 installers for one another.`
-          : `${label}: no matching release target is configured. Choose only a package built for this exact OS and CPU architecture.`;
+    : available
+      ? `Version ${manifest.version} · SHA-256 checksum is published in the release manifest. This download matches ${label}.`
+      : supportedTarget
+        ? `${label} is recognized, but its exact installer is not published yet. Titan will not substitute x86, x64 or ARM64 installers for one another.`
+        : `${label}: no matching release target is configured. Choose only a package built for this exact OS and CPU architecture.`;
   $('download-state').dataset.ready = String(available);
 
   updateReleaseStatus(manifest, manifestUnavailable);
@@ -132,13 +122,9 @@ function setBuild(device, manifest, key = device.key, manifestUnavailable = fals
 
   button.onclick = () => {
     if (!available) return;
-    const link = document.createElement('a');
-    link.href = safeUrl(asset.url);
-    link.download = asset.name || '';
-    link.rel = 'noopener noreferrer';
-    document.body.append(link);
-    link.click();
-    link.remove();
+    // GitHub release assets are cross-origin; browsers may ignore the download attribute.
+    // Navigate to the allowlisted asset and let GitHub return its attachment response.
+    window.location.assign(safeUrl(asset.url));
   };
 
   const alternateRoot = $('alternate-downloads');
@@ -186,7 +172,7 @@ async function init() {
   try {
     manifest = await loadJson('release-manifest.json');
   } catch {
-    manifest = { version: '3.0.0-alpha.6', assets: {}, alternates: {} };
+    manifest = { version: '', channel: 'unavailable', assets: {}, alternates: {} };
     manifestUnavailable = true;
   }
   try {
@@ -369,6 +355,20 @@ function setupScrollProgress() {
   update();
 }
 
+
+function enableAmbientMotion() {
+  const scenes = [...document.querySelectorAll('.motion-scene')];
+  if (!scenes.length || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.documentElement.classList.add('ambient-motion-ready');
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('is-in-view', entry.isIntersecting && entry.intersectionRatio > 0.08);
+    }
+  }, { threshold: [0, 0.08, 0.25], rootMargin: '80px 0px 80px 0px' });
+  scenes.forEach(scene => observer.observe(scene));
+}
+
+enableAmbientMotion();
 enableRevealMotion();
 setupScrollProgress();
 setupSectionNavigation();

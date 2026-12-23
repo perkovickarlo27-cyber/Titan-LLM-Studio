@@ -107,9 +107,9 @@ test('Cargo, Tauri and the download manifest share the same alpha version', asyn
   const appPkg = JSON.parse(await read('../native-app/package.json'));
   const sitePkg = JSON.parse(await read('../package.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
-  assert.match(cargo, /version = "3.0.0-alpha.7"/);
-  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.7');
-  assert.ok(['3.0.0-alpha.5', '3.0.0-alpha.6', '3.0.0-alpha.7'].includes(manifest.version), 'manifest remains on the last published release until alpha.6 installers are uploaded');
+  assert.match(cargo, /version = "3.0.0-alpha.8"/);
+  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.8');
+  assert.equal(manifest.version, '3.0.0-alpha.7', 'the public manifest stays on alpha.7 until alpha.8 installers are actually published');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
 });
@@ -170,7 +170,9 @@ test('Windows and Linux share resolved npm and Cargo lockfiles and build in lock
 
 test('download manifest accepts only absolute HTTPS release assets', async () => {
   const { safeExternalDownloadUrl } = await import('../site/download-safety.js');
-  assert.equal(safeExternalDownloadUrl('https://github.com/example/titan/releases/download/v1/app.exe'), 'https://github.com/example/titan/releases/download/v1/app.exe');
+  const titanAsset = 'https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v1.0.0/Titan.LLM.Studio_1.0.0_x64-setup.exe';
+  assert.equal(safeExternalDownloadUrl(titanAsset), titanAsset);
+  assert.equal(safeExternalDownloadUrl('https://github.com/example/titan/releases/download/v1.0.0/app.exe'), '#');
   for (const value of ['', null, 'javascript:alert(1)', 'http://example.com/file.exe', '/relative/file.exe', 'file:///etc/passwd']) {
     assert.equal(safeExternalDownloadUrl(value), '#');
   }
@@ -192,7 +194,9 @@ test('GPU offload is exposed only through a real enumerated Vulkan or Metal back
   const scripts = await read('../scripts/build-llama-runtime.sh');
   assert.match(frontend, /id="gpu-offload"/);
   assert.match(frontend, /gpuLayers:/);
-  assert.match(frontend, /No usable Vulkan or Metal GPU backend was enumerated/);
+  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
+  assert.match(frontend, /chooseGpuOffload/);
+  assert.match(frontend, /gpuBackendStatus/);
   assert.match(rust, /fn gpu_runtime_binary/);
   assert.match(rust, /fn list_runtime_devices/);
   assert.match(rust, /device\.inference_supported/);
@@ -268,4 +272,33 @@ test('desktop preview builds every platform without publishing a release', async
   assert.match(publish, /inputs\.publish_release == true/);
   assert.ok(workflow.includes('GITHUB_REF#refs/heads/release/'));
   assert.ok(workflow.includes('tag_name: ${{ steps.release_meta.outputs.tag_name }}'));
+});
+
+
+
+test('all seven platform builds run after native-check on pull requests, without publishing a release', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const lines = workflow.split('\n');
+  const buildJobs = ['resolve-lockfiles', 'windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64'];
+  for (const name of buildJobs) {
+    const start = lines.findIndex(line => line === '  ' + name + ':');
+    assert.notEqual(start, -1, 'Missing workflow job: ' + name);
+    const next = lines.findIndex((line, index) => index > start && /^  [a-z][a-z0-9-]*:$/.test(line));
+    const block = lines.slice(start, next < 0 ? undefined : next).join('\n');
+    assert.match(block, /^    if: .*github\.event_name == 'pull_request'/m, name + ' must run on pull requests');
+    assert.match(block, /needs: \[quality, native-check(?:, resolve-lockfiles)?\]/, name + ' must wait for native-check');
+  }
+  const publishStart = lines.findIndex(line => line === '  publish:');
+  assert.notEqual(publishStart, -1);
+  const publishBlock = lines.slice(publishStart).join('\n');
+  assert.doesNotMatch(publishBlock, /github\.event_name == 'pull_request'/, 'pull requests must never publish a GitHub Release');
+});
+
+
+test('main-branch manual dispatch can publish alpha.8 only with explicit approval', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  const publish = workflow.slice(workflow.indexOf('  publish:'));
+  assert.match(workflow, /default: v3\.0\.0-alpha\.8/);
+  assert.match(publish, /github\.event_name == 'workflow_dispatch' && inputs\.publish_release == true && github\.ref == 'refs\/heads\/main'/);
+  assert.doesNotMatch(publish, /github\.event_name == 'pull_request'/);
 });

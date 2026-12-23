@@ -87,8 +87,9 @@ export function estimateModelMemory(modelBytes, contextTokens = 4096) {
   if (size === null || size === 0 || context === null) {
     return { isEstimate: true, totalBytes: null, modelBytes: size, contextBytes: null, overheadBytes: null };
   }
-  // GGUF file size is only a starting point. This conservative estimate accounts
-  // for runtime allocation overhead and a small per-token KV-cache allowance.
+  // Architecture-agnostic planning heuristic only: GGUF layers, KV heads, embedding
+  // width and K/V quantization vary, so this fixed per-token allowance is not an upper
+  // bound and must not be presented as a guarantee of available VRAM.
   const contextBytes = Math.ceil(context) * 32 * 1024;
   const overheadBytes = 512 * 1024 * 1024;
   return {

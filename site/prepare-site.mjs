@@ -44,6 +44,26 @@ export function buildSiteConfig(env = {}) {
   };
 }
 
+function validDateOnly(value){
+  const text=String(value||'').trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(text))return '';
+  const parsed=new Date(`${text}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==text?'':text;
+}
+
+export function resolveLastModified(env = {}, existingSitemap = ''){
+  const explicit=validDateOnly(env.SITE_LAST_MODIFIED);
+  if(explicit)return explicit;
+  const epochText=String(env.SOURCE_DATE_EPOCH||'').trim();
+  if(/^\d+$/.test(epochText)){
+    const epoch=Number(epochText);
+    const date=new Date(epoch*1000);
+    if(Number.isFinite(epoch)&&!Number.isNaN(date.getTime()))return date.toISOString().slice(0,10);
+  }
+  const existing=String(existingSitemap).match(/<lastmod>([^<]+)<\/lastmod>/i)?.[1];
+  return validDateOnly(existing)||new Date().toISOString().slice(0,10);
+}
+
 export async function prepareSite(env = process.env, siteDir = SITE_DIR) {
   const htmlPath = path.join(siteDir, 'index.html');
   const configPath = path.join(siteDir, 'site-config.json');
@@ -58,11 +78,14 @@ export async function prepareSite(env = process.env, siteDir = SITE_DIR) {
   html = html.replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${socialImage}">`);
 
   if (config.siteUrl) {
+    const sitemapPath = path.join(siteDir, 'sitemap.xml');
+    const existingSitemap = await readFile(sitemapPath, 'utf8').catch(() => '');
+    const lastModified = resolveLastModified(env, existingSitemap);
     const canonical = `<link rel="canonical" href="${config.siteUrl}">`;
     const ogUrl = `<meta property="og:url" content="${config.siteUrl}">`;
     html = html.replace('</head>', `  ${canonical}\n  ${ogUrl}\n</head>`);
-    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${config.siteUrl}</loc>\n    <lastmod>${new Date().toISOString().slice(0, 10)}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`;
-    await writeFile(path.join(siteDir, 'sitemap.xml'), sitemap);
+    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${config.siteUrl}</loc>\n    <lastmod>${lastModified}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`;
+    await writeFile(sitemapPath, sitemap);
     await writeFile(path.join(siteDir, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${new URL('sitemap.xml', config.siteUrl).href}\n`);
   } else {
     await rm(path.join(siteDir, 'sitemap.xml'), { force: true });

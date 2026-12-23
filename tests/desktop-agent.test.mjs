@@ -115,7 +115,9 @@ test('hardware inventory distinguishes detected GPUs from actual inference suppo
   assert.match(rust, /fn runtime_matches_gpu/);
   assert.match(rust, /if requested_gpu_layers > 0/);
   assert.match(frontend, /id="gpu-offload"/);
-  assert.match(frontend, /No usable Vulkan or Metal GPU backend was enumerated/);
+  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
+  assert.match(frontend, /chooseGpuOffload/);
+  assert.match(frontend, /gpuBackendStatus/);
   assert.match(frontend, /gpuLayers:/);
   assert.match(frontend, /supportedGpus/);
 });
@@ -158,15 +160,20 @@ test('the model library exposes Discover, Installed and Downloads with real nati
   assert.match(frontend, /data-cancel-download/);
 });
 
-test('project file editor writes through native project permissions and confirmations', () => {
+test('project file editor uses side-by-side staged review and native hash-bound approval', () => {
   assert.match(frontend, /id="preview-editor"/);
   assert.match(frontend, /async function saveProjectFile/);
-  assert.match(frontend, /invoke\('project_write_file'/);
-  assert.match(frontend, /Save the edited contents/);
+  assert.match(frontend, /id="project-change-review"/);
+  assert.match(frontend, /function stageAndReviewProjectWrite/);
+  assert.match(frontend, /invoke\('project_stage_write_file'/);
+  assert.match(frontend, /invoke\('project_apply_staged_write'/);
+  assert.match(frontend, /invoke\('project_discard_staged_write'/);
   assert.match(frontend, /async function renameProjectFile/);
   assert.match(frontend, /async function deleteProjectFile/);
   assert.match(frontend, /async function createProjectFolder/);
   assert.match(rust, /fn safe_relative/);
+  assert.match(rust, /fn project_stage_write_file/);
+  assert.match(rust, /fn project_apply_staged_write/);
 });
 
 
@@ -209,8 +216,8 @@ test('Titan stores multiple conversation sessions locally and can resume or dele
   assert.match(frontend, /id="conversation-history"/);
   assert.match(frontend, /data-open-conversation/);
   assert.match(frontend, /data-delete-conversation/);
-  assert.match(frontend, /slice\(0,20\)/);
-  assert.match(frontend, /slice\(0,4000\)/);
+  assert.doesNotMatch(frontend, /messages:state\.messages\.slice\(-20\)/);
+  assert.doesNotMatch(frontend, /content:String\(message\.content\|\|'\'\)\.slice\(0,4000\)/);
   assert.match(frontend, /does not delete project files or models/);
 });
 
@@ -309,8 +316,9 @@ test('public Hugging Face model cards are read through a real anonymous README e
 test('Titan exposes the exact number of native agent tools including Hugging Face model cards', () => {
   const toolsBlock = frontend.match(/const TOOL_DEFS = \[([\s\S]*?)\]\.map/);
   assert.ok(toolsBlock);
-  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 17);
-  assert.match(frontend, /⌘ Tools <span>17<\/span>/);
+  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 18);
+  assert.match(toolsBlock[1], /\['project_run_task',/);
+  assert.match(frontend, /⌘ Tools <span>18<\/span>/);
 });
 
 
@@ -338,4 +346,47 @@ test('desktop final visual system removes remote stock photography and uses a co
   assert.match(css, /\.dashboard-primary\{position:relative;min-height:260px/);
   assert.match(css, /background:#f3f3f0/);
   assert.match(css, /\.effort-control select\{min-width:135px/);
+});
+
+
+test('benchmark reports the actual runtime backend and uses streamed token timing', () => {
+  assert.match(frontend, /listen\('titan-generation-chunk'/);
+  assert.match(frontend, /payload\.generationId===generationId/);
+  assert.match(frontend, /ttftMs:firstTokenAt===null\?null:firstTokenAt-started/);
+  assert.match(frontend, /usage\.prompt_tokens/);
+  assert.match(frontend, /usage\.completion_tokens/);
+  assert.match(frontend, /state\.hardware\?\.gpuBackendStatus/);
+  assert.doesNotMatch(frontend, /gpu_backend_status/);
+  assert.match(frontend, /1 warm-up \+ 3 measured local requests/);
+});
+
+
+test('chat uses safe block Markdown and streams only the active message without repainting history', () => {
+  assert.match(frontend, /import \{ renderMarkdown \} from '\.\/markdown\.js'/);
+  assert.match(frontend, /function renderText\(text\)\{return renderMarkdown\(text\);\}/);
+  assert.match(frontend, /function updateStreamingMessage\(\)/);
+  assert.match(frontend, /function scheduleStreamingMessageRender\(\)/);
+  const init = frontend.slice(frontend.indexOf('async function init()'));
+  const streamListener = init.slice(init.indexOf("await listen('titan-generation-chunk'"), init.indexOf("applyTheme("));
+  assert.match(streamListener, /scheduleStreamingMessageRender\(\)/);
+  assert.doesNotMatch(streamListener, /renderMessages\(\)/);
+});
+
+
+test('hardware profile access follows the native camelCase serialization contract', () => {
+  assert.match(frontend, /hardware\?\.cpuName/);
+  assert.match(frontend, /hardware\?\.availableMemoryBytes/);
+  assert.match(frontend, /hardware\?\.gpuDevices/);
+  assert.match(frontend, /gpu\.inferenceSupported/);
+  assert.doesNotMatch(frontend, /gpu\.inference_supported/);
+  assert.match(frontend, /gpuBackendStatus/);
+  assert.doesNotMatch(frontend, /hardware\?\.cpu_name|hardware\?\.available_memory_bytes|hardware\?\.gpu_devices/);
+});
+
+test('GPU full offload is selected through a VRAM safety estimator, never a UI magic number', () => {
+  assert.ok(frontend.includes("import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';"));
+  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
+  assert.match(frontend, /gpuLayers:gpuDecision\.gpuLayers/);
+  assert.match(frontend, /updateGpuBackendNote\(\)/);
+  assert.doesNotMatch(frontend, /return \(available\?999:0\)/);
 });

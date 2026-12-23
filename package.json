@@ -1,11 +1,11 @@
 {
   "name": "titan-llm-studio-project",
-  "version": "3.0.0-alpha.7",
+  "version": "3.0.0-alpha.8",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check site/site.js && node --check site/platform-detect.js && node --check site/download-safety.js && node --check site/prepare-site.mjs && node --check native-app/frontend/src/main.js && node --check scripts/sync-release-manifest.mjs && node --test tests/*.test.mjs",
+    "check": "node --check site/site.js && node --check site/motion.js && node --check site/platform-detect.js && node --check site/download-safety.js && node --check site/prepare-site.mjs && node --check native-app/frontend/src/main.js && node --check native-app/frontend/src/benchmark.js && node --check native-app/frontend/src/markdown.js && node --check native-app/frontend/src/gpu-offload.js && node --check scripts/sync-release-manifest.mjs && node --test tests/*.test.mjs",
     "build:site": "node --check site/site.js && node --check site/platform-detect.js && node --check site/prepare-site.mjs",
     "prepare:site": "node site/prepare-site.mjs"
   }

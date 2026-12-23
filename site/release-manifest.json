@@ -52,12 +52,12 @@
       "format": "macOS Intel · DMG installer"
     },
     "macos-arm64": {
-      "name": "",
-      "url": "",
-      "size": "",
-      "sha256": "",
-      "status": "coming_soon",
-      "format": "macOS Apple Silicon · ARM64 DMG · coming soon"
+      "name": "Titan.LLM.Studio_3.0.0-alpha.7_aarch64.dmg",
+      "url": "https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v3.0.0-alpha.7/Titan.LLM.Studio_3.0.0-alpha.7_aarch64.dmg",
+      "size": "23.7 MB",
+      "sha256": "663d76e0836a2dcc7c3ba28e0d9649cb167d5452c3cc94f8a15b2f20301c3d06",
+      "status": "published",
+      "format": "macOS Apple Silicon · ARM64 DMG installer"
     }
   },
   "alternates": {
