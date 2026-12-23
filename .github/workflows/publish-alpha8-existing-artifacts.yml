@@ -1,0 +1,118 @@
+name: Publish verified Titan Alpha.8 artifacts
+
+on:
+  push:
+    branches:
+      - publish/alpha8-artifact-sync
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-existing-build:
+    name: Publish already-built Alpha.8 installers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for every platform artifact from the verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: "51400479447"
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            titan-studio-windows-x86
+            titan-studio-windows-x64
+            titan-studio-windows-arm64
+            titan-studio-linux-x64
+            titan-studio-linux-arm64
+            titan-studio-macos-x64
+            titan-studio-macos-arm64
+          )
+          for attempt in $(seq 1 90); do
+            names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
+            missing=()
+            for name in "${required[@]}"; do
+              grep -Fxq "$name" <<< "$names" || missing+=("$name")
+            done
+            if [ "${#missing[@]}" -eq 0 ]; then
+              echo "All seven platform artifacts are available."
+              exit 0
+            fi
+            conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "macos-arm64") | .conclusion // empty' | head -n 1)"
+            if [ "$conclusion" = "failure" ] || [ "$conclusion" = "cancelled" ] || [ "$conclusion" = "skipped" ]; then
+              echo "Apple Silicon build ended with '$conclusion'; refusing to publish an incomplete Alpha.8 set."
+              exit 1
+            fi
+            echo "Waiting for missing artifacts: ${missing[*]} (attempt $attempt/90)"
+            sleep 10
+          done
+          echo "Timed out waiting for the Apple Silicon artifact."
+          exit 1
+
+      - name: Download artifacts from the successful PR build
+        uses: actions/download-artifact@v4
+        with:
+          pattern: titan-studio-*
+          path: release-assets
+          merge-multiple: true
+          run-id: 51400479447
+          github-token: ${{ github.token }}
+
+      - name: Verify installers and checksum files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_x86-setup.exe' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_x64-setup.exe' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_arm64-setup.exe' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_amd64.AppImage' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_aarch64.AppImage' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_x64.dmg' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*_aarch64.dmg' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          for installer in release-assets/*; do
+            case "$installer" in
+              *.exe|*.AppImage|*.dmg|*.deb) test -s "$installer"; test -s "$installer.sha256" ;;
+            esac
+          done
+          echo "Installer files and SHA-256 sidecars are present."
+
+      - name: Replace the existing Alpha.8 release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0-alpha.8
+          files: release-assets/**/*
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          prerelease: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Check out the website manifest on main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: website-source
+          token: ${{ github.token }}
+
+      - name: Update public download links and verified checksums
+        working-directory: website-source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: v3.0.0-alpha.8
+        run: |
+          set -euo pipefail
+          node scripts/sync-release-manifest.mjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/release-manifest.json
+          if git diff --cached --quiet; then
+            echo "The public manifest already matches the Alpha.8 release."
+          else
+            git commit -m "Publish verified Titan LLM Studio Alpha.8 downloads"
+            git push origin HEAD:main
+          fi
