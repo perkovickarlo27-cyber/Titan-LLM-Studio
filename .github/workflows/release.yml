@@ -1,11 +1,12 @@
-name: Build Titan LLM Studio desktop releases
+name: Titan Alpha.9 — Desktop Startup Hotfix & Publish
+run-name: Titan Alpha.9 startup fix · ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
       release_tag:
         description: Release tag to create (must match the app version)
         required: true
-        default: v3.0.0-alpha.8
+        default: v3.0.0-alpha.9
         type: string
       publish_release:
         description: Publish a GitHub Release after every platform build succeeds
@@ -39,6 +40,7 @@ permissions:
   actions: write
 jobs:
   quality:
+    name: Alpha.9 source and startup regression checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +49,7 @@ jobs:
           node-version: '22'
       - name: Validate release tag against the app version
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.8' }}
+          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v3.0.0-alpha.9' }}
         run: node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); if (process.env.RELEASE_TAG !== 'v' + p.version) { console.error('Tag must be v' + p.version); process.exit(1); }"
       - name: Run source and platform tests
         run: |
@@ -55,6 +57,7 @@ jobs:
           npm run check
 
   native-check:
+    name: Alpha.9 native backend and frontend validation
     needs: [quality]
     runs-on: ubuntu-22.04
     steps:
@@ -569,6 +572,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    name: Force publish Alpha.9 after all platform builds succeed
     if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
     needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
     runs-on: ubuntu-latest
