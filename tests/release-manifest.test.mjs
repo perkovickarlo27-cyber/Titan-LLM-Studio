@@ -9,21 +9,10 @@ test('download portal exposes Windows, Linux and macOS desktop targets built by 
   assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
   const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /windows-latest/);
-  assert.match(workflow, /windows-11-arm/);
-  assert.match(workflow, /ubuntu-22\.04/);
-  assert.match(workflow, /ubuntu-22\.04-arm/);
-  assert.match(workflow, /macos-15-intel/);
-  assert.match(workflow, /macos-15/);
-  assert.match(workflow, /tauri build --bundles dmg/);
-  assert.match(workflow, /tauri build --bundles nsis/);
-  assert.match(workflow, /tauri build --bundles appimage,deb/);
-  assert.doesNotMatch(workflow, /tauri android build --apk/);
-  assert.ok(workflow.includes('require("./native-app/package.json").version'));
-  assert.equal(workflow.includes('tag="v3.0.0-alpha.7"'), false);
-  assert.ok(workflow.includes("prerelease: ${{ contains(steps.release_meta.outputs.tag_name, '-alpha')"));
-  assert.ok(workflow.includes("contains(steps.release_meta.outputs.tag_name, '-beta')"));
-  assert.ok(workflow.includes("contains(steps.release_meta.outputs.tag_name, '-rc')"));
+  assert.match(workflow, /Titan release pipeline \\(paused\\)/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /^\\s+push:/m);
+  assert.doesNotMatch(workflow, /tauri build|cargo build|upload-artifact|softprops\\/action-gh-release/i);
 });
 
 test('download manifest exposes verified assets and publishes both macOS architectures', () => {
