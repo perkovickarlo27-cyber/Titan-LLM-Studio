@@ -77,6 +77,8 @@ pub struct GgufInspection {
     pub block_count: Option<u64>,
     pub tensor_layout_complete: bool,
     pub quantization_types: Vec<String>,
+    #[serde(skip)]
+    pub tensor_index: Vec<TensorPreview>,
     pub tensor_preview: Vec<TensorPreview>,
 }
 
@@ -344,9 +346,18 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
     let block_count = architecture.as_deref()
         .and_then(|arch| numeric_metadata(&metadata, &format!("{arch}.block_count")));
 
-    for tensor in tensors.iter().take(MAX_TENSOR_PREVIEW) {
+    for tensor in &tensors {
         quantization_types.insert(tensor.data_type.clone());
     }
+    let tensor_index = tensors.iter().map(|tensor| TensorPreview {
+        name: tensor.name.clone(),
+        dimensions: tensor.dimensions.clone(),
+        data_type: tensor.data_type.clone(),
+        offset: tensor.offset,
+        elements: tensor.elements,
+        byte_length: tensor.byte_length,
+    }).collect::<Vec<_>>();
+    let tensor_preview = tensor_index.iter().take(MAX_TENSOR_PREVIEW).cloned().collect();
     Ok(GgufInspection {
         version,
         tensor_count,
@@ -363,14 +374,8 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
         block_count,
         tensor_layout_complete,
         quantization_types: quantization_types.into_iter().collect(),
-        tensor_preview: tensors.into_iter().take(MAX_TENSOR_PREVIEW).map(|tensor| TensorPreview {
-            name: tensor.name,
-            dimensions: tensor.dimensions,
-            data_type: tensor.data_type,
-            offset: tensor.offset,
-            elements: tensor.elements,
-            byte_length: tensor.byte_length,
-        }).collect(),
+        tensor_index,
+        tensor_preview,
     })
 }
 
