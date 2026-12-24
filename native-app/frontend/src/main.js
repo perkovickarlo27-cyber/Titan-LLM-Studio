@@ -209,7 +209,7 @@ function renderShell(){
           <div class="settings-section-heading"><span class="eyebrow">05 / RUNTIME &amp; DEVICE</span><h2>What is running locally.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
           <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>LOCAL RUNTIME</span><b id="settings-runtime-state">Stopped</b></div><div class="runtime-summary-card"><span>ACTIVE MODEL</span><b id="settings-runtime-model">No model loaded</b></div></div>
           <div id="hardware-details" class="hardware-details"></div>
-          <p class="settings-footnote">Titan owns model storage, runtime startup, local API security and process lifecycle. The bundled inference core in this preview is built from the open-source llama.cpp project; Titan does not depend on a separately installed model server, but a wholly new inference engine written from zero is not implemented yet.</p>
+          <p class="settings-footnote">Titan owns local model storage and a first-party GGUF metadata reader. The external inference process and loopback server have been removed. Transformer execution and token-generation kernels are still in development, so chat and benchmarks remain unavailable until they pass real tests.</p>
         </section>
       </div>
     </div>
@@ -355,7 +355,7 @@ function renderDashboard(){
   $('dashboard-memory').textContent=hardware? `${bytes(hardware.availableMemoryBytes)} free / ${bytes(hardware.totalMemoryBytes)}`:'Not available';
   const supported=(hardware?.gpuDevices||[]).filter(device=>device.inferenceSupported);
   $('dashboard-gpu').textContent=supported.length?supported.map(device=>device.name).join(', '):'CPU fallback';
-  $('dashboard-runtime').textContent=state.loaded?$('composer-model').textContent:'Stopped';
+  $('dashboard-runtime').textContent=state.loaded?'GGUF indexed · generation pending':'Engine idle';
 }
 
 function renderLocalModelDiscovery(){
@@ -950,7 +950,7 @@ async function loadHardware(){
       ['Used memory',bytes(h.usedMemoryBytes)],
       ['Available memory',bytes(h.availableMemoryBytes)],
       ['Titan process memory',h.processMemoryBytes?bytes(h.processMemoryBytes):'Unavailable'],
-      ['Inference backend',h.gpuBackendStatus||'Status unavailable'],
+      ['Inference status','Native token-generation kernels are not active'],
       ['Titan Engine','GGUF metadata inspection active; generation kernels in development']
     ];
     for(const [index,gpu] of (h.gpuDevices||[]).entries()){
@@ -1031,7 +1031,7 @@ async function importModel(){
     state.selectedModel=result.file_name;await refreshModels();toast(`Imported ${result.display_name}`);
   }catch(e){if(transfer?.transferId){try{await invoke('abort_model_import',{transferId:transfer.transferId});}catch{}}
     if(!String(e).toLowerCase().includes('cancel'))toast(String(e));
-  }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'Runtime ready':'Runtime is stopped.';}
+  }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'GGUF indexed · token generation pending':'No model inspected.';}
 }
 function updateGpuBackendNote(){
   const note=$('runtime-backend-note');
