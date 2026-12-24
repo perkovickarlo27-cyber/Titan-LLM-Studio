@@ -1,3 +1,4 @@
+mod computer_use;
 use reqwest::{blocking::Client as BlockingClient, Client};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -2894,7 +2895,18 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(AppState::default())
+        .on_window_event(|_window, event| {
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                let _ = computer_use::browser_stop();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            computer_use::computer_use_capabilities, computer_use::browser_start, computer_use::browser_status,
+            computer_use::browser_observe, computer_use::browser_navigate, computer_use::browser_click,
+            computer_use::browser_fill, computer_use::browser_scroll, computer_use::browser_go_back,
+            computer_use::browser_list_tabs, computer_use::browser_open_tab, computer_use::browser_switch_tab,
+            computer_use::browser_close_tab, computer_use::browser_downloads, computer_use::browser_pause,
+            computer_use::browser_resume, computer_use::browser_stop,
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
             project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder, project_run_task,
