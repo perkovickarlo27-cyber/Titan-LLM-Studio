@@ -66,6 +66,10 @@ test('Computer Use has real browser tools, consent gates and a visible action ti
     assert.match(rust, new RegExp(tool));
   }
   assert.match(frontend, /computerUse\.browserScope/);
+  assert.match(frontend, /computerUsePlanApproved/);
+  assert.match(frontend, /computerUsePlanDeclined/);
+  assert.match(frontend, /REVIEW COMPUTER USE PLAN/);
+  assert.match(frontend, /The Computer Use plan was declined/);
   assert.match(frontend, /computerUse\.allowWhenAvailable/);
   assert.match(frontend, /computer-action-timeline/);
   assert.match(rust, /Browser\.setDownloadBehavior/);
