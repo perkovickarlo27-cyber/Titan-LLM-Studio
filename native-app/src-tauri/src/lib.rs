@@ -859,11 +859,11 @@ fn get_hardware_profile(_app: AppHandle) -> Result<HardwareProfile, String> {
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
     let mut gpu_devices = detect_gpu_devices();
-    let embedded_gpu_backend = cfg!(any(target_os = "windows", target_os = "linux", target_os = "macos"));
+    let embedded_gpu_backend = cfg!(any(all(target_os = "windows", target_arch = "x86_64"), all(target_os = "linux", target_arch = "x86_64"), target_os = "macos"));
     for device in gpu_devices.iter_mut() {
         device.inference_supported = embedded_gpu_backend;
     }
-    let (gpu_backend_status, inference_devices) = if cfg!(any(target_os = "windows", target_os = "linux")) {
+    let (gpu_backend_status, inference_devices) = if cfg!(any(all(target_os = "windows", target_arch = "x86_64"), all(target_os = "linux", target_arch = "x86_64"))) {
         (
             "Embedded llama.cpp Vulkan backend is compiled. Titan validates device allocation when a model loads and falls back to CPU in Auto mode.".to_string(),
             "In-process llama.cpp Vulkan + CPU backends".to_string(),
