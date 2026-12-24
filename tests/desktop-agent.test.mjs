@@ -318,7 +318,7 @@ test('Titan exposes the exact number of native agent tools including Hugging Fac
   assert.ok(toolsBlock);
   assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 30);
   assert.match(toolsBlock[1], /\['project_run_task',/);
-  assert.match(frontend, /id="tools-toggle"[\s\S]*?<span class="tool-count">18<\/span>/);
+  assert.match(frontend, /id="tools-toggle"[\s\S]*?<span class="tool-count">30<\/span>/);
 });
 
 
