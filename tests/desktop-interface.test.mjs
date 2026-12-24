@@ -23,12 +23,16 @@ test('Computer Use exposes a real consent-gated browser adapter while Desktop an
   assert.match(frontend, /getComputerUseReadiness\(state\.preferences,state\.computerUseCapabilities\)/);
 });
 
-test('settings expose persistent layout, appearance, agent and Computer Use controls', () => {
+test('settings expose persistent layout and agent preferences while Computer Use controls live in its workspace', () => {
   for (const preference of [
     'appearance.theme','appearance.density','appearance.scale','appearance.sidebar','appearance.chatWidth','appearance.motion',
     'startup.showIntro','startup.restoreLastModel','agent.effort','agent.maxPasses','agent.responseDetail','agent.planBeforeActions',
     'computerUse.allowWhenAvailable','computerUse.browserScope','computerUse.desktopScope','computerUse.showPreview','computerUse.retainSessionHistory','computerUse.allowedDomains'
   ]) assert.ok(frontend.includes('data-pref="' + preference + '"'), 'missing ' + preference);
+  assert.match(frontend, /id="agent-mode"[\s\S]*?ULTRACODE/);
+  assert.match(frontend, /id="computer-use-quick"[\s\S]*?data-open-computer/);
+  assert.doesNotMatch(frontend, /data-settings-tab="computer"/);
+  assert.match(frontend, /id="view-computer"[\s\S]*?data-pref="computerUse\.allowWhenAvailable"/);
   assert.match(frontend, /function showSettingsTab/);
   assert.match(frontend, /function applyDesktopPreferences/);
   assert.match(frontend, /function persistDesktopPreferences/);
@@ -42,6 +46,14 @@ test('agent preferences affect the real local tool loop and do not remove write 
   assert.match(frontend, /Every project write, rename, delete or folder creation still requires the native approval flow/);
 });
 
+test('UltraCode is a mode, not an effort option', () => {
+  const effort = frontend.match(/<select id="agent-effort"[\s\S]*?<\/select>/)?.[0] || '';
+  assert.ok(effort.includes('value="ultra"'));
+  assert.ok(!effort.includes('value="ultra-code"'));
+  assert.match(frontend, /codingMode=state\.mode==='ultra-code'/);
+  assert.match(frontend, /effortProfiles\s*=\s*\{/);
+});
+
 test('refreshed workstation layout supports density, scale, sidebar modes and small displays', () => {
   assert.match(styles, /body\[data-density="compact"\]/);
   assert.match(styles, /body\[data-density="spacious"\]/);
@@ -49,4 +61,6 @@ test('refreshed workstation layout supports density, scale, sidebar modes and sm
   assert.match(styles, /--ui-scale/);
   assert.match(styles, /@media\(max-width:640px\)/);
   assert.match(styles, /prefers-reduced-motion:reduce/);
+  assert.match(styles, /--ink:\s*#111111/i);
+  assert.match(styles, /--blue:\s*#111111/i);
 });
