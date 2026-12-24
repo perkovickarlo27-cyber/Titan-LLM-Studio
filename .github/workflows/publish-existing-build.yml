@@ -117,24 +117,43 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const names = fs.readdirSync('release-assets');
+          import path from 'node:path';
+
+          const root = 'release-assets';
+          const files = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(full);
+              else if (entry.isFile()) files.push(full);
+            }
+          }
+          walk(root);
+          const basenames = files.map(file => path.basename(file));
           const required = {
-            'Windows x86': /_x86-setup\.exe$/i,
-            'Windows x64': /_x64-setup\.exe$/i,
-            'Windows ARM64': /_arm64-setup\.exe$/i,
-            'Linux x64 AppImage': /_(amd64|x86_64)\.AppImage$/i,
-            'Linux ARM64 AppImage': /_(aarch64|arm64)\.AppImage$/i,
-            'Linux x64 DEB': /_(amd64|x86_64)\.deb$/i,
-            'Linux ARM64 DEB': /_(aarch64|arm64)\.deb$/i,
-            'macOS Intel': /_x64\.dmg$/i,
-            'macOS Apple Silicon': /_(aarch64|arm64)\.dmg$/i,
+            'Windows x86': /_x86-setup\\.exe$/i,
+            'Windows x64': /_x64-setup\\.exe$/i,
+            'Windows ARM64': /_arm64-setup\\.exe$/i,
+            'Linux x64 AppImage': /_(amd64|x86_64)\\.AppImage$/i,
+            'Linux ARM64 AppImage': /_(aarch64|arm64)\\.AppImage$/i,
+            'Linux x64 DEB': /_(amd64|x86_64)\\.deb$/i,
+            'Linux ARM64 DEB': /_(aarch64|arm64)\\.deb$/i,
+            'macOS Intel': /_x64\\.dmg$/i,
+            'macOS Apple Silicon': /_(aarch64|arm64)\\.dmg$/i,
           };
           for (const [label, pattern] of Object.entries(required)) {
-            const asset = names.find(name => pattern.test(name));
-            if (!asset) throw new Error(`Missing installer: ${label}`);
-            if (!names.includes(`${asset}.sha256`)) throw new Error(`Missing SHA-256 sidecar: ${asset}`);
+            const index = basenames.findIndex(name => pattern.test(name));
+            if (index < 0) {
+              console.error('Downloaded files:', files);
+              throw new Error(`Missing installer: ${label}`);
+            }
+            const checksumPath = `${files[index]}.sha256`;
+            if (!fs.existsSync(checksumPath)) {
+              console.error('Downloaded files:', files);
+              throw new Error(`Missing SHA-256 sidecar: ${files[index]}`);
+            }
           }
-          console.log(`Verified ${names.length} installer and checksum files before release upload.`);
+          console.log(`Verified ${files.length} installer and checksum files recursively before release upload.`);
           NODE
 
       - name: Publish Titan Desktop 10.0 GitHub Release
