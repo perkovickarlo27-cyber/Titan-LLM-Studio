@@ -85,13 +85,11 @@ struct HardwareProfile {
     total_memory_bytes: u64,
     process_memory_bytes: Option<u64>,
     available_memory_bytes: u64,
-    inference_devices: String,
     physical_cpu_cores: Option<usize>,
     logical_cpu_threads: usize,
     used_memory_bytes: u64,
     cpu_usage_percent: f32,
     gpu_devices: Vec<GpuDevice>,
-    gpu_backend_status: String,
 }
 
 #[derive(Default)]
@@ -110,7 +108,6 @@ struct GpuDevice {
     shared_memory_bytes: Option<u64>,
     driver_version: Option<String>,
     detection_method: String,
-    inference_supported: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -330,7 +327,6 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
             shared_memory_bytes,
             driver_version,
             detection_method: if details.is_some() { "Windows DxDiag + Win32_VideoController".into() } else { "Windows Win32_VideoController".into() },
-            inference_supported: false,
         })
     }).collect()
 }
@@ -368,7 +364,6 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
                 shared_memory_bytes: None,
                 driver_version,
                 detection_method: "Linux DRM sysfs".into(),
-                inference_supported: false,
             });
         }
     }
@@ -394,7 +389,6 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
                         shared_memory_bytes: None,
                         driver_version: None,
                         detection_method: "Linux lspci".into(),
-                        inference_supported: false,
                     });
                 }
             }
@@ -454,7 +448,6 @@ fn detect_gpu_devices() -> Vec<GpuDevice> {
                 shared_memory_bytes: None,
                 driver_version: None,
                 detection_method: "macOS system_profiler".into(),
-                inference_supported: false,
             })
         }).collect()
 }
@@ -468,20 +461,6 @@ fn normalize_device_name(name: &str) -> String {
         .collect()
 }
 
-fn runtime_matches_gpu(runtime_devices: &str, device: &GpuDevice) -> bool {
-    let runtime = normalize_device_name(runtime_devices);
-    if runtime.is_empty() { return false; }
-    let name = normalize_device_name(&device.name);
-    if name.len() >= 5 && runtime.contains(&name) { return true; }
-    let vendor = device.vendor.to_ascii_lowercase();
-    let model_tokens = device.name.to_ascii_lowercase().split_whitespace()
-        .filter(|token| token.chars().any(|character| character.is_ascii_digit()))
-        .map(|token| normalize_device_name(token))
-        .filter(|token| token.len() >= 2)
-        .collect::<Vec<_>>();
-    !model_tokens.is_empty() && runtime.contains(&vendor) &&
-        model_tokens.iter().any(|token| runtime.contains(token))
-}
 #[derive(Clone)]
 struct ProjectTaskSpec {
     program: &'static str,
@@ -852,7 +831,7 @@ fn is_text_file_path(path: &Path) -> bool {
 
 
 #[tauri::command]
-fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
+fn get_hardware_profile() -> Result<HardwareProfile, String> {
     let mut system = System::new_all();
     system.refresh_all();
     // sysinfo needs two CPU samples to calculate a meaningful utilization rate.
@@ -873,42 +852,7 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
     let physical_cpu_cores = system.physical_core_count();
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
-    let mut gpu_devices = detect_gpu_devices();
-    let cpu_binary = runtime_binary(&app);
-    let cpu_devices = cpu_binary.as_ref().ok().and_then(|binary| list_runtime_devices(binary).ok()).unwrap_or_else(|| "CPU backend".into());
-
-    let gpu_backend_status;
-    let inference_devices;
-    match gpu_runtime_binary(&app) {
-        Ok((binary, backend_name)) => {
-            match list_runtime_devices(&binary) {
-                Ok(devices_text) => {
-                    let mut supported_names = Vec::new();
-                    for device in gpu_devices.iter_mut() {
-                        let supported = runtime_matches_gpu(&devices_text, device);
-                        device.inference_supported = supported;
-                        if supported { supported_names.push(device.name.clone()); }
-                    }
-                    if supported_names.is_empty() {
-                        gpu_backend_status = format!("{backend_name} runtime is bundled, but it did not enumerate a matching usable GPU. CPU fallback is active.");
-                        inference_devices = cpu_devices;
-                    } else {
-                        gpu_backend_status = format!("{backend_name} available: {}", supported_names.join(", "));
-                        inference_devices = devices_text;
-                    }
-                }
-                Err(error) => {
-                    gpu_backend_status = format!("GPU runtime is bundled but unavailable on this device: {error}. CPU fallback is active.");
-                    inference_devices = cpu_devices;
-                }
-            }
-        }
-        Err(error) => {
-            gpu_backend_status = format!("GPU backend unavailable on this platform/build: {error}. CPU fallback is active.");
-            inference_devices = cpu_devices;
-        }
-    }
-    Ok(HardwareProfile {
+    // Hardware inventory is independent of inference. Finding a GPU does not imply that Titan can execute model kernels.\n    let gpu_devices = detect_gpu_devices();\n    Ok(HardwareProfile {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpu_name,
@@ -917,13 +861,11 @@ fn get_hardware_profile(app: AppHandle) -> Result<HardwareProfile, String> {
         total_memory_bytes,
         process_memory_bytes,
         available_memory_bytes,
-        inference_devices,
         physical_cpu_cores,
         logical_cpu_threads,
         used_memory_bytes: total_memory_bytes.saturating_sub(available_memory_bytes),
         cpu_usage_percent: system.global_cpu_usage(),
         gpu_devices,
-        gpu_backend_status,
     })
 }
 #[tauri::command]
