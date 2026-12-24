@@ -54,6 +54,7 @@ pub struct TensorPreview {
     pub name: String,
     pub dimensions: Vec<u64>,
     pub data_type: String,
+    pub offset: u64,
     pub elements: u64,
     pub byte_length: Option<u64>,
 }
@@ -83,6 +84,7 @@ struct TensorRecord {
     name: String,
     dimensions: Vec<u64>,
     data_type: String,
+    offset: u64,
     elements: u64,
     byte_length: Option<u64>,
 }
@@ -310,7 +312,7 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
             tensor_layout_complete = false;
             (format!("GGML_TYPE_{data_type_code}"), None)
         };
-        tensors.push(TensorRecord { name, dimensions, data_type, elements, byte_length });
+        tensors.push(TensorRecord { name, dimensions, data_type, offset, elements, byte_length });
     }
 
     let metadata_end = reader.stream_position().map_err(|error| format!("Could not locate GGUF tensor data: {error}"))?;
@@ -365,6 +367,7 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
             name: tensor.name,
             dimensions: tensor.dimensions,
             data_type: tensor.data_type,
+            offset: tensor.offset,
             elements: tensor.elements,
             byte_length: tensor.byte_length,
         }).collect(),
