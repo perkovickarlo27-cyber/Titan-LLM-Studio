@@ -28,6 +28,23 @@ test('Titan reports model inspection separately from text-generation readiness',
   assert.match(frontend, /Native token-generation kernels are in development/i);
 });
 
+test('Titan exposes the parsed GGUF report and bounded tensor preview to the UI', async () => {
+  const rust = await read('../native-app/src-tauri/src/lib.rs');
+  const frontend = await read('../native-app/frontend/src/main.js');
+  const css = await read('../native-app/frontend/src/design-system.css');
+  assert.match(rust, /inspection: engine::GgufInspection/);
+  assert.match(rust, /inspection: inspection_for_ui/);
+  assert.match(frontend, /id="model-inspection"/);
+  assert.match(frontend, /function renderModelInspection/);
+  for (const field of ['architecture','tokenizer','contextLength','vocabularySize','embeddingLength','blockCount','tensorPreview','quantizationTypes']) {
+    assert.ok(frontend.includes(field), 'missing GGUF detail: ' + field);
+  }
+  assert.match(frontend, /Unknown or mixed/);
+  assert.match(frontend, /does not mean token generation is ready/);
+  assert.match(css, /\.inspection-grid/);
+  assert.match(css, /\.inspection-tensor/);
+});
+
 test('release and automated source-import workflows cannot build or publish from branch pushes', async () => {
   const release = await read('../.github/workflows/release.yml');
   const importer = await read('../.github/workflows/import-alpha05.yml');
