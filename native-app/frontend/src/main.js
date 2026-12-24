@@ -11,7 +11,7 @@ import './style.css';
 import './design-system.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, inferenceReady: false, agentSteps: [], agentWorking: false, effort: 'medium', mode: 'normal', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, inferenceReady: false, modelInspection: null, agentSteps: [], agentWorking: false, effort: 'medium', mode: 'normal', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
 let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
@@ -154,6 +154,7 @@ function renderShell(){
           <button class="button primary wide" id="load-model" disabled>Inspect selected model</button>
           <button class="button secondary wide" id="stop-runtime" disabled>Close inspection</button>
           <div class="runtime-status" id="runtime-status">No model inspected.</div>
+          <div class="model-inspection" id="model-inspection" hidden aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -1032,6 +1033,36 @@ async function importModel(){
     if(!String(e).toLowerCase().includes('cancel'))toast(String(e));
   }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'GGUF indexed · token generation pending':'No model inspected.';}
 }
+function renderModelInspection(data=state.modelInspection){
+  const root=$('model-inspection');
+  if(!root)return;
+  if(!data){root.hidden=true;root.innerHTML='';return;}
+  const value=(item)=>item===null||item===undefined||item===''?'Not reported':String(item);
+  const rows=[
+    ['GGUF version',`v${value(data.version)}`],
+    ['Architecture',value(data.architecture)],
+    ['Tokenizer',value(data.tokenizer)],
+    ['Context length',data.contextLength?Number(data.contextLength).toLocaleString()+' tokens':'Not reported'],
+    ['Vocabulary',data.vocabularySize?Number(data.vocabularySize).toLocaleString()+' tokens':'Not reported'],
+    ['Embedding size',value(data.embeddingLength)],
+    ['Transformer blocks',value(data.blockCount)],
+    ['Tensor count',Number(data.tensorCount||0).toLocaleString()],
+    ['Metadata entries',Number(data.metadataCount||0).toLocaleString()],
+    ['Tensor data offset',data.dataOffset?bytes(data.dataOffset):'0 B'],
+    ['File size',bytes(data.fileSizeBytes||0)],
+    ['Tensor alignment',`${value(data.alignment)} bytes`]
+  ];
+  const quantization=(data.quantizationTypes||[]).join(', ')||'Unknown or mixed';
+  const tensors=(data.tensorPreview||[]).slice(0,8);
+  root.hidden=false;
+  root.innerHTML=`<div class="inspection-heading"><div><span class="eyebrow">GGUF REPORT</span><h3>Model metadata</h3></div><span class="inspection-version">v${esc(value(data.version))}</span></div>
+    <div class="inspection-grid">${rows.map(([label,item])=>`<div class="inspection-cell"><span>${esc(label)}</span><b>${esc(value(item))}</b></div>`).join('')}</div>
+    <div class="inspection-quant"><span>Detected tensor formats</span><b>${esc(quantization)}</b></div>
+    <div class="inspection-tensors"><div class="inspection-tensors-heading"><b>Tensor preview</b><span>First ${tensors.length} of ${Number(data.tensorCount||0).toLocaleString()}</span></div>
+      ${tensors.length?tensors.map(tensor=>`<div class="inspection-tensor"><code>${esc(tensor.name)}</code><span>${esc((tensor.dimensions||[]).join(' × '))}</span><b>${esc(tensor.dataType||'Unknown')}</b></div>`).join(''):'<div class="empty-line">No tensor records available.</div>'}
+    </div>
+    <p class="inspection-note">${data.tensorLayoutComplete?'Known tensor byte layouts were checked against the GGUF file bounds.':'Some tensor formats are not yet indexed by Titan; unknown sizes are not guessed.'} This report does not mean token generation is ready.</p>`;
+}
 function updateEngineStatusNote(){
   const note=$('runtime-backend-note');
   if(note)note.textContent='In-process Titan GGUF inspection is ready. CPU and GPU transformer kernels are still in development; no external model server is launched.';
@@ -1055,6 +1086,8 @@ async function loadModel(automatic=false){
     const architecture=result.architecture||'Unknown architecture';
     state.loaded=true;
     state.inferenceReady=Boolean(result.inferenceReady??result.inference_ready);
+    state.modelInspection=result.inspection||null;
+    renderModelInspection();
     renderSettingsRuntimeSummary();
     localStorage.setItem('titan-last-model',state.selectedModel);
     $('runtime-status').textContent=`${modelName} · ${architecture} · ${tensorCount.toLocaleString()} tensors indexed · ${startupMs} ms. Token generation is not active yet.`;
@@ -1083,6 +1116,8 @@ async function stopRuntime(){
     await invoke('stop_runtime');
     state.loaded=false;
     state.inferenceReady=false;
+    state.modelInspection=null;
+    renderModelInspection();
     renderSettingsRuntimeSummary();
     $('runtime-status').textContent='No model inspected.';
     $('side-dot').classList.remove('live','indexed');
