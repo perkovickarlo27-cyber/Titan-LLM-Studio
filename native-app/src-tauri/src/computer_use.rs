@@ -416,7 +416,7 @@ pub fn browser_open_tab(url: Option<String>) -> Result<Value, String> {
     let mut guard = session_store().lock().map_err(|_| "Browser session state is unavailable.".to_string())?;
     let session = guard.as_mut().ok_or_else(|| "Start the isolated Titan browser before opening a tab.".to_string())?;
     ensure_browser_ready(session)?;
-    record_action(session, "open-tab")?;
+    record_action(session, &format!("open-tab:{safe_url}"))?;
     let result = send_browser_command(session.port, "Target.createTarget", json!({ "url": safe_url }))?;
     let id = result["targetId"].as_str().ok_or_else(|| "Chromium did not return a new tab identifier.".to_string())?.to_string();
     session.target_id = id.clone();
@@ -432,6 +432,7 @@ pub fn browser_switch_tab(target_id: String) -> Result<Value, String> {
     let mut guard = session_store().lock().map_err(|_| "Browser session state is unavailable.".to_string())?;
     let session = guard.as_mut().ok_or_else(|| "No Titan browser session is active.".to_string())?;
     ensure_browser_ready(session)?;
+    record_action(session, &format!("switch-tab:{target_id}"))?;
     let exists = list_targets(session.port)?.iter().any(|target| target["id"].as_str() == Some(target_id.as_str()) && target["type"] == "page");
     if !exists { return Err("That tab does not belong to the isolated Titan browser session.".to_string()); }
     send_browser_command(session.port, "Target.activateTarget", json!({ "targetId": target_id }))?;
@@ -444,6 +445,7 @@ pub fn browser_close_tab(target_id: String) -> Result<bool, String> {
     let mut guard = session_store().lock().map_err(|_| "Browser session state is unavailable.".to_string())?;
     let session = guard.as_mut().ok_or_else(|| "No Titan browser session is active.".to_string())?;
     ensure_browser_ready(session)?;
+    record_action(session, &format!("close-tab:{target_id}"))?;
     let tabs = list_targets(session.port)?;
     if tabs.iter().filter(|tab| tab["type"] == "page").count() <= 1 {
         return Err("The last Titan browser tab stays open. Stop the browser session to close it.".to_string());
