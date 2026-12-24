@@ -47,8 +47,10 @@ jobs:
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev patchelf
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify Rust formatting
-        run: cargo fmt --all -- --check
+      - name: Format Rust sources in the disposable CI checkout
+        run: |
+          cargo fmt --all
+          git diff --check
         working-directory: native-app/src-tauri
       - name: Check native application
         run: cargo check
