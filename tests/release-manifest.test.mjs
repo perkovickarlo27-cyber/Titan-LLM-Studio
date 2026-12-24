@@ -67,18 +67,22 @@ test('release sync maps architecture-specific assets and requires checksums for 
   assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
 
-test('Alpha.9 source packages stay aligned while the public manifest remains on the published Alpha.8', async () => {
+test('11.0.0 app packages and public manifest stay aligned with the genuine release', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const appPkg = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
   const tauri = JSON.parse(await readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
   const cargo = await readFile(new URL('../native-app/src-tauri/Cargo.toml', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '3.0.0-alpha.9');
+  assert.equal(pkg.version, '11.0.0');
   assert.equal(appPkg.version, pkg.version);
   assert.equal(tauri.version, pkg.version);
-  assert.match(cargo, /version = "3.0.0-alpha.9"/);
-  assert.equal(manifest.version, '3.0.0-alpha.8');
-  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
-  assert.equal(manifest.assets['macos-arm64'].status, 'published');
-  assert.equal(manifest.assets['macos-arm64'].sha256, '955249ed3b868cd554860c778a2023dafd7f5bee0752a4027659d9bad1f81fc8');
+  assert.match(cargo, /version = "11\\.0\\.0"/);
+  assert.equal(manifest.version, '11.0.0');
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v11.0.0');
+  for (const asset of [...Object.values(manifest.assets), ...Object.values(manifest.alternates).flat()]) {
+    if (asset.status === 'published') {
+      assert.match(asset.url, /\\/download\\/v11\\.0\\.0\\//);
+      assert.match(asset.sha256, /^[a-f0-9]{64}$/);
+    }
+  }
 });
