@@ -2292,7 +2292,7 @@ fn native_chat(
     let lock = state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())?;
     let model = lock.as_ref().ok_or("Load and inspect a local GGUF model first.")?;
     Err(format!(
-        "Titan Engine inspected '{}' successfully, but native transformer inference and token-generation kernels are not implemented yet. The llama-server sidecar, loopback HTTP adapter and external inference process have been removed.",
+        "Titan Engine inspected '{}' successfully, but native transformer inference and token-generation kernels are not implemented yet. The previous sidecar, loopback HTTP adapter and external inference process are no longer used.",
         model.model_name
     ))
 }
