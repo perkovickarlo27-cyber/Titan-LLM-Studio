@@ -27,10 +27,10 @@ test('inference is embedded in the Tauri process, with no llama-server executabl
     assert.ok(embedded.includes(command), 'missing embedded runtime command: ' + command);
   }
   assert.doesNotMatch(rust, /llama-server|TcpListener::bind|process_chat_sse_line/);
-  assert.match(rust, /fn resolve_model_path\\(/);
-  assert.match(rust, /path\\.starts_with\\(&root\\)/);
-  assert.match(cargo, /features = \\[\"vulkan\"\\]/);
-  assert.match(rust, /Embedded llama\\.cpp Vulkan backend is compiled/);
+  assert.ok(rust.includes('fn resolve_model_path('));
+  assert.ok(rust.includes('path.starts_with(&root)'));
+  assert.ok(cargo.includes('features = ["vulkan"]'));
+  assert.ok(rust.includes('Embedded llama.cpp Vulkan backend is compiled'));
   assert.doesNotMatch(rust, /async fn native_chat|async fn start_runtime|fn stop_runtime|fn cancel_native_chat/);
   assert.doesNotMatch(frontend, /invoke\(['"](?:start_runtime|stop_runtime|native_chat|cancel_native_chat)['"]/);
 });
