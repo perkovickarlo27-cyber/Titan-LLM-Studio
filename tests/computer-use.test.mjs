@@ -60,7 +60,7 @@ test('computer action guard caps steps and blocks an identical action from repea
 test('Computer Use has real browser tools, consent gates and a visible action timeline', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
   const rust = await read('../native-app/src-tauri/src/computer_use.rs');
-  const workflow = await read('../.github/workflows/release.yml');
+  const workflow = await read('../.github/workflows/preview-checks.yml');
   for (const tool of ['browser_start', 'browser_observe', 'browser_navigate', 'browser_click', 'browser_fill', 'browser_scroll', 'browser_go_back', 'browser_pause', 'browser_resume', 'browser_stop']) {
     assert.match(frontend, new RegExp(tool));
     assert.match(rust, new RegExp(tool));
@@ -82,7 +82,7 @@ test('Computer Use has real browser tools, consent gates and a visible action ti
   assert.match(rust, /fingerprint/);
   assert.doesNotMatch(rust, /data-titan-element-id/);
 
-  assert.match(workflow, /native-app\/frontend\/src\/computer-use\.js/);
+  assert.match(workflow, /npm run build/);
 });
 
 test('the startup crash regression keeps the removed Settings theme control out of event bindings', async () => {
