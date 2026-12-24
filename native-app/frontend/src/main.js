@@ -791,11 +791,11 @@ function renderQuickComputerUseToggle(){
 async function toggleQuickComputerUse(){
   const enabled=state.preferences.computerUse.allowWhenAvailable&&state.preferences.computerUse.browserScope;
   if(enabled){
+    if(state.computerUseSession.active){
+      try{await stopComputerBrowser();}catch(error){toast('Could not stop the active browser session: '+String(error));return;}
+    }
     setDesktopPreference('computerUse.allowWhenAvailable',false);
     setDesktopPreference('computerUse.browserScope',false);
-    if(state.computerUseSession.active){
-      try{await stopComputerBrowser();}catch(error){toast('Computer Use permission is off, but the browser could not be stopped: '+String(error));return;}
-    }
     toast('Computer Use OFF · browser session stopped.');
     return;
   }
