@@ -252,12 +252,13 @@ test('Titan Agent exposes real task progress and records native tool execution o
   assert.match(frontend, /agentToolLabel/);
 });
 
-test('the agent task loop is gated until native Titan token generation exists', () => {
+test('the agent tool loop is gated by the native generation readiness check', () => {
+  assert.match(frontend, /async function sendMessage/);
+  const send = frontend.slice(frontend.indexOf('async function sendMessage'), frontend.indexOf('function getAgentPreferencePrompt'));
+  assert.match(send, /if\(!state\.inferenceReady\)/);
+  assert.match(send, /Titan will not send this prompt to a different runtime/);
   assert.match(frontend, /async function runAgentLoop/);
-  assert.match(frontend, /native_chat/);
-  assert.match(frontend, /executeTool\(name,args\)/);
-  assert.match(frontend, /if\(!state\.inferenceReady\)/);
-  assert.match(frontend, /Titan will not send this prompt to a different runtime/);
+  assert.match(frontend, /async function executeTool\(/);
   assert.doesNotMatch(frontend, /local_runtime_discover/);
 });
 
@@ -328,6 +329,7 @@ test('desktop final visual system removes remote stock photography and uses a co
 
 
 test('benchmark is visibly unavailable instead of showing fabricated token throughput', () => {
+  assert.match(frontend, /async function runBenchmark/);
   assert.match(frontend, /if\(!state\.inferenceReady\)/);
   assert.match(frontend, /text-generation kernels are not ready/i);
   assert.match(frontend, /Benchmarks are paused until native token generation is ready/);
