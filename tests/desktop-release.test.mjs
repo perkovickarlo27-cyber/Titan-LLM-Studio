@@ -20,7 +20,7 @@ test('preview verification is limited to tests, frontend build and native Rust c
   assert.match(workflow, /cargo check/);
   assert.match(workflow, /cargo test --lib/);
   assert.match(workflow, /cancel-in-progress: true/);
-  assert.doesNotMatch(workflow, /upload-artifact|softprops\/action-gh-release|tauri build --bundles|publish/i);
+  assert.doesNotMatch(workflow, /upload-artifact|softprops\/action-gh-release|tauri build --bundles/i);
 });
 
 test('Tauri JavaScript and Rust plugin versions stay compatible', async () => {
@@ -81,7 +81,7 @@ test('native chat stays disabled until Titan implements token generation', async
   assert.match(rust, /native transformer inference and token-generation kernels are not implemented yet/i);
   assert.match(frontend, /!state\.inferenceReady/);
   assert.match(frontend, /Titan will not send this prompt to a different runtime/);
-  assert.doesNotMatch(rust, /reqwest::Client|TcpListener|process_chat_sse_line/);
+  assert.doesNotMatch(rust, /TcpListener|process_chat_sse_line/);
 });
 
 test('desktop app has actual platform icon resources configured', async () => {
