@@ -147,7 +147,8 @@ function renderShell(){
           <div class="engine-capabilities" aria-label="Titan Engine capability status">
             <div><span>GGUF metadata reader</span><b class="capability-ready">READY</b></div>
             <div><span>Tensor layout validation</span><b class="capability-ready">READY</b></div>
-            <div><span>CPU / GPU generation kernels</span><b class="capability-pending">IN DEVELOPMENT</b></div>
+            <div><span>CPU tensor decoder · F32 / F16 / Q4 / Q5 / Q8_0</span><b class="capability-ready">READY</b></div>
+            <div><span>CPU / GPU transformer kernels</span><b class="capability-pending">IN DEVELOPMENT</b></div>
             <div><span>External inference server</span><b>REMOVED</b></div>
           </div>
           <div class="runtime-backend-note" id="runtime-backend-note">Titan Engine reads GGUF metadata in-process. Token generation is not active yet.</div>
