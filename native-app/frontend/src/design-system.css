@@ -589,3 +589,38 @@ body[data-motion="off"] .tool-row{animation:none!important}
 @media(prefers-reduced-motion:reduce){
   .model-item-wrap,.computer-scope-card,.tool-row{animation:none!important;transition:none!important}
 }
+
+
+/* Compact, readable GGUF inspection report. */
+.model-inspection{margin-top:14px;padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.model-inspection[hidden]{display:none!important}
+.inspection-heading,.inspection-tensors-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.inspection-heading{margin-bottom:12px}
+.inspection-heading h3{margin:4px 0 0;font-size:14px;font-weight:650;letter-spacing:-.025em}
+.inspection-version{padding:5px 8px;border:1px solid var(--line);border-radius:5px;font:600 9px/1 "SFMono-Regular",Consolas,monospace;color:var(--muted)}
+.inspection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.inspection-cell{display:grid;gap:5px;min-width:0;padding:10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.inspection-cell:nth-child(2n){border-right:0}
+.inspection-cell span,.inspection-quant>span{font-size:9px;color:var(--muted)}
+.inspection-cell b,.inspection-quant b{min-width:0;overflow-wrap:anywhere;font:600 10px/1.4 "SFMono-Regular",Consolas,monospace;color:var(--ink)}
+.inspection-quant{display:grid;gap:5px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.inspection-tensors{margin-top:12px}
+.inspection-tensors-heading{margin-bottom:8px}
+.inspection-tensors-heading b{font-size:10px}
+.inspection-tensors-heading span{font:500 8px/1.3 "SFMono-Regular",Consolas,monospace;color:var(--muted)}
+.inspection-tensor{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.inspection-tensor code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 8px/1.4 "SFMono-Regular",Consolas,monospace;color:var(--ink)}
+.inspection-tensor span{font:500 8px/1.4 "SFMono-Regular",Consolas,monospace;color:var(--muted)}
+.inspection-tensor b{font:650 8px/1.4 "SFMono-Regular",Consolas,monospace}
+.inspection-note{margin:12px 0 0;color:var(--muted);font-size:9px;line-height:1.6}
+.model-inspection:not([hidden]){animation:titan-dashboard-rise .35s cubic-bezier(.2,.72,.2,1) both}
+@media(max-width:560px){
+  .model-inspection{padding:11px}
+  .inspection-grid{grid-template-columns:1fr}
+  .inspection-cell,.inspection-cell:nth-child(2n){border-right:0}
+  .inspection-tensor{grid-template-columns:minmax(0,1fr) auto}
+  .inspection-tensor b{grid-column:2;grid-row:1}
+  .inspection-tensor span{grid-column:1;grid-row:2}
+}
+body[data-motion="off"] .model-inspection:not([hidden]){animation:none}
+@media(prefers-reduced-motion:reduce){.model-inspection:not([hidden]){animation:none}}
