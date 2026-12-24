@@ -370,10 +370,10 @@ test('chat uses safe block Markdown and streams only the active message without 
   assert.match(frontend, /function renderText\(text\)\{return renderMarkdown\(text\);\}/);
   assert.match(frontend, /function updateStreamingMessage\(\)/);
   assert.match(frontend, /function scheduleStreamingMessageRender\(\)/);
-  const init = frontend.slice(frontend.indexOf('async function init()'));
-  const streamListener = init.slice(init.indexOf("await listen('titan-generation-chunk'"), init.indexOf("applyTheme("));
-  assert.match(streamListener, /scheduleStreamingMessageRender\(\)/);
-  assert.doesNotMatch(streamListener, /renderMessages\(\)/);
+  const nativeChat = frontend.slice(frontend.indexOf('async function runNativeChat'), frontend.indexOf('async function runBenchmarkRequest'));
+  assert.match(nativeChat, /onContent:chunk=>\{/);
+  assert.match(nativeChat, /scheduleStreamingMessageRender\(\)/);
+  assert.doesNotMatch(frontend, /listen\('titan-generation-chunk'/);
 });
 
 
