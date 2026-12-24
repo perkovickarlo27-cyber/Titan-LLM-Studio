@@ -52,16 +52,15 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
   }
 });
 
-test('CI builds native ARM64 and both macOS architecture installers', async () => {
-  const workflow = await read('../.github/workflows/release.yml');
-  assert.match(workflow, /windows-arm64:[\s\S]*windows-11-arm/);
-  assert.match(workflow, /linux-arm64:[\s\S]*ubuntu-22\.04-arm/);
-  assert.match(workflow, /tauri build --bundles nsis/);
-  assert.match(workflow, /tauri build --bundles appimage,deb/);
-  assert.match(workflow, /macos-15-intel/);
-  assert.match(workflow, /macos-15/);
-  assert.match(workflow, /tauri build --bundles dmg/);
-  assert.match(workflow, /needs: \[quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64\]/);
+test('preview CI runs tests and compiles the app without creating installers', async () => {
+  const workflow = await read('../.github/workflows/preview-checks.yml');
+  assert.match(workflow, /npm run check/);
+  assert.match(workflow, /npm run build/);
+  assert.match(workflow, /cargo check/);
+  assert.match(workflow, /cargo test --lib/);
+  assert.doesNotMatch(workflow, /tauri build --bundles|upload-artifact|softprops\/action-gh-release/);
+  const release = await read('../.github/workflows/release.yml');
+  assert.match(release, /Titan release pipeline \(paused\)/);
 });
 
 test('release sync requires matching ARM64 and x64 installer files and checksum sidecars', async () => {
