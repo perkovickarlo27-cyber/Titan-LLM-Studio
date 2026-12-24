@@ -28,6 +28,12 @@ test('browser domain allowlist accepts exact hosts and subdomains, and rejects u
   assert.equal(isBrowserHostAllowed('https://example.com', '*'), true);
   assert.equal(isBrowserHostAllowed('about:blank', 'blender.org'), true);
   assert.equal(isBrowserHostAllowed('about:blank#session', 'blender.org'), true);
+  assert.equal(isBrowserHostAllowed('http://127.0.0.1:11434', '*'), false);
+  assert.equal(isBrowserHostAllowed('http://192.168.1.1', '*'), false);
+  assert.equal(isBrowserHostAllowed('http://localhost:3000', '*'), false);
+  assert.equal(isBrowserHostAllowed('http://127.0.0.1:11434', '127.0.0.1'), true);
+  assert.equal(isBrowserHostAllowed('http://192.168.1.1', '192.168.1.1'), true);
+  assert.equal(isBrowserHostAllowed('http://localhost:3000', 'localhost'), true);
   assert.equal(isBrowserHostAllowed('file:///C:/Windows/win.ini', '*'), false);
 });
 
