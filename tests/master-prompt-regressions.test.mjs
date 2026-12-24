@@ -21,7 +21,7 @@ test('Apple Silicon is published only against the exact release asset and GitHub
   const asset = manifest.assets['macos-arm64'];
   assert.equal(manifest.version, '3.0.0-alpha.8');
   assert.equal(asset.status, 'published');
-  assert.equal(asset.name, 'Titan.LLM.Studio_3.0.0-alpha.7_aarch64.dmg');
+  assert.equal(asset.name, 'Titan.LLM.Studio_3.0.0-alpha.8_aarch64.dmg');
   assert.equal(asset.url, `${repo}v3.0.0-alpha.8/${asset.name}`);
   assert.equal(asset.size, '23.8 MB');
   assert.equal(asset.sha256, '955249ed3b868cd554860c778a2023dafd7f5bee0752a4027659d9bad1f81fc8');
