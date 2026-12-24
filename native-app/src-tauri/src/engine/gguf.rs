@@ -84,7 +84,6 @@ struct TensorRecord {
     data_type: String,
     elements: u64,
     byte_length: Option<u64>,
-    offset: u64,
 }
 
 fn read_u8(reader: &mut impl Read) -> Result<u8, String> {
@@ -282,26 +281,22 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
         }
         let data_type_code = read_u32(&mut reader)?;
         let offset = read_u64(&mut reader)?;
-        let (data_type, byte_length) = if let Some((name, block_elements, block_bytes)) = tensor_layout(data_type_code) {
+        let (data_type, byte_length) = if let Some((type_name, block_elements, block_bytes)) = tensor_layout(data_type_code) {
             if elements % block_elements != 0 {
-                return Err(format!("Tensor '{name}' has {elements} elements, which is not divisible by the {block_elements}-element {name} block."));
+                return Err(format!("Tensor '{name}' has {elements} elements, which is not divisible by the {block_elements}-element {type_name} block."));
             }
             let blocks = elements / block_elements;
             let byte_length = blocks.checked_mul(block_bytes)
                 .ok_or_else(|| format!("Tensor '{name}' byte length overflowed."))?;
-            let absolute_start = data_offset_placeholder(offset);
-            let absolute_end = absolute_start.checked_add(byte_length)
+            let relative_end = offset.checked_add(byte_length)
                 .ok_or_else(|| format!("Tensor '{name}' byte range overflowed."))?;
-            if absolute_end > file_size {
-                return Err(format!("Tensor '{name}' extends beyond the GGUF file boundary."));
-            }
-            ranges.push((absolute_start, absolute_end, name.to_string()));
-            (name.to_string(), Some(byte_length))
+            ranges.push((offset, relative_end, name.clone()));
+            (type_name.to_string(), Some(byte_length))
         } else {
             tensor_layout_complete = false;
             (format!("GGML_TYPE_{data_type_code}"), None)
         };
-        tensors.push(TensorRecord { name, dimensions, data_type, elements, byte_length, offset });
+        tensors.push(TensorRecord { name, dimensions, data_type, elements, byte_length });
     }
 
     let metadata_end = reader.stream_position().map_err(|error| format!("Could not locate GGUF tensor data: {error}"))?;
@@ -309,8 +304,9 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
     if data_offset > file_size {
         return Err("GGUF tensor-data alignment points beyond the end of the model file.".into());
     }
+    let tensor_data_bytes = file_size - data_offset;
     for (start, end, name) in &ranges {
-        if *start < data_offset || *end > file_size {
+        if *start > tensor_data_bytes || *end > tensor_data_bytes {
             return Err(format!("Tensor '{name}' points outside the GGUF tensor-data region."));
         }
     }
@@ -361,59 +357,17 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
     })
 }
 
-fn data_offset_placeholder(offset: u64) -> u64 {
-    offset
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, io::Write, time::{SystemTime, UNIX_EPOCH}};
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
 
     fn string(out: &mut Vec<u8>, value: &str) {
         out.extend_from_slice(&(value.len() as u64).to_le_bytes());
         out.extend_from_slice(value.as_bytes());
     }
 
-    fn fixture(path: &Path, tensor_offset: u64, tensor_bytes: usize) {
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(b"GGUF");
-        bytes.extend_from_slice(&3u32.to_le_bytes());
-        bytes.extend_from_slice(&1u64.to_le_bytes());
-        bytes.extend_from_slice(&4u64.to_le_bytes());
-
-        string(&mut bytes, "general.architecture");
-        bytes.extend_from_slice(&8u32.to_le_bytes());
-        string(&mut bytes, "titan-test");
-
-        string(&mut bytes, "general.name");
-        bytes.extend_from_slice(&8u32.to_le_bytes());
-        string(&mut bytes, "Titan fixture");
-
-        string(&mut bytes, "titan-test.context_length");
-        bytes.extend_from_slice(&4u32.to_le_bytes());
-        bytes.extend_from_slice(&4096u32.to_le_bytes());
-
-        string(&mut bytes, "tokenizer.ggml.tokens");
-        bytes.extend_from_slice(&9u32.to_le_bytes());
-        bytes.extend_from_slice(&8u32.to_le_bytes());
-        bytes.extend_from_slice(&2u64.to_le_bytes());
-        string(&mut bytes, "a");
-        string(&mut bytes, "b");
-
-        string(&mut bytes, "tokenizer.ggml.model");
-        bytes.extend_from_slice(&8u32.to_le_bytes());
-        string(&mut bytes, "llama");
-
-        string(&mut bytes, "tokenizer.ggml.model");
-        // Duplicate-key fixtures are constructed in a separate test, never here.
-        let _ = bytes.pop();
-        let _ = tensor_offset;
-        let _ = tensor_bytes;
-        fs::write(path, bytes).unwrap();
-    }
-
-    fn valid_fixture() -> std::path::PathBuf {
+    fn valid_fixture_at(tensor_offset: u64) -> std::path::PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let path = std::env::temp_dir().join(format!("titan-gguf-{nonce}.gguf"));
         let mut bytes = Vec::new();
@@ -442,7 +396,7 @@ mod tests {
         bytes.extend_from_slice(&1u32.to_le_bytes());
         bytes.extend_from_slice(&32u64.to_le_bytes());
         bytes.extend_from_slice(&2u32.to_le_bytes());
-        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&tensor_offset.to_le_bytes());
         while bytes.len() % 32 != 0 { bytes.push(0); }
         bytes.extend_from_slice(&vec![0u8; 18]);
 
@@ -452,7 +406,7 @@ mod tests {
 
     #[test]
     fn reads_gguf_header_metadata_alignment_and_q4_tensor_index() {
-        let path = valid_fixture();
+        let path = valid_fixture_at(0);
         let result = inspect_file(&path).unwrap();
         assert_eq!(result.version, 3);
         assert_eq!(result.tensor_count, 1);
@@ -474,13 +428,9 @@ mod tests {
         assert!(inspect_file(&bad_magic).unwrap_err().contains("GGUF magic"));
         fs::remove_file(bad_magic).unwrap();
 
-        let path = valid_fixture();
-        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
-        file.write_all(&[0u8; 1]).unwrap();
-        drop(file);
-        let result = inspect_file(&path);
-        assert!(result.is_ok());
-        fs::remove_file(path).unwrap();
+        let bad_range = valid_fixture_at(u64::MAX);
+        assert!(inspect_file(&bad_range).unwrap_err().contains("byte range overflowed"));
+        fs::remove_file(bad_range).unwrap();
     }
 
     #[test]
