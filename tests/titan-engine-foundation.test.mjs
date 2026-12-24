@@ -23,7 +23,7 @@ test('Titan reports model inspection separately from text-generation readiness',
   const rust = await read('../native-app/src-tauri/src/lib.rs');
   const frontend = await read('../native-app/frontend/src/main.js');
   assert.match(rust, /inference_ready:\s*false/);
-  assert.match(rust, /native transformer inference is not implemented/i);
+  assert.match(rust, /native transformer inference and token-generation kernels are not implemented/i);
   assert.match(frontend, /inferenceReady/);
   assert.match(frontend, /Native token-generation kernels are in development/i);
 });
