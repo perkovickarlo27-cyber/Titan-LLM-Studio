@@ -1,14 +1,25 @@
 # Changelog
 
+## 3.0.0-alpha.9 — Startup recovery and Browser Use source candidate
+
+- Fixed the stale Settings theme event-listener binding that caused a fatal null `addEventListener` startup error.
+- Added an isolated local Chromium / Chrome / Edge Browser Use adapter. It launches a dedicated profile without the user's normal cookies or extensions and connects only to a loopback DevTools endpoint.
+- Added DOM-first page observation, navigation, visible interactive controls, safe text/search/url entry, scroll, history, tab open/list/switch/close and a dedicated browser-download folder.
+- Added consent-gated Browser Use, a configurable allowed-domain list, HTTP/HTTPS-only navigation, sensitive-page/field blocking, approval for high-impact clicks, a 40-action native session limit, duplicate-action detection and pause/resume/stop.
+- Added a Computer Use workspace with session controls, observed page details, action timeline and download status. Revoking master or Browser scope consent stops the active browser session.
+- Added Browser Use policy tests, startup regression tests, domain-allowlist tests and native browser URL/approval/action-limit tests.
+- Desktop Use (native mouse/keyboard/window control) and image vision are explicitly not implemented in this candidate. The current local inference contract does not expose a verified image-input path, so Titan does not claim screenshot understanding.
+- Updated the quality gate to syntax-check the Browser Use safety module and enabled the full Alpha.9 release pipeline on a push to `main`. Alpha.9 installers are not published until all platform builds and checksum checks succeed.
+
 ## 3.0.0-alpha.9 — Desktop startup recovery
 
 - Fixed a fatal startup crash caused by an event listener being attached to the removed Settings theme control. The top-bar theme toggle remains the single active theme control.
 - Updated the desktop package, Tauri bundle and Rust crate versions to 3.0.0-alpha.9 so the repaired app ships as a clearly identifiable release.
 
 
-## Unreleased — 3.0.0-alpha.8 candidate
+## 3.0.0-alpha.8 — Published source changes
 
-These changes are in the current source implementation branch. They are not part of the already-published alpha.7 installer until merged and shipped in a later release.
+These changes were included in the Alpha.8 source and installer build.
 
 - Added side-by-side current/proposed project file review. Native apply is bound to the exact proposed SHA-256, rechecks the original file hash, rejects stale approvals and retains backups.
 - Removed the legacy direct text-write command so create/edit operations cannot bypass the native review flow.
