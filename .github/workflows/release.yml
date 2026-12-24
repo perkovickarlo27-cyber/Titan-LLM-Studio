@@ -7,6 +7,7 @@ on:
       - ".github/workflows/release.yml"
       - "native-app/**"
       - "site/**"
+      - "!site/release-manifest.json"
       - "scripts/sync-release-manifest.mjs"
       - "tests/**"
   pull_request:
