@@ -148,24 +148,6 @@ struct HuggingFaceModelCard {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct LocalRuntimeModel {
-    model_id: String,
-    size_bytes: Option<u64>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LocalRuntimeStatus {
-    provider: String,
-    display_name: String,
-    base_url: String,
-    available: bool,
-    status: String,
-    models: Vec<LocalRuntimeModel>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct ModelInfo {
     file_name: String,
     display_name: String,
@@ -2291,103 +2273,6 @@ fn abort_model_import(transfer_id: String, state: State<'_, AppState>) -> Result
 }
 
 
-fn external_runtime_spec(provider: &str) -> Result<(&'static str, &'static str, &'static str), String> {
-    match provider {
-        "ollama" => Ok(("Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags")),
-        "lm-studio" => Ok(("LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models")),
-        _ => Err("Unsupported local runtime. Choose Ollama or LM Studio.".into()),
-    }
-}
-
-fn parse_external_runtime_models(provider: &str, payload: &Value) -> Vec<LocalRuntimeModel> {
-    let rows = if provider == "ollama" {
-        payload.get("models").and_then(Value::as_array)
-    } else if provider == "lm-studio" {
-        payload.get("data").and_then(Value::as_array)
-    } else {
-        None
-    };
-    let mut seen = HashSet::new();
-    rows.into_iter().flatten().filter_map(|row| {
-        let raw_id = if provider == "ollama" {
-            row.get("model").or_else(|| row.get("name"))
-        } else {
-            row.get("id")
-        };
-        let model_id = raw_id.and_then(Value::as_str)?.trim().to_string();
-        if model_id.is_empty() || model_id.len() > 512 || !seen.insert(model_id.clone()) {
-            return None;
-        }
-        let size_bytes = if provider == "ollama" {
-            row.get("size").and_then(Value::as_u64)
-        } else {
-            None
-        };
-        Some(LocalRuntimeModel { model_id, size_bytes })
-    }).collect()
-}
-
-#[tauri::command]
-async fn discover_local_runtimes() -> Result<Vec<LocalRuntimeStatus>, String> {
-    let client = Client::builder().timeout(Duration::from_millis(1400))
-        .build().map_err(|error| format!("Could not prepare local runtime discovery: {error}"))?;
-    let specs = [
-        ("ollama", "Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags"),
-        ("lm-studio", "LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models"),
-    ];
-    let mut discovered = Vec::with_capacity(specs.len());
-    for (provider, display_name, base_url, models_url) in specs {
-        let status = match client.get(models_url).send().await {
-            Ok(response) if response.status().is_success() => {
-                match response.json::<Value>().await {
-                    Ok(payload) => {
-                        let models = parse_external_runtime_models(provider, &payload);
-                        let description = if models.is_empty() {
-                            "Server is reachable, but it did not return any model entries.".to_string()
-                        } else {
-                            format!("Connected · {} model(s) reported by the local server.", models.len())
-                        };
-                        LocalRuntimeStatus {
-                            provider: provider.into(),
-                            display_name: display_name.into(),
-                            base_url: base_url.into(),
-                            available: true,
-                            status: description,
-                            models,
-                        }
-                    }
-                    Err(error) => LocalRuntimeStatus {
-                        provider: provider.into(),
-                        display_name: display_name.into(),
-                        base_url: base_url.into(),
-                        available: false,
-                        status: format!("Server responded with unreadable model metadata: {error}"),
-                        models: Vec::new(),
-                    }
-                }
-            }
-            Ok(response) => LocalRuntimeStatus {
-                provider: provider.into(),
-                display_name: display_name.into(),
-                base_url: base_url.into(),
-                available: false,
-                status: format!("Local server returned HTTP {}.", response.status()),
-                models: Vec::new(),
-            },
-            Err(_) => LocalRuntimeStatus {
-                provider: provider.into(),
-                display_name: display_name.into(),
-                base_url: base_url.into(),
-                available: false,
-                status: "Not running or not reachable on this device. Start its local API server and retry.".into(),
-                models: Vec::new(),
-            }
-        };
-        discovered.push(status);
-    }
-    Ok(discovered)
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2463,45 +2348,6 @@ Shared Memory: 8,136 MB
         assert_eq!(devices[0].shared_memory_bytes, Some(7 * 1024 * 1024 * 1024));
     }
 
-
-    #[test]
-    fn ollama_model_list_parsing_uses_real_model_ids_and_sizes() {
-        let payload = serde_json::json!({
-            "models": [
-                {"name":"qwen3:8b", "model":"qwen3:8b", "size": 5_100_000_000u64},
-                {"name":"llama3.2:latest", "size": 2_000_000_000},
-                {"name":"qwen3:8b", "size": 5_100_000_000u64}
-            ]
-        });
-        let models = parse_external_runtime_models("ollama", &payload);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].model_id, "qwen3:8b");
-        assert_eq!(models[0].size_bytes, Some(5_100_000_000u64));
-        assert_eq!(models[1].model_id, "llama3.2:latest");
-    }
-
-    #[test]
-    fn lm_studio_model_list_parsing_uses_openai_model_ids() {
-        let payload = serde_json::json!({
-            "data": [
-                {"id":"qwen/qwen3-8b-instruct", "object":"model"},
-                {"id":"mistral/ministral-8b", "object":"model"}
-            ]
-        });
-        let models = parse_external_runtime_models("lm-studio", &payload);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].model_id, "qwen/qwen3-8b-instruct");
-        assert_eq!(models[0].size_bytes, None);
-    }
-
-    #[test]
-    fn external_runtime_endpoints_are_loopback_only() {
-        let (_, ollama_url, _) = external_runtime_spec("ollama").unwrap();
-        let (_, lm_studio_url, _) = external_runtime_spec("lm-studio").unwrap();
-        assert!(ollama_url.starts_with("http://127.0.0.1:"));
-        assert!(lm_studio_url.starts_with("http://127.0.0.1:"));
-        assert!(external_runtime_spec("remote").is_err());
-    }
 
     #[test]
     fn gguf_header_validation_accepts_only_the_real_magic_prefix() {
