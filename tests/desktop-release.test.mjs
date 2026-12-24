@@ -86,7 +86,8 @@ test('seven platform installer builds compile the embedded runtime and do not bu
   assert.match(workflow, /ilammy\/msvc-dev-cmd@v1/);
   assert.match(workflow, /Install verified Vulkan SDK for Windows x64/);
   assert.match(workflow, /glslc/);
-  assert.match(cargo, /tauri-plugin-llama-crab = "=0\.1\.8"/);
+  assert.ok(cargo.includes('vendor/tauri-plugin-llama-crab'));
+  assert.ok(cargo.includes('version = "=0.1.8"'));
   assert.match(rust, /tauri_plugin_llama_crab::init\(\)/);
   assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
   assert.doesNotMatch(rust, /llama-server|TcpListener::bind|process_chat_sse_line/);
