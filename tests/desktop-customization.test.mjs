@@ -26,9 +26,9 @@ test('Computer Use master enable and Browser/Desktop scopes are opt-in settings 
   assert.ok(frontend.includes('id="cu-enable-panel" data-pref="computerUse.allowWhenAvailable"'));
   assert.ok(frontend.includes('data-pref="computerUse.browserScope"'));
   assert.ok(frontend.includes('data-pref="computerUse.desktopScope"'));
-  assert.ok(frontend.includes('computerUseCapabilities: { browserAdapter: false, desktopAdapter: false }'));
-  assert.ok(frontend.includes('Start browser session</button>'));
-  assert.ok(frontend.includes('Start desktop session</button>'));
+  assert.ok(frontend.includes('computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }'));
+  assert.ok(frontend.includes('Start isolated browser</button>'));
+  assert.ok(frontend.includes('Desktop adapter unavailable</button>'));
 });
 
 test('global interface scale affects the full desktop surface once and settings editor remains responsive', () => {
