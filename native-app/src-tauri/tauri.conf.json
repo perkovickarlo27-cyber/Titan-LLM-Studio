@@ -31,9 +31,6 @@
     "category": "DeveloperTool",
     "shortDescription": "Local AI desktop studio",
     "longDescription": "Titan LLM Studio is a native desktop workspace for local GGUF models, projects and permission-based AI tools.",
-    "resources": [
-      "resources/*"
-    ],
     "windows": {
       "nsis": {
         "displayLanguageSelector": false,
