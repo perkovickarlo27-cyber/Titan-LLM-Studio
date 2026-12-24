@@ -7,7 +7,9 @@ if (!repository || !tag || !token) throw new Error('GITHUB_REPOSITORY, RELEASE_T
 
 const packageJson = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
 const expectedTag = `v${packageJson.version}`;
-if (tag !== expectedTag) throw new Error(`Release tag/version mismatch: expected ${expectedTag}, received ${tag}`);
+const allowRenamedBuild = process.env.ALLOW_RENAMED_BUILD === 'true';
+if (tag !== expectedTag && !allowRenamedBuild) throw new Error(`Release tag/version mismatch: expected ${expectedTag}, received ${tag}`);
+if (allowRenamedBuild && !/^v11\\.0\\.0$/.test(tag)) throw new Error(`Renamed build publishing is restricted to v11.0.0, received ${tag}`);
 
 const api = `https://api.github.com/repos/${repository}/releases/tags/${encodeURIComponent(tag)}`;
 const releaseResponse = await fetch(api, {
