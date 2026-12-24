@@ -29,21 +29,14 @@ test('custom model folders cannot target an entire drive or home directory', () 
 });
 
 
-test('Ollama discovery displays the manifest model name rather than the opaque blob hash', () => {
-  assert.match(rust, /model\.display_name = label\.clone\(\)/);
-  assert.match(rust, /format!\("Ollama · \{label\}"\)/);
-  assert.match(rust, /name\.starts_with\("\.local-"\)/);
-});
-
-test('local model discovery covers LM Studio folders, Hugging Face cache and Ollama GGUF blobs', () => {
+test('Titan local model discovery scans supported GGUF folders without external runtime manifests', () => {
   assert.match(rust, /fn scan_local_models/);
+  assert.match(rust, /fn scan_gguf_directory/);
+  assert.match(rust, /verify_gguf_magic/);
   assert.match(rust, /\.lmstudio\/models/);
   assert.match(rust, /\.cache\/lm-studio\/models/);
   assert.match(rust, /\.cache\/huggingface\/hub/);
-  assert.match(rust, /\.ollama\/models\/manifests/);
-  assert.match(rust, /scan_ollama_manifests/);
-  assert.match(rust, /application\/vnd\.ollama\.image\.model/);
-  assert.match(rust, /image\.adapter/);
+  assert.doesNotMatch(rust, /ollama|11434|1234/i);
   assert.match(rust, /fn add_model_search_folder/);
   assert.match(rust, /fn import_discovered_model/);
   assert.match(rust, /local_discovered_models/);
@@ -54,7 +47,6 @@ test('local model discovery covers LM Studio folders, Hugging Face cache and Oll
   assert.match(frontend, /local_model_discover/);
   assert.match(frontend, /local_model_import/);
 });
-
 test('Hugging Face discovery uses public Hub endpoints and does not require provider keys', () => {
   assert.match(rust, /fn hf_search_models/);
   assert.match(rust, /https:\/\/huggingface\.co\/api\/models/);
