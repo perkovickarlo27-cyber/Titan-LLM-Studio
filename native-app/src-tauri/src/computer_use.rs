@@ -560,16 +560,34 @@ fn observe_page(session: &BrowserSession) -> Result<Value, String> {
             !!document.querySelector('input[type="password"],input[autocomplete*="cc-number" i],input[autocomplete*="one-time-code" i]');
           const base = {{ url: location.href, title: (document.title || "").slice(0, 240), sensitive }};
           if (sensitive) return {{ ...base, text: "", elements: [], blockedReason: "This page appears to contain credentials, payment details or account security controls. Page content is not exposed to the model." }};
-          const nodes = Array.from(document.querySelectorAll('a,button,input:not([type="password"]):not([type="hidden"]):not([type="file"]),textarea,select,[role="button"]')).slice(0, {MAX_PAGE_ELEMENTS});
-          nodes.forEach((element, index) => element.setAttribute("data-titan-element-id", String(index)));
-          const elements = nodes.map((element, index) => ({{
-            id: index,
-            tag: element.tagName.toLowerCase(),
-            type: String(element.type || "").toLowerCase(),
-            label: [element.innerText, element.getAttribute("aria-label"), element.title, element.labels?.[0]?.innerText, element.placeholder].filter(Boolean).join(" ").trim().slice(0, 180),
-            href: element.href || "",
-            disabled: !!element.disabled
-          }}));
+          const selector = '{INTERACTIVE_SELECTOR}';
+          const isVisible = e => {{
+            const style = getComputedStyle(e);
+            const rect = e.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 &&
+              rect.top < innerHeight && rect.left < innerWidth &&
+              style.display !== 'none' && style.visibility !== 'hidden' &&
+              e.getAttribute('aria-hidden') !== 'true' && e.getAttribute('aria-disabled') !== 'true';
+          }};
+          const nodes = Array.from(document.querySelectorAll(selector)).filter(isVisible).slice(0, {MAX_PAGE_ELEMENTS});
+          const elements = nodes.map((element, index) => {{
+            const type = String(element.type || "").toLowerCase();
+            const label = [element.innerText, element.getAttribute("aria-label"), element.title, element.name, element.labels?.[0]?.innerText, element.placeholder].filter(Boolean).join(" ").trim().slice(0, 180);
+            const href = String(element.href || "");
+            const formAction = String(element.formAction || element.form?.action || "");
+            const fingerprint = JSON.stringify([element.tagName.toLowerCase(), type, label, href, formAction, !!element.disabled, !!element.readOnly]);
+            return {{
+              id: index,
+              tag: element.tagName.toLowerCase(),
+              type,
+              label,
+              href,
+              formAction,
+              disabled: !!element.disabled,
+              readOnly: !!element.readOnly,
+              fingerprint
+            }};
+          }});
           return {{ ...base, text: (document.body?.innerText || "").slice(0, {MAX_PAGE_TEXT}), elements }};
         }})()"#
     );
