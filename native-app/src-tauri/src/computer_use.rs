@@ -18,6 +18,7 @@ const MAX_BROWSER_STEPS: u32 = 40;
 const MAX_BROWSER_REPEATS: u8 = 2;
 const MAX_PAGE_TEXT: usize = 12_000;
 const MAX_PAGE_ELEMENTS: usize = 100;
+const INTERACTIVE_SELECTOR: &str = "a,button,input:not([type=\"password\"]):not([type=\"hidden\"]):not([type=\"file\"]),textarea,select,[role=\"button\"]";
 const MAX_WS_MESSAGE: usize = 8 * 1024 * 1024;
 
 struct BrowserSession {
@@ -214,33 +215,50 @@ pub fn browser_navigate(url: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn browser_click(element_id: u32, approved: bool) -> Result<Value, String> {
+pub fn browser_click(element_id: u32, fingerprint: String, approved: bool) -> Result<Value, String> {
     if element_id >= MAX_PAGE_ELEMENTS as u32 {
         return Err("The requested page element is outside the observed element range. Observe the page again.".to_string());
+    }
+    if fingerprint.len() > 2_000 {
+        return Err("The observed element fingerprint is invalid. Observe the page again.".to_string());
     }
     let mut guard = session_store().lock().map_err(|_| "Browser session state is unavailable.".to_string())?;
     let session = guard.as_mut().ok_or_else(|| "Start the isolated Titan browser before clicking.".to_string())?;
     ensure_browser_ready(session)?;
     record_action(session, &format!("click:{element_id}"))?;
+    let expected_fingerprint = serde_json::to_string(&fingerprint).map_err(|e| e.to_string())?;
     let expression = format!(
         r#"(() => {{
-          const e = document.querySelector('[data-titan-element-id="{element_id}"]');
-          if (!e) return {{ blocked: true, reason: "The observed element is no longer present. Observe the page again." }};
+          const selector = '{INTERACTIVE_SELECTOR}';
+          const isVisible = e => {{
+            const style = getComputedStyle(e);
+            const rect = e.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 &&
+              rect.top < innerHeight && rect.left < innerWidth &&
+              style.display !== 'none' && style.visibility !== 'hidden' &&
+              e.getAttribute('aria-hidden') !== 'true' && e.getAttribute('aria-disabled') !== 'true';
+          }};
+          const nodes = Array.from(document.querySelectorAll(selector)).filter(isVisible).slice(0, {MAX_PAGE_ELEMENTS});
+          const e = nodes[{element_id}];
+          if (!e) return {{ blocked: true, reason: "The observed element is no longer visible. Observe the page again." }};
           const type = String(e.type || "").toLowerCase();
-          const label = [e.innerText, e.getAttribute("aria-label"), e.title, e.name, e.placeholder].filter(Boolean).join(" ").slice(0, 240);
+          const label = [e.innerText, e.getAttribute("aria-label"), e.title, e.name, e.labels?.[0]?.innerText, e.placeholder].filter(Boolean).join(" ").trim().slice(0, 180);
           const href = String(e.href || "");
-          const formAction = String(e.form?.action || "");
+          const formAction = String(e.formAction || e.form?.action || "");
+          const currentFingerprint = JSON.stringify([e.tagName.toLowerCase(), type, label, href, formAction, !!e.disabled, !!e.readOnly]);
+          if (currentFingerprint !== {expected_fingerprint}) return {{ stale: true, reason: "The page changed after observation. Observe the page again before clicking." }};
           const sensitive = type === "password" || type === "file" || /password|passcode|secret|token|api.?key|card|cvv|bank|otp|verification code|social security/i.test(label);
           if (sensitive) return {{ blocked: true, reason: "Sensitive credential, payment or file controls are never automated." }};
+          if (e.disabled || e.readOnly) return {{ blocked: true, reason: "The observed control is disabled or read-only." }};
           const risk = /\b(send|submit|publish|post|buy|purchase|pay|checkout|order|delete|remove|install|uninstall|transfer|withdraw|subscribe|confirm|save changes|sign out|log out|share|invite|reset password|change password)\b/i.test(label + " " + href + " " + formAction) || type === "submit";
-          if (risk && !{approved}) return {{ approvalRequired: true, label, href, reason: "This action may send, publish, purchase, delete, install or change account data." }};
+          if (risk && !{approved}) return {{ approvalRequired: true, label, href, formAction, reason: "This action may send, publish, purchase, delete, install or change account data." }};
           e.click();
-          return {{ clicked: true, label, href, type }};
+          return {{ clicked: true, label, href, formAction, type }};
         }})()"#
     );
     let result = evaluate(session, &expression)?;
-    if result["blocked"].as_bool() == Some(true) {
-        return Err(result["reason"].as_str().unwrap_or("This control is blocked.").to_string());
+    if result["blocked"].as_bool() == Some(true) || result["stale"].as_bool() == Some(true) {
+        return Err(result["reason"].as_str().unwrap_or("This control is blocked or stale.").to_string());
     }
     if result["approvalRequired"].as_bool() == Some(true) {
         return Ok(json!({
@@ -248,7 +266,8 @@ pub fn browser_click(element_id: u32, approved: bool) -> Result<Value, String> {
             "approvalRequired": true,
             "message": result["reason"],
             "label": result["label"],
-            "url": result["href"]
+            "url": result["href"],
+            "formAction": result["formAction"]
         }));
     }
     if result["clicked"].as_bool() != Some(true) {
@@ -261,6 +280,7 @@ pub fn browser_click(element_id: u32, approved: bool) -> Result<Value, String> {
         "action": "click",
         "label": result["label"],
         "targetUrl": result["href"],
+        "formAction": result["formAction"],
         "verification": {
             "pageObservedAgain": true,
             "url": observation["url"],
@@ -272,24 +292,52 @@ pub fn browser_click(element_id: u32, approved: bool) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn browser_fill(element_id: u32, value: String) -> Result<Value, String> {
+pub fn browser_fill(element_id: u32, fingerprint: String, value: String) -> Result<Value, String> {
     if element_id >= MAX_PAGE_ELEMENTS as u32 {
         return Err("The requested page field is outside the observed element range. Observe the page again.".to_string());
     }
+    if fingerprint.len() > 2_000 {
+        return Err("The observed field fingerprint is invalid. Observe the page again.".to_string());
+    }
     if value.len() > 2_000 {
         return Err("Text entry is limited to 2,000 bytes per action.".to_string());
+    }
+    let lowered = value.to_lowercase();
+    let looks_secret = lowered.starts_with("sk-") ||
+        lowered.starts_with("ghp_") || lowered.starts_with("gho_") ||
+        lowered.starts_with("ghu_") || lowered.starts_with("ghs_") ||
+        lowered.starts_with("ghr_") || lowered.starts_with("bearer ") ||
+        lowered.contains("-----begin ") ||
+        (value.starts_with("AKIA") && value.len() >= 20);
+    if looks_secret {
+        return Err("Text resembling a private key, API token or bearer credential is blocked from browser entry.".to_string());
     }
     let mut guard = session_store().lock().map_err(|_| "Browser session state is unavailable.".to_string())?;
     let session = guard.as_mut().ok_or_else(|| "Start the isolated Titan browser before filling a field.".to_string())?;
     ensure_browser_ready(session)?;
     record_action(session, &format!("fill:{element_id}"))?;
     let encoded_value = serde_json::to_string(&value).map_err(|e| e.to_string())?;
+    let expected_fingerprint = serde_json::to_string(&fingerprint).map_err(|e| e.to_string())?;
     let expression = format!(
         r#"(() => {{
-          const e = document.querySelector('[data-titan-element-id="{element_id}"]');
-          if (!e) return {{ blocked: true, reason: "The observed field is no longer present. Observe the page again." }};
+          const selector = '{INTERACTIVE_SELECTOR}';
+          const isVisible = e => {{
+            const style = getComputedStyle(e);
+            const rect = e.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 &&
+              rect.top < innerHeight && rect.left < innerWidth &&
+              style.display !== 'none' && style.visibility !== 'hidden' &&
+              e.getAttribute('aria-hidden') !== 'true' && e.getAttribute('aria-disabled') !== 'true';
+          }};
+          const nodes = Array.from(document.querySelectorAll(selector)).filter(isVisible).slice(0, {MAX_PAGE_ELEMENTS});
+          const e = nodes[{element_id}];
+          if (!e) return {{ blocked: true, reason: "The observed field is no longer visible. Observe the page again." }};
           const type = String(e.type || "").toLowerCase();
-          const label = [e.getAttribute("aria-label"), e.name, e.placeholder, e.labels?.[0]?.innerText].filter(Boolean).join(" ").slice(0, 240);
+          const label = [e.innerText, e.getAttribute("aria-label"), e.title, e.name, e.labels?.[0]?.innerText, e.placeholder].filter(Boolean).join(" ").trim().slice(0, 180);
+          const href = String(e.href || "");
+          const formAction = String(e.formAction || e.form?.action || "");
+          const currentFingerprint = JSON.stringify([e.tagName.toLowerCase(), type, label, href, formAction, !!e.disabled, !!e.readOnly]);
+          if (currentFingerprint !== {expected_fingerprint}) return {{ stale: true, reason: "The page changed after observation. Observe the page again before filling this field." }};
           if (["password", "file", "hidden"].includes(type) || /password|passcode|secret|token|api.?key|card|cvv|bank|otp|verification code|social security/i.test(label)) {{
             return {{ blocked: true, reason: "Sensitive credential, payment and file fields are never filled by Titan." }};
           }}
@@ -304,8 +352,8 @@ pub fn browser_fill(element_id: u32, value: String) -> Result<Value, String> {
         }})()"#
     );
     let result = evaluate(session, &expression)?;
-    if result["blocked"].as_bool() == Some(true) {
-        return Err(result["reason"].as_str().unwrap_or("This field is blocked.").to_string());
+    if result["blocked"].as_bool() == Some(true) || result["stale"].as_bool() == Some(true) {
+        return Err(result["reason"].as_str().unwrap_or("This field is blocked or stale.").to_string());
     }
     if result["filled"].as_bool() != Some(true) {
         return Err("The browser did not verify the text field update.".to_string());
