@@ -12,7 +12,7 @@ test('desktop navigation exposes the core Titan workspaces with bundled PNG icon
   assert.match(frontend, /function icon\(name, className/);
   assert.match(frontend, /\/assets\/icons\/home\.png/);
   assert.match(frontend, /\/assets\/icons\/models\.png/);
-  assert.doesNotMatch(frontend, /<svg\\b|<path d=/);
+  assert.doesNotMatch(frontend, /<svg\b|<path d=/);
   assert.doesNotMatch(frontend, /nav-glyph/);
 });
 
