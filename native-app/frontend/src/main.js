@@ -250,13 +250,18 @@ function renderShell(){
     </div>
   </section>
 <section class="view" id="view-tools">
-    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
+    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Search the real capabilities Titan can use. File writes stay inside your selected workspace and require approval.</p></div>
+    <div class="tool-search-bar"><input id="tool-search" type="search" placeholder="Search tools and capabilities…" aria-label="Search agent tools"><span>FILTER TOOLS</span></div>
+    <p class="tool-search-empty" id="tool-search-empty" hidden>No matching tools. Try another keyword.</p>
     <div class="tool-catalog" id="tool-catalog">
       <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Review proposed contents side by side, approve the exact hash-bound change and retain backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
       <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU device inventory and the actual inference-backend status.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Hugging Face model discovery</b><p>Search public GGUF repositories and inspect their real model files without an API key.</p></div><span class="tool-state">PUBLIC HUB</span></article>
       <article class="tool-row"><div><b>Local memory</b><p>Save and retrieve facts in Titan's local application profile.</p></div><span class="tool-state">AVAILABLE</span></article>
+      <article class="tool-row"><div><b>Local GGUF inference</b><p>Load and run a model directly inside Titan using its embedded llama.cpp engine. No separate llama-server or local HTTP port.</p></div><span class="tool-state">IN-PROCESS</span></article>
+      <article class="tool-row"><div><b>Isolated Browser Use</b><p>Navigate and inspect pages in a separate browser profile. Scope and sensitive actions are permission-gated.</p></div><span class="tool-state">PERMISSION-GATED</span></article>
+      <article class="tool-row"><div><b>Local inference benchmarks</b><p>Measure time-to-first-token, latency and generation throughput on the active model.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>General-purpose terminal</b><p>Not exposed to the model. Titan does not run arbitrary shell commands.</p></div><span class="tool-state">DISABLED</span></article>
     </div>
   </section>
@@ -758,6 +763,84 @@ function bindDesktopControls(){
   $('computer-browser-resume')?.addEventListener('click',resumeComputerBrowser);
   $('computer-browser-stop')?.addEventListener('click',stopComputerBrowser);
   $('computer-stop-all')?.addEventListener('click',stopMessage);
+  bindAgentToolSearch();
+  installCommandPalette();
+}
+function bindAgentToolSearch(){
+  const input=$('tool-search');
+  const empty=$('tool-search-empty');
+  const rows=[...document.querySelectorAll('#tool-catalog .tool-row')];
+  if(!input)return;
+  const filter=()=>{
+    const query=input.value.trim().toLocaleLowerCase();
+    let visible=0;
+    for(const row of rows){
+      const match=!query||row.textContent.toLocaleLowerCase().includes(query);
+      row.hidden=!match;
+      if(match)visible++;
+    }
+    if(empty)empty.hidden=visible>0;
+  };
+  input.addEventListener('input',filter);
+}
+function installCommandPalette(){
+  if($('command-palette'))return;
+  const commands=[
+    {id:'home',label:'Overview',detail:'Dashboard and local device status',keys:'home dashboard',run:()=>showView('home')},
+    {id:'chat',label:'Agent chat',detail:'Open the local AI workspace',keys:'chat conversation',run:()=>showView('chat')},
+    {id:'models',label:'Model library',detail:'Installed models and Hugging Face discovery',keys:'model gguf install',run:()=>showView('models')},
+    {id:'project',label:'Projects and files',detail:'Open a selected project workspace',keys:'project files folder',run:()=>showView('project')},
+    {id:'tools',label:'Agent tools',detail:'Search the tools Titan can actually use',keys:'agent capabilities',run:()=>showView('tools')},
+    {id:'computer',label:'Computer Use',detail:'Permissioned isolated browser automation',keys:'browser computer automation',run:()=>showView('computer')},
+    {id:'memory',label:'Titan memory',detail:'Local saved context',keys:'memory notes',run:()=>showView('memory')},
+    {id:'benchmarks',label:'Benchmarks',detail:'Measure local inference performance',keys:'speed tokens ttft',run:()=>showView('benchmarks')},
+    {id:'settings',label:'Settings',detail:'Appearance, model and agent preferences',keys:'preferences theme settings',run:()=>showView('settings')},
+    {id:'open-models',label:'Discover a model',detail:'Open Hugging Face model discovery',keys:'huggingface download',run:()=>{showView('models');showModelTab('discover');}},
+    {id:'open-project',label:'Open project folder',detail:'Choose a workspace folder',keys:'open folder repository',run:()=>{showView('project');openProject();}},
+  ];
+  const dialog=document.createElement('dialog');
+  dialog.id='command-palette';
+  dialog.className='command-palette';
+  dialog.setAttribute('aria-labelledby','command-palette-title');
+  dialog.innerHTML='<div class="command-palette-head"><div><span class="eyebrow">TITAN QUICK OPEN</span><h2 id="command-palette-title">Where to?</h2></div><kbd>ESC</kbd></div><input id="command-palette-search" type="search" placeholder="Search pages and actions…" autocomplete="off" aria-label="Search commands"><div class="command-palette-list" id="command-palette-list" role="listbox"></div><div class="command-palette-foot"><span>Navigate instantly</span><span><kbd>CTRL</kbd> + <kbd>K</kbd></span></div>';
+  document.body.append(dialog);
+  const list=$('command-palette-list');
+  const search=$('command-palette-search');
+  const render=()=>{
+    const query=search.value.trim().toLocaleLowerCase();
+    const matches=commands.filter(item=>(item.label+' '+item.detail+' '+item.keys).toLocaleLowerCase().includes(query));
+    list.innerHTML=matches.length?matches.map(item=>'<button type="button" class="command-option" role="option" data-command="'+item.id+'"><span><b>'+item.label+'</b><small>'+item.detail+'</small></span><kbd>↵</kbd></button>').join(''):'<p class="command-empty">No matching page or action.</p>';
+  };
+  render();
+  search.addEventListener('input',render);
+  list.addEventListener('click',event=>{
+    const button=event.target.closest('[data-command]');
+    if(!button)return;
+    const command=commands.find(item=>item.id===button.dataset.command);
+    if(!command)return;
+    dialog.close();
+    command.run();
+  });
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+  const open=()=>{
+    if(!dialog.open)dialog.showModal();
+    search.value='';
+    render();
+    search.focus();
+  };
+  const trigger=document.createElement('button');
+  trigger.type='button';
+  trigger.className='quick-open-button';
+  trigger.innerHTML='<span>Quick open</span><kbd>CTRL K</kbd>';
+  trigger.setAttribute('aria-label','Open Titan quick navigation');
+  trigger.addEventListener('click',open);
+  document.querySelector('.top-actions')?.prepend(trigger);
+  document.addEventListener('keydown',event=>{
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+      event.preventDefault();
+      open();
+    }
+  });
 }
 function showSettingsTab(tab){
   document.querySelectorAll('[data-settings-tab]').forEach(button=>{
@@ -1984,12 +2067,6 @@ function saveMemory(e){e.preventDefault();const fact=$('memory-input').value.tri
 
 async function init(){
   renderShell();
-  await listen('titan-generation-chunk',event=>{
-    const payload=event.payload||{};
-    if(!state.busy||payload.generationId!==state.currentGenerationId||typeof payload.content!=='string')return;
-    state.streamingText+=payload.content;
-    scheduleStreamingMessageRender();
-  });
   applyTheme(localStorage.getItem('titan-theme')||'light');
   applyDesktopPreferences();
   try{
