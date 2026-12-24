@@ -316,9 +316,9 @@ test('public Hugging Face model cards are read through a real anonymous README e
 test('Titan exposes the exact number of native agent tools including Hugging Face model cards', () => {
   const toolsBlock = frontend.match(/const TOOL_DEFS = \[([\s\S]*?)\]\.map/);
   assert.ok(toolsBlock);
-  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 18);
+  assert.equal((toolsBlock[1].match(/^\s*\['[a-z_]+',/gm)||[]).length, 30);
   assert.match(toolsBlock[1], /\['project_run_task',/);
-  assert.match(frontend, /id="tools-toggle"[\s\S]*?<span class="tool-count">18<\/span>/);
+  assert.match(frontend, /id="tools-toggle"[\s\S]*?<span class="tool-count">30<\/span>/);
 });
 
 
@@ -389,4 +389,11 @@ test('GPU full offload is selected through a VRAM safety estimator, never a UI m
   assert.match(frontend, /gpuLayers:gpuDecision\.gpuLayers/);
   assert.match(frontend, /updateGpuBackendNote\(\)/);
   assert.doesNotMatch(frontend, /return \(available\?999:0\)/);
+});
+
+
+test('startup never binds the removed Settings theme control and uses the top-bar theme toggle', () => {
+  assert.doesNotMatch(frontend, /id="settings-theme-toggle"/);
+  assert.doesNotMatch(frontend, /\$\(['"]settings-theme-toggle['"]\)\.addEventListener/);
+  assert.match(frontend, /\$\('theme-toggle'\)\.addEventListener\('click',toggleTheme\)/);
 });

@@ -26,9 +26,9 @@ test('Computer Use master enable and Browser/Desktop scopes are opt-in settings 
   assert.ok(frontend.includes('id="cu-enable-panel" data-pref="computerUse.allowWhenAvailable"'));
   assert.ok(frontend.includes('data-pref="computerUse.browserScope"'));
   assert.ok(frontend.includes('data-pref="computerUse.desktopScope"'));
-  assert.ok(frontend.includes('computerUseCapabilities: { browserAdapter: false, desktopAdapter: false }'));
-  assert.ok(frontend.includes('Start browser session</button>'));
-  assert.ok(frontend.includes('Start desktop session</button>'));
+  assert.ok(frontend.includes('computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }'));
+  assert.ok(frontend.includes('Start isolated browser</button>'));
+  assert.ok(frontend.includes('Desktop adapter unavailable</button>'));
 });
 
 test('global interface scale affects the full desktop surface once and settings editor remains responsive', () => {
@@ -36,4 +36,13 @@ test('global interface scale affects the full desktop surface once and settings 
   assert.ok(styles.includes('body{zoom:var(--ui-scale,1)}'));
   assert.ok(styles.includes('.setting-row-stack textarea{width:100%'));
   assert.ok(styles.includes('@media(max-width:640px)'));
+});
+
+
+test('browser domain allowlist is persisted as a bounded user preference', () => {
+  const normalized = normalizeDesktopPreferences({ computerUse: { allowedDomains: 'blender.org, github.com' } });
+  assert.equal(normalized.computerUse.allowedDomains, 'blender.org, github.com');
+  const bounded = normalizeDesktopPreferences({ computerUse: { allowedDomains: 'x'.repeat(2000) } });
+  assert.equal(bounded.computerUse.allowedDomains.length, 1000);
+  assert.equal(normalizeDesktopPreferences({}).computerUse.allowedDomains, '*');
 });

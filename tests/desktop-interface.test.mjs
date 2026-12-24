@@ -14,12 +14,12 @@ test('desktop navigation exposes the core Titan workspaces with real SVG icons',
   assert.doesNotMatch(frontend, /nav-glyph/);
 });
 
-test('Computer Use is a distinct workspace and remains unavailable without a real adapter', () => {
+test('Computer Use exposes a real consent-gated browser adapter while Desktop and vision stay unavailable', () => {
   assert.match(frontend, /id="view-computer"/);
   assert.match(frontend, /id="computer-status-title"/);
-  assert.match(frontend, /Start browser session[\s\S]*?disabled/);
-  assert.match(frontend, /Start desktop session[\s\S]*?disabled/);
-  assert.match(frontend, /computerUseCapabilities: \{ browserAdapter: false, desktopAdapter: false \}/);
+  assert.match(frontend, /Start isolated browser[\s\S]*?disabled/);
+  assert.match(frontend, /Desktop adapter unavailable[\s\S]*?disabled/);
+  assert.match(frontend, /computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }/);
   assert.match(frontend, /getComputerUseReadiness\(state\.preferences,state\.computerUseCapabilities\)/);
 });
 
@@ -27,7 +27,7 @@ test('settings expose persistent layout, appearance, agent and Computer Use cont
   for (const preference of [
     'appearance.theme','appearance.density','appearance.scale','appearance.sidebar','appearance.chatWidth','appearance.motion',
     'startup.showIntro','startup.restoreLastModel','agent.effort','agent.maxPasses','agent.responseDetail','agent.planBeforeActions',
-    'computerUse.allowWhenAvailable','computerUse.browserScope','computerUse.desktopScope','computerUse.showPreview','computerUse.retainSessionHistory'
+    'computerUse.allowWhenAvailable','computerUse.browserScope','computerUse.desktopScope','computerUse.showPreview','computerUse.retainSessionHistory','computerUse.allowedDomains'
   ]) assert.ok(frontend.includes('data-pref="' + preference + '"'), 'missing ' + preference);
   assert.match(frontend, /function showSettingsTab/);
   assert.match(frontend, /function applyDesktopPreferences/);

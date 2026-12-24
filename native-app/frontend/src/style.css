@@ -1287,3 +1287,22 @@ body[data-theme="dark"] .project-review-actions .button.secondary{background:#30
 .backup-not-restorable{color:var(--muted);font-size:10px}
 .project-backups-panel[hidden]{display:none}
 @media(max-width:680px){.project-backups-head{align-items:flex-start;flex-direction:column}.project-backup-row{align-items:flex-start;flex-direction:column}.project-backup-action{width:100%;justify-content:flex-end}}
+
+
+/* Computer Use — isolated browser workspace */
+.computer-browser-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line)}
+.computer-browser-toolbar input{flex:1 1 280px;min-width:180px;min-height:42px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);padding:0 13px;font:inherit}
+.computer-browser-toolbar button{min-height:40px}
+.computer-observation-frame{display:grid;gap:12px;min-height:190px;max-height:520px;overflow:auto;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.computer-observation-frame>b{font-size:13px;color:var(--ink)}
+#computer-browser-page{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-soft);font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+.computer-browser-elements{border-top:1px solid var(--line);padding-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font:11px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+#computer-action-timeline,.computer-downloads{display:grid;gap:8px}
+.computer-action-row,.computer-download-row{display:grid;grid-template-columns:82px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.computer-action-row time,.computer-download-row>span{color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.computer-action-row>b,.computer-download-row>b{min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:11px;font-weight:600}
+.computer-action-row>span{color:var(--muted);font-size:9px;letter-spacing:.08em}
+.computer-action-row>span.complete{color:var(--ink)}
+.computer-action-row>span.blocked,.computer-action-row>span.cancelled{color:var(--muted);text-decoration:underline}
+#computer-browser-elements:empty,#computer-action-timeline:empty{display:none}
+@media(max-width:640px){.computer-browser-toolbar{align-items:stretch}.computer-browser-toolbar input{flex-basis:100%;width:100%}.computer-browser-toolbar button{flex:1 1 auto}.computer-action-row,.computer-download-row{grid-template-columns:1fr auto}.computer-action-row time{grid-column:1/-1}}
