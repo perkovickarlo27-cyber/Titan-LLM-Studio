@@ -316,7 +316,7 @@ function playDesktopBrandIntro(replay=false){
     document.body.append(splash);
     $('intro-skip')?.addEventListener('click',()=>dismissIntro('chat'));
   }
-  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches||!state.preferences.appearance.motion;
   splash.classList.remove('is-leaving');
   document.body.classList.add('titan-intro-playing');
   window.setTimeout(()=>{
@@ -333,7 +333,8 @@ function dismissIntro(destination='home'){
   localStorage.setItem('titan-intro-seen','true');
   if(intro){
     intro.classList.add('is-leaving');
-    window.setTimeout(()=>intro.remove(),240);
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches||!state.preferences.appearance.motion;
+    window.setTimeout(()=>intro.remove(),reducedMotion?0:620);
   }
   document.body.classList.remove('titan-intro-playing');
   showView(destination);
