@@ -126,7 +126,7 @@ pub fn browser_start() -> Result<BrowserSessionInfo, String> {
         .arg("--disable-features=Translate")
         .arg("--remote-debugging-address=127.0.0.1")
         .arg(format!("--remote-debugging-port={port}"))
-        .arg("--remote-allow-origins=*")
+        .arg("--remote-allow-origins=http://127.0.0.1")
         .arg(format!("--user-data-dir={}", profile_dir.display()))
         .arg("--new-window")
         .arg("about:blank")
