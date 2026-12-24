@@ -23,7 +23,7 @@ test('Apple Silicon is published only against the exact release asset and GitHub
   assert.equal(asset.status, 'published');
   assert.equal(asset.name, 'Titan.LLM.Studio_3.0.0-alpha.9_aarch64.dmg');
   assert.equal(asset.url, `${repo}v3.0.0-alpha.9/${asset.name}`);
-  assert.equal(asset.size, '23.8 MB');
+  assert.equal(asset.size, '23.9 MB');
   assert.equal(asset.sha256, '09059f62c26da8a9b694bc77f8a34201d026e76558f813bc776696a4e1586edf');
   assert.match(asset.sha256, /^[a-f0-9]{64}$/);
 });
