@@ -27,7 +27,7 @@ test('settings expose persistent layout, appearance, agent and Computer Use cont
   for (const preference of [
     'appearance.theme','appearance.density','appearance.scale','appearance.sidebar','appearance.chatWidth','appearance.motion',
     'startup.showIntro','startup.restoreLastModel','agent.effort','agent.maxPasses','agent.responseDetail','agent.planBeforeActions',
-    'computerUse.allowWhenAvailable','computerUse.browserScope','computerUse.desktopScope','computerUse.showPreview','computerUse.retainSessionHistory'
+    'computerUse.allowWhenAvailable','computerUse.browserScope','computerUse.desktopScope','computerUse.showPreview','computerUse.retainSessionHistory','computerUse.allowedDomains'
   ]) assert.ok(frontend.includes('data-pref="' + preference + '"'), 'missing ' + preference);
   assert.match(frontend, /function showSettingsTab/);
   assert.match(frontend, /function applyDesktopPreferences/);
