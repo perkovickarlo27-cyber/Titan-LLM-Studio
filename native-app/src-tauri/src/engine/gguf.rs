@@ -8,7 +8,7 @@ use std::{
 
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 const MAX_METADATA_ENTRIES: u64 = 100_000;
-const MAX_TENSORS: u64 = 1_000_000;
+const MAX_TENSORS: u64 = 65_536;
 const MAX_STRING_BYTES: u64 = 1024 * 1024;
 const MAX_METADATA_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_ARRAY_ITEMS: u64 = 2_000_000;
