@@ -19,6 +19,8 @@ export function validateBrowserNavigationUrl(input) {
 
 
 export function isBrowserHostAllowed(input, rulesInput = '*') {
+  // about:blank is the private initial tab created by Titan, not a network destination.
+  if (typeof input === 'string' && /^about:blank(?:#.*)?$/i.test(input.trim())) return true;
   const checked = validateBrowserNavigationUrl(input);
   if (!checked.ok) return false;
   const hostname = new URL(checked.url).hostname.toLowerCase().replace(/\.$/, '');
