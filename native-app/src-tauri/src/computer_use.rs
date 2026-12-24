@@ -671,7 +671,7 @@ struct LocalWebSocket {
 impl LocalWebSocket {
     fn connect(url: &str) -> Result<Self, String> {
         let parsed = reqwest::Url::parse(url).map_err(|e| format!("Invalid local browser socket URL: {e}"))?;
-        if parsed.scheme() != "ws" || parsed.host_str() != Some("127.0.0.1") {
+        if parsed.scheme() != "ws" || !matches!(parsed.host_str(), Some("127.0.0.1" | "localhost")) {
             return Err("Titan only connects to the isolated browser over its loopback WebSocket.".to_string());
         }
         let port = parsed.port().ok_or_else(|| "Browser DevTools socket has no port.".to_string())?;
