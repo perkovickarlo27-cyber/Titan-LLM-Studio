@@ -23,10 +23,9 @@ test('inference is embedded in the Tauri process, with no llama-server executabl
   assert.match(frontend, /embeddedRuntime\.load\(/);
   assert.match(frontend, /embeddedRuntime\.unload\(/);
   assert.match(frontend, /embeddedRuntime\.chat\(/);
-  assert.match(embedded, /plugin:llama-crab\\|load_model/);
-  assert.match(embedded, /plugin:llama-crab\\|unload_model/);
-  assert.match(embedded, /plugin:llama-crab\\|stream_chat_completion/);
-  assert.match(embedded, /plugin:llama-crab\\|cancel/);
+  for (const command of ['plugin:llama-crab|load_model','plugin:llama-crab|unload_model','plugin:llama-crab|stream_chat_completion','plugin:llama-crab|cancel']) {
+    assert.ok(embedded.includes(command), 'missing embedded runtime command: ' + command);
+  }
   assert.doesNotMatch(rust, /llama-server|TcpListener::bind|process_chat_sse_line/);
   assert.match(rust, /fn resolve_model_path\\(/);
   assert.match(rust, /path\\.starts_with\\(&root\\)/);
