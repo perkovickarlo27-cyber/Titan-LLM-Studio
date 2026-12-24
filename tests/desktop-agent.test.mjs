@@ -125,7 +125,7 @@ test('local inference streams tokens through Tauri IPC and reconstructs partial 
   const embedded = await read('../native-app/frontend/src/embedded-runtime.js');
   assert.match(rust, /\.plugin\(tauri_plugin_llama_crab::init\(\)/);
   assert.match(embedded, /new Channel\(\)/);
-  assert.ok(embedded.includes('plugin:llama-crab|stream_chat_completion'));
+  assert.match(embedded, /const PLUGIN = 'plugin:llama-crab'/);\n  assert.match(embedded, /stream_chat_completion/);
   assert.match(embedded, /channel\.onmessage = \(chunk\)/);
   assert.match(embedded, /delta\.tool_calls/);
   assert.match(embedded, /mergeToolCall\(toolCalls, fragment\)/);
@@ -141,7 +141,7 @@ test('the local inference request is cancelled through the embedded plugin reque
   assert.match(frontend, /id="stop-generation"/);
   assert.match(frontend, /new AbortController\(/);
   assert.match(frontend, /state\.nativeAbortController\?\.abort\(\)/);
-  assert.ok(embedded.includes('plugin:llama-crab|cancel'));
+  assert.match(embedded, /PLUGIN\\}\|cancel/);
   assert.match(embedded, /sendCancel = \(\) =>/);
   assert.match(embedded, /signal\?\.addEventListener\('abort'/);
   assert.match(embedded, /requestId/);
