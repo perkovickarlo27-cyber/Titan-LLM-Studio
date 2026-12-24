@@ -58,9 +58,11 @@ test('embedded runtime loads the selected GGUF directly through Tauri plugin IPC
 });
 
 test('streamed text and fragmented function calls are reassembled into the agent response', async () => {
+  const calls = [];
   const runtime = createEmbeddedRuntime({
     Channel: TestChannel,
     invoke: async (command, args) => {
+      calls.push({ command, args });
       if (command.endsWith('|load_model')) return { id: 'titan-local' };
       if (command.endsWith('|stream_chat_completion')) {
         const channel = args.onChunk;
