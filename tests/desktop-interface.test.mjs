@@ -30,7 +30,10 @@ test('settings expose persistent layout and agent preferences while Computer Use
     'computerUse.allowWhenAvailable','computerUse.browserScope','computerUse.desktopScope','computerUse.showPreview','computerUse.retainSessionHistory','computerUse.allowedDomains'
   ]) assert.ok(frontend.includes('data-pref="' + preference + '"'), 'missing ' + preference);
   assert.match(frontend, /id="agent-mode"[\s\S]*?ULTRACODE/);
-  assert.match(frontend, /id="computer-use-quick"[\s\S]*?data-open-computer/);
+  assert.match(frontend, /id="computer-use-quick"[\s\S]*?aria-pressed="false"[\s\S]*?Computer Use OFF/);
+  assert.match(frontend, /function toggleQuickComputerUse\(/);
+  assert.match(frontend, /function renderQuickComputerUseToggle\(/);
+  assert.doesNotMatch(frontend, /data-open-computer/);
   assert.doesNotMatch(frontend, /data-settings-tab="computer"/);
   assert.match(frontend, /id="view-computer"[\s\S]*?data-pref="computerUse\.allowWhenAvailable"/);
   assert.match(frontend, /function showSettingsTab/);
