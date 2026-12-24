@@ -68,6 +68,9 @@ jobs:
           import crypto from 'node:crypto';
 
           const dir = 'release-assets';
+          for (const oldSidecar of fs.readdirSync(dir).filter(name => name.endsWith('.sha256'))) {
+            fs.unlinkSync(path.join(dir, oldSidecar));
+          }
           const files = fs.readdirSync(dir).filter(name => !name.endsWith('.sha256'));
           const expectedSuffixes = [
             '_x86-setup.exe',
