@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEmbeddedRuntime } from '../native-app/frontend/src/embedded-runtime.js';
+import { createEmbeddedRuntime, normalizeChatMessages } from '../native-app/frontend/src/embedded-runtime.js';
 
 class TestChannel {
   onmessage = null;
   send(value) { this.onmessage?.(value); }
 }
+
+test('tool calls and results stay in the conversation history across agent iterations', () => {
+  const normalized = normalizeChatMessages([
+    { role: 'user', content: 'Inspect README.' },
+    {
+      role: 'assistant',
+      content: '',
+      tool_calls: [{
+        id: 'call-42',
+        type: 'function',
+        function: { name: 'project_read_file', arguments: '{"path":"README.md"}' },
+      }],
+    },
+    { role: 'tool', tool_call_id: 'call-42', content: 'README contents' },
+  ]);
+
+  assert.deepEqual(normalized, [
+    { role: 'user', content: 'Inspect README.' },
+    { role: 'assistant', content: '[Tool call call-42] project_read_file\nArguments: {"path":"README.md"}' },
+    { role: 'tool', content: '[Tool result for call-42]\n\nREADME contents' },
+  ]);
+});
 
 test('embedded runtime loads the selected GGUF directly through Tauri plugin IPC', async () => {
   const calls = [];
