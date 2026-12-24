@@ -43,6 +43,7 @@ jobs:
           node --check site/platform-detect.js
           node --check site/download-safety.js
           node --check native-app/frontend/src/main.js
+          node --check native-app/frontend/src/computer-use.js
           node --check native-app/frontend/src/embedded-runtime.js
       - name: Run all regression tests
         run: |
