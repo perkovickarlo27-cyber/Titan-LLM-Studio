@@ -33,7 +33,7 @@ test('desktop preferences persist valid appearance and agent customizations', ()
   const storage = memoryStorage();
   const result = saveDesktopPreferences({
     appearance: { theme: 'dark', density: 'compact', scale: 110, sidebar: 'compact', chatWidth: 'full', motion: false },
-    agent: { effort: 'ultra-code', maxPasses: 32, responseDetail: 'detailed', planBeforeActions: true }
+    agent: { effort: 'high', mode: 'ultra-code', maxPasses: 32, responseDetail: 'detailed', planBeforeActions: true }
   }, storage);
   assert.equal(result.saved, true);
   assert.equal(storage.getItem(PREFERENCES_KEY) !== null, true);
@@ -41,9 +41,16 @@ test('desktop preferences persist valid appearance and agent customizations', ()
   assert.equal(loaded.appearance.theme, 'dark');
   assert.equal(loaded.appearance.scale, 110);
   assert.equal(loaded.appearance.motion, false);
-  assert.equal(loaded.agent.effort, 'ultra-code');
+  assert.equal(loaded.agent.effort, 'high');
+  assert.equal(loaded.agent.mode, 'ultra-code');
   assert.equal(loaded.agent.maxPasses, 32);
   assert.equal(loaded.agent.responseDetail, 'detailed');
+});
+
+test('legacy UltraCode effort migrates into its separate agent mode', () => {
+  const migrated = normalizeDesktopPreferences({ agent: { effort: 'ultra-code' } });
+  assert.equal(migrated.agent.effort, 'medium');
+  assert.equal(migrated.agent.mode, 'ultra-code');
 });
 
 test('invalid or malformed persisted settings are normalized instead of crashing startup', () => {
