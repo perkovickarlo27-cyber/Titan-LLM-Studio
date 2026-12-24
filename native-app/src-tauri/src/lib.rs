@@ -1,6 +1,6 @@
 mod computer_use;
+mod engine;
 use reqwest::{blocking::Client as BlockingClient, Client};
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -8,9 +8,8 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
-    net::TcpListener,
     path::{Component, Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -33,28 +32,16 @@ const SKIP_DIRS: &[&str] = &[".git", "node_modules", "dist", "build", "target", 
 #[derive(Default)]
 struct AppState {
     project_root: Mutex<Option<PathBuf>>,
-    runtime: Mutex<Option<RuntimeProcess>>,
+    runtime: Mutex<Option<LoadedModelState>>,
     model_transfer: Mutex<Option<ModelTransfer>>,
     downloads: Arc<Mutex<HashMap<String, DownloadInfo>>>,
     download_controls: Arc<Mutex<HashMap<String, DownloadControl>>>,
-    generations: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>>,
     local_discovered_models: Mutex<HashMap<String, LocalModelDiscovery>>,
     pending_project_changes: Mutex<HashMap<String, StagedProjectChange>>,
 }
-struct RuntimeProcess {
-    child: Option<Child>,
-    token: Option<String>,
-    base_url: String,
-    model_id: String,
-    backend: String,
-}
-impl Drop for RuntimeProcess {
-    fn drop(&mut self) {
-        if let Some(child) = self.child.as_mut() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
+struct LoadedModelState {
+    model_name: String,
+    inspection: engine::GgufInspection,
 }
 struct ModelTransfer {
     id: String,
@@ -181,6 +168,9 @@ struct RuntimeInfo {
     model_name: String,
     backend: String,
     startup_ms: u128,
+    inference_ready: bool,
+    architecture: Option<String>,
+    tensor_count: u64,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,99 +195,6 @@ fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
     fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     Ok(path)
 }
-fn runtime_binary_named(app: &AppHandle, requested_name: &str) -> Result<PathBuf, String> {
-    if Path::new(requested_name).file_name().and_then(|value| value.to_str()) != Some(requested_name) {
-        return Err("Invalid inference runtime name.".into());
-    }
-    let mut candidates = Vec::new();
-    if let Ok(resources) = app.path().resource_dir() {
-        candidates.push(resources.join("resources").join(requested_name));
-        candidates.push(resources.join(requested_name));
-    }
-    #[cfg(target_os = "android")]
-    {
-        if requested_name != "llama-server" {
-            return Err("GPU runtimes are not bundled for Android. Use the CPU runtime.".into());
-        }
-        let target = app_data(app)?.join(requested_name);
-        if !target.is_file() {
-            let resource = app.path().resolve("resources/llama-server", BaseDirectory::Resource)
-                .map_err(|error| format!("Android runtime resource path is unavailable: {error}"))?;
-            let bytes = app.fs().read(&resource)
-                .map_err(|error| format!("Could not read bundled Android inference runtime: {error}"))?;
-            fs::write(&target, bytes).map_err(|error| format!("Could not stage Android inference runtime: {error}"))?;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut permissions = fs::metadata(&target).map_err(|error| error.to_string())?.permissions();
-            permissions.set_mode(0o700);
-            fs::set_permissions(&target, permissions).map_err(|error| error.to_string())?;
-        }
-        return Ok(target);
-    }
-    if let Ok(executable) = std::env::current_exe() {
-        if let Some(parent) = executable.parent() {
-            candidates.push(parent.join(requested_name));
-        }
-    }
-    candidates.into_iter().find(|path| path.is_file()).ok_or_else(|| {
-        format!("Native inference engine '{requested_name}' is missing. This release may not include the requested backend.")
-    })
-}
-
-fn runtime_binary(app: &AppHandle) -> Result<PathBuf, String> {
-    let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
-    runtime_binary_named(app, name)
-}
-
-fn gpu_runtime_binary(app: &AppHandle) -> Result<(PathBuf, String), String> {
-    #[cfg(target_os = "windows")]
-    {
-        return Ok((runtime_binary_named(app, "llama-server-vulkan.exe")?, "Vulkan GPU".into()));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        return Ok((runtime_binary_named(app, "llama-server-vulkan")?, "Vulkan GPU".into()));
-    }
-    #[cfg(target_os = "macos")]
-    {
-        return Ok((runtime_binary_named(app, "llama-server-metal")?, "Metal GPU".into()));
-    }
-    #[allow(unreachable_code)]
-    Err("This platform does not have a bundled GPU inference runtime.".into())
-}
-
-fn list_runtime_devices(binary: &Path) -> Result<String, String> {
-    let mut command = Command::new(binary);
-    command.arg("--list-devices").stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(target_os = "linux")]
-    if binary.file_name().and_then(|name| name.to_str()).map(|name| name.contains("vulkan")).unwrap_or(false) {
-        if let Some(resources) = binary.parent() {
-            let existing = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
-            let combined = if existing.is_empty() {
-                resources.to_string_lossy().to_string()
-            } else {
-                format!("{}:{}", resources.display(), existing)
-            };
-            command.env("LD_LIBRARY_PATH", combined);
-        }
-    }
-    let output = command.output()
-        .map_err(|error| format!("Could not enumerate runtime devices: {error}"))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if !stderr.is_empty() {
-        if !text.is_empty() { text.push('\n'); }
-        text.push_str(&stderr);
-    }
-    if !output.status.success() {
-        return Err(format!("Runtime device enumeration failed: {}", text.chars().take(1200).collect::<String>()));
-    }
-    Ok(text)
-}
-
-
 fn gpu_vendor_from_text(name: &str) -> String {
     let value = name.to_ascii_lowercase();
     if value.contains("nvidia") || value.contains("geforce") || value.contains("quadro") {
@@ -2327,13 +2224,8 @@ fn abort_model_import(transfer_id: String, state: State<'_, AppState>) -> Result
 }
 
 
-fn available_loopback_port() -> Result<u16, String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("Could not reserve a local inference port: {e}"))?;
-    listener.local_addr().map(|a|a.port()).map_err(|e|e.to_string())
-}
-
 #[tauri::command]
-async fn start_runtime(
+fn start_runtime(
     app: AppHandle,
     state: State<'_, AppState>,
     model_file: String,
@@ -2342,290 +2234,72 @@ async fn start_runtime(
     threads: u32,
 ) -> Result<RuntimeInfo, String> {
     let started = Instant::now();
+    let _ = (context_size, gpu_layers, threads);
     let model_name = Path::new(&model_file).file_name()
         .ok_or("Invalid model filename")?.to_string_lossy().to_string();
     if model_name != model_file || !model_name.to_lowercase().ends_with(".gguf") {
         return Err("Model must be a GGUF file selected from Titan Model Library.".into());
     }
-    {
-        let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed")?;
-        if let Some(runtime) = current.as_mut() {
-            let still_running = match runtime.child.as_mut() {
-                Some(child) => child.try_wait().map_err(|error| error.to_string())?.is_none(),
-                None => true,
-            };
-            if still_running {
-                return Err("A model is already connected. Unload or disconnect it before switching models.".into());
-            }
-            *current = None;
-        }
-    }
-    let root = models_dir(&app)?;
+
+    let root = models_dir(&app)?.canonicalize()
+        .map_err(|error| format!("Could not resolve Titan model library: {error}"))?;
     let model_path = root.join(&model_name).canonicalize()
         .map_err(|error| format!("Model not found in Titan library: {error}"))?;
-    if !model_path.starts_with(&root.canonicalize().map_err(|error| error.to_string())?) {
+    if !model_path.starts_with(&root) {
         return Err("Model path is outside Titan storage.".into());
     }
-    let profile = get_hardware_profile(app.clone())?;
-    let safe_context = context_size.clamp(2048, 131072);
-    let safe_threads = threads.clamp(1, profile.cpu_cores.max(1) as u32);
-    let requested_gpu_layers = gpu_layers.min(999);
-    let (binary, backend) = if requested_gpu_layers > 0 {
-        let (gpu_binary, backend) = gpu_runtime_binary(&app)?;
-        let device_list = list_runtime_devices(&gpu_binary)?;
-        let matching = profile.gpu_devices.iter().any(|device| {
-            device.inference_supported && runtime_matches_gpu(&device_list, device)
-        });
-        if !matching {
-            return Err(format!("{} was requested, but no supported GPU was enumerated for this device. Choose CPU fallback or install a supported driver/runtime.", backend));
-        }
-        (gpu_binary, backend)
-    } else {
-        (runtime_binary(&app)?, "CPU".into())
-    };
 
-    let token = Uuid::new_v4().to_string();
-    let port = available_loopback_port()?;
-    let log_dir = app_data(&app)?.join("logs");
-    fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
-    let log_path = log_dir.join("llama-server.log");
-    let log_file = fs::OpenOptions::new().create(true).append(true).open(&log_path)
-        .map_err(|error| format!("Could not open native runtime log: {error}"))?;
-    let stdout_log = log_file.try_clone().map_err(|error| error.to_string())?;
-    let mut command = Command::new(&binary);
-    command.arg("--model").arg(&model_path)
-        .arg("--host").arg("127.0.0.1")
-        .arg("--port").arg(port.to_string())
-        .arg("--api-key").arg(&token)
-        .arg("--ctx-size").arg(safe_context.to_string())
-        .arg("--n-gpu-layers").arg(requested_gpu_layers.to_string())
-        .arg("--threads").arg(safe_threads.to_string())
-        .arg("--threads-batch").arg(safe_threads.to_string())
-        .arg("--cache-prompt")
-        .arg("--parallel").arg("1")
-        .stdin(Stdio::null()).stdout(Stdio::from(stdout_log)).stderr(Stdio::from(log_file));
-    #[cfg(target_os = "linux")]
-    if requested_gpu_layers > 0 {
-        let resources = app.path().resource_dir().map_err(|error| error.to_string())?;
-        let resource_path = resources.join("resources");
-        let existing = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
-        let combined = if existing.is_empty() {
-            resource_path.to_string_lossy().to_string()
-        } else {
-            format!("{}:{}", resource_path.display(), existing)
-        };
-        command.env("LD_LIBRARY_PATH", combined);
-    }
-    let mut child = command.spawn()
-        .map_err(|error| format!("Could not start llama.cpp {backend} runtime: {error}. Runtime log: {}", log_path.display()))?;
-    let client = Client::builder().timeout(Duration::from_secs(2)).build().map_err(|error| error.to_string())?;
-    let mut ready = false;
-    for _ in 0..90 {
-        if let Ok(response) = client.get(format!("http://127.0.0.1:{port}/health")).send().await {
-            if response.status().is_success() { ready = true; break; }
-        }
-        if child.try_wait().map_err(|error| error.to_string())?.is_some() { break; }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    if !ready {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(format!("llama.cpp {backend} runtime did not become ready. Check model, driver, backend and memory. Runtime log: {}", log_path.display()));
-    }
-    *state.runtime.lock().map_err(|_| "Runtime state lock failed")? =
-        Some(RuntimeProcess {
-            child: Some(child),
-            token: Some(token),
-            base_url: format!("http://127.0.0.1:{port}"),
-            model_id: "local".into(),
-            backend: format!("Titan Local Engine · llama.cpp {backend}"),
-        });
+    // This is a first-party, in-process GGUF inspection stage. It deliberately
+    // does not spawn a sidecar, open a loopback HTTP endpoint, or claim to generate tokens.
+    let inspection = engine::gguf::inspect_file(&model_path)?;
+    let tensor_count = inspection.tensor_count;
+    let architecture = inspection.architecture.clone();
+    *state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())? =
+        Some(LoadedModelState { model_name: model_name.clone(), inspection });
+
     Ok(RuntimeInfo {
         model_name,
-        backend: format!("Titan Local Engine · llama.cpp {backend}"),
+        backend: "Titan Engine · GGUF metadata indexed · generation kernels in development".into(),
         startup_ms: started.elapsed().as_millis(),
+        inference_ready: false,
+        architecture,
+        tensor_count,
     })
 }
+
 #[tauri::command]
 fn stop_runtime(state: State<'_, AppState>) -> Result<(), String> {
-    let mut lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
-    if let Some(runtime) = lock.take() { drop(runtime); }
+    let mut lock = state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())?;
+    *lock = None;
     Ok(())
 }
 
-fn process_chat_sse_line(
-    line: &str,
-    app: &AppHandle,
-    generation_id: &str,
-    output_text: &mut String,
-    tool_calls: &mut HashMap<usize, Value>,
-    usage: &mut Option<Value>,
-) -> Result<bool, String> {
-    let data = match line.trim().strip_prefix("data:") {
-        Some(value) => value.trim(),
-        None => return Ok(false),
-    };
-    if data == "[DONE]" { return Ok(true); }
-    if data.is_empty() { return Ok(false); }
-    let chunk: Value = serde_json::from_str(data)
-        .map_err(|error| format!("Invalid local streaming response: {error}"))?;
-    if let Some(value) = chunk.get("usage") { *usage = Some(value.clone()); }
-    let choices = match chunk.get("choices").and_then(Value::as_array) {
-        Some(value) => value,
-        None => return Ok(false),
-    };
-    for choice in choices {
-        let delta = match choice.get("delta") {
-            Some(value) => value,
-            None => continue,
-        };
-        if let Some(content) = delta.get("content").and_then(Value::as_str) {
-            if !content.is_empty() {
-                output_text.push_str(content);
-                let _ = app.emit("titan-generation-chunk", serde_json::json!({
-                    "generationId": generation_id,
-                    "content": content
-                }));
-            }
-        }
-        if let Some(fragments) = delta.get("tool_calls").and_then(Value::as_array) {
-            for fragment in fragments {
-                let index = fragment.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
-                if index >= 32 { return Err("Local model returned too many parallel tool calls.".into()); }
-                let record = tool_calls.entry(index).or_insert_with(|| serde_json::json!({
-                    "id": "",
-                    "type": "function",
-                    "function": { "name": "", "arguments": "" }
-                }));
-                if let Some(id) = fragment.get("id").and_then(Value::as_str) {
-                    record["id"] = Value::String(id.to_string());
-                }
-                if let Some(kind) = fragment.get("type").and_then(Value::as_str) {
-                    record["type"] = Value::String(kind.to_string());
-                }
-                if let Some(function) = fragment.get("function") {
-                    if let Some(name) = function.get("name").and_then(Value::as_str) {
-                        let current = record["function"]["name"].as_str().unwrap_or("").to_string();
-                        record["function"]["name"] = Value::String(format!("{current}{name}"));
-                    }
-                    if let Some(arguments) = function.get("arguments").and_then(Value::as_str) {
-                        let current = record["function"]["arguments"].as_str().unwrap_or("").to_string();
-                        record["function"]["arguments"] = Value::String(format!("{current}{arguments}"));
-                    }
-                }
-            }
-        }
-    }
-    Ok(false)
+#[tauri::command]
+fn get_loaded_model_inspection(state: State<'_, AppState>) -> Result<Option<engine::GgufInspection>, String> {
+    let lock = state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())?;
+    Ok(lock.as_ref().map(|model| model.inspection.clone()))
 }
 
 #[tauri::command]
-async fn native_chat(
-    app: AppHandle,
+fn native_chat(
+    _app: AppHandle,
     state: State<'_, AppState>,
-    messages: Vec<Value>,
-    tools: Vec<Value>,
-    max_tokens: u32,
-    generation_id: Option<String>,
+    _messages: Vec<Value>,
+    _tools: Vec<Value>,
+    _max_tokens: u32,
+    _generation_id: Option<String>,
 ) -> Result<Value, String> {
-    let client = Client::builder().timeout(Duration::from_secs(3600))
-        .build().map_err(|error| error.to_string())?;
-    let (token, base_url, model_id, backend) = {
-        let lock = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
-        let runtime = lock.as_ref().ok_or("Load a local model first.")?;
-        (runtime.token.clone(), runtime.base_url.clone(), runtime.model_id.clone(), runtime.backend.clone())
-    };
-    let id = generation_id.filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
-    let (cancel_sender, mut cancel_receiver) = tokio::sync::watch::channel(false);
-    state.generations.lock().map_err(|_| "Generation state lock failed".to_string())?
-        .insert(id.clone(), cancel_sender);
-
-    let mut body = serde_json::json!({
-        "model":model_id,
-        "messages":messages,
-        "stream":true,
-        "stream_options":{"include_usage":true},
-        "temperature":0.25,
-        "max_tokens":max_tokens.clamp(128,8192)
-    });
-    if !tools.is_empty() {
-        body["tools"] = Value::Array(tools);
-        body["tool_choice"] = Value::String("auto".into());
-    }
-    let request = async {
-        let mut request = client
-            .post(format!("{base_url}/v1/chat/completions"))
-            .json(&body);
-        if let Some(token) = token.as_deref() {
-            request = request.bearer_auth(token);
-        }
-        let response = request.send().await
-            .map_err(|error| format!("{backend} local inference request failed: {error}"))?;
-        let status = response.status();
-        if !status.is_success() {
-            let error_body = response.text().await.unwrap_or_default();
-            return Err(format!("{backend} returned HTTP {status}: {}", error_body.chars().take(1200).collect::<String>()));
-        }
-
-        let mut stream = response.bytes_stream();
-        let mut pending = Vec::<u8>::new();
-        let mut content = String::new();
-        let mut tool_calls = HashMap::<usize, Value>::new();
-        let mut usage: Option<Value> = None;
-        let mut done = false;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| format!("Local inference stream failed: {error}"))?;
-            pending.extend_from_slice(&chunk);
-            while let Some(position) = pending.iter().position(|byte| *byte == b'\n') {
-                let mut line = pending.drain(..=position).collect::<Vec<_>>();
-                if line.last() == Some(&b'\n') { line.pop(); }
-                if line.last() == Some(&b'\r') { line.pop(); }
-                let line = String::from_utf8_lossy(&line);
-                if process_chat_sse_line(&line, &app, &id, &mut content, &mut tool_calls, &mut usage)? {
-                    done = true;
-                    break;
-                }
-            }
-            if done { break; }
-        }
-        if !done && !pending.is_empty() {
-            let line = String::from_utf8_lossy(&pending);
-            let _ = process_chat_sse_line(&line, &app, &id, &mut content, &mut tool_calls, &mut usage)?;
-        }
-        let mut message = serde_json::json!({
-            "role":"assistant",
-            "content": if content.is_empty() { Value::Null } else { Value::String(content) }
-        });
-        if !tool_calls.is_empty() {
-            let mut ordered = tool_calls.into_iter().collect::<Vec<_>>();
-            ordered.sort_by_key(|(index, _)| *index);
-            message["tool_calls"] = Value::Array(ordered.into_iter().map(|(_, call)| call).collect());
-        }
-        let mut result = serde_json::json!({"choices":[{"message":message}]});
-        if let Some(usage) = usage { result["usage"] = usage; }
-        Ok(result)
-    };
-    let result = tokio::select! {
-        value = request => value,
-        _ = cancel_receiver.changed() => Err("Generation stopped by the user.".to_string()),
-    };
-    if let Ok(mut generations) = state.generations.lock() {
-        generations.remove(&id);
-    }
-    result
+    let lock = state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())?;
+    let model = lock.as_ref().ok_or("Load and inspect a local GGUF model first.")?;
+    Err(format!(
+        "Titan Engine inspected '{}' successfully, but native transformer inference and token-generation kernels are not implemented yet. The llama-server sidecar, loopback HTTP adapter and external inference process have been removed.",
+        model.model_name
+    ))
 }
 
 #[tauri::command]
-fn cancel_native_chat(generation_id: String, state: State<'_, AppState>) -> Result<bool, String> {
-    let generations = state.generations.lock()
-        .map_err(|_| "Generation state lock failed".to_string())?;
-    if let Some(sender) = generations.get(&generation_id) {
-        let _ = sender.send(true);
-        Ok(true)
-    } else {
-        Ok(false)
-    }
+fn cancel_native_chat(_generation_id: String) -> bool {
+    false
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
