@@ -29,4 +29,5 @@ test('desktop screen, message, dashboard and intro motion has reduced-motion fal
   assert.match(styles, /\.view\.active\s*\{/);
   assert.match(styles, /prefers-reduced-motion:\s*reduce/);
   assert.match(styles, /body\[data-motion="off"\]/);
+  assert.match(frontend, /window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\|\|!state\.preferences\.appearance\.motion/);
 });
