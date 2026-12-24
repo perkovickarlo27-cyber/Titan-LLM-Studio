@@ -694,7 +694,12 @@ function setDesktopPreference(path,value){
   state.preferences=normalizeDesktopPreferences(state.preferences);
   persistDesktopPreferences();
   if(group==='appearance')applyDesktopPreferences();
-  if(group==='computerUse')renderComputerUseStatus();
+  if(group==='computerUse'){
+    renderComputerUseStatus();
+    if((key==='allowWhenAvailable'||key==='browserScope')&&!value&&state.computerUseSession.active){
+      stopComputerBrowser().catch(error=>toast('Could not stop browser after permission was revoked: '+String(error)));
+    }
+  }
   if(group==='startup'&&key==='showIntro'&&!value){$('os-intro')?.remove();document.body.classList.remove('titan-intro-playing');}
   if(group==='agent'){
     state.effort=state.preferences.agent.effort;
