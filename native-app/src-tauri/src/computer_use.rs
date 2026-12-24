@@ -159,7 +159,7 @@ pub fn browser_start() -> Result<BrowserSessionInfo, String> {
         }
     };
 
-    let mut session = BrowserSession {
+    let session = BrowserSession {
         child,
         browser_name,
         port,
@@ -817,7 +817,10 @@ mod tests {
         assert!(record_action_for_test(&mut fingerprints, &mut count, "click:1").is_ok());
         assert!(record_action_for_test(&mut fingerprints, &mut count, "click:1").is_ok());
         assert!(record_action_for_test(&mut fingerprints, &mut count, "click:1").is_err());
-        while count < MAX_BROWSER_STEPS { record_action_for_test(&mut fingerprints, &mut count, &format!("scroll:{count}")).unwrap(); }
+        while count < MAX_BROWSER_STEPS {
+            let current = count;
+            record_action_for_test(&mut fingerprints, &mut count, &format!("scroll:{current}")).unwrap();
+        }
         assert!(record_action_for_test(&mut fingerprints, &mut count, "one-more").is_err());
     }
 
