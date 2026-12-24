@@ -247,6 +247,38 @@ mod tests {
         assert_eq!(decoded, vec![2.0; 32]);
     }
 
+
+    #[test]
+    fn reads_a_real_tensor_from_a_minimal_gguf_file() {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("titan-tensor-{nonce}.gguf"));
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"GGUF");
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        let name = "weights";
+        bytes.extend_from_slice(&(name.len() as u64).to_le_bytes());
+        bytes.extend_from_slice(name.as_bytes());
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&32u64.to_le_bytes());
+        bytes.extend_from_slice(&2u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        while bytes.len() % 32 != 0 { bytes.push(0); }
+        let mut block = vec![0x88u8; 18];
+        block[0..2].copy_from_slice(&half(1.0));
+        bytes.extend_from_slice(&block);
+        std::fs::write(&path, bytes).unwrap();
+
+        let inspection = super::super::gguf::inspect_file(&path).unwrap();
+        assert_eq!(inspection.tensor_index.len(), 1);
+        assert_eq!(inspection.tensor_preview[0].offset, 0);
+        let decoded = load_tensor_f32(&path, &inspection, "weights").unwrap();
+        assert_eq!(decoded.len(), 32);
+        assert!(decoded.iter().all(|value| *value == 0.0));
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn rejects_wrong_payload_sizes_and_unimplemented_quantization() {
         assert!(decode_tensor_f32("Q4_0", 32, &[0u8; 17]).unwrap_err().contains("expected exactly 18"));
