@@ -5,12 +5,14 @@ import { readFile } from 'node:fs/promises';
 const frontend = await readFile(new URL('../native-app/frontend/src/main.js', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../native-app/frontend/src/design-system.css', import.meta.url), 'utf8');
 
-test('desktop navigation exposes the core Titan workspaces with real SVG icons', () => {
+test('desktop navigation exposes the core Titan workspaces with bundled PNG icons', () => {
   for (const view of ['home','chat','project','models','tools','computer','memory','benchmarks','settings']) {
     assert.match(frontend, new RegExp('data-view="' + view + '"'));
   }
-  assert.match(frontend, /function icon\(name\)/);
-  assert.match(frontend, /<svg viewBox="0 0 24 24"/);
+  assert.match(frontend, /function icon\(name, className/);
+  assert.match(frontend, /\/assets\/icons\/home\.png/);
+  assert.match(frontend, /\/assets\/icons\/models\.png/);
+  assert.doesNotMatch(frontend, /<svg\\b|<path d=/);
   assert.doesNotMatch(frontend, /nav-glyph/);
 });
 
