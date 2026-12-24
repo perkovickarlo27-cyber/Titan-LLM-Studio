@@ -1797,13 +1797,15 @@ async function executeBrowserTool(name,args){
     case 'browser_click':{
       const element=state.computerUseElements.find(item=>item.id===Number(args.element_id));
       if(!element)throw new Error('That element ID is not in the latest browser observation. Observe the page again.');
-      if(element.href&&!isBrowserHostAllowed(element.href,state.preferences.computerUse.allowedDomains))throw new Error('This link points outside the configured browser domain allowlist.');
-      const policy=classifyBrowserAction({label:element.label,type:element.type,href:element.href});
+      const actionTarget=element.href||element.formAction;
+      if(actionTarget&&!isBrowserHostAllowed(actionTarget,state.preferences.computerUse.allowedDomains))throw new Error('This link or form action points outside the configured browser domain allowlist.');
+      const policy=classifyBrowserAction({label:element.label,type:element.type,href:element.href,formAction:element.formAction});
       if(policy.blocked)throw new Error(policy.reason);
-      result=await invoke('browser_click',{elementId:Number(args.element_id),approved:false});
+      if(!element.fingerprint)throw new Error('This control has no current observation fingerprint. Observe the page again.');
+      result=await invoke('browser_click',{elementId:Number(args.element_id),fingerprint:element.fingerprint,approved:false});
       if(result.approvalRequired){
         if(!confirm('Titan wants to click "'+(result.label||element.label||'this control')+'".\n\nThis may submit, send, publish, purchase, delete, install or change account data. Approve this single action?'))return {status:'cancelled',message:'The user declined the high-impact browser action.'};
-        result=await invoke('browser_click',{elementId:Number(args.element_id),approved:true});
+        result=await invoke('browser_click',{elementId:Number(args.element_id),fingerprint:element.fingerprint,approved:true});
       }
       if(result.observation?.url&&!isBrowserHostAllowed(result.observation.url,state.preferences.computerUse.allowedDomains)){
         await invoke('browser_stop');
@@ -1817,13 +1819,15 @@ async function executeBrowserTool(name,args){
     case 'browser_fill':{
       const element=state.computerUseElements.find(item=>item.id===Number(args.element_id));
       if(!element)throw new Error('That field ID is not in the latest browser observation. Observe the page again.');
-      const policy=classifyBrowserAction({label:element.label,type:element.type});
+      const policy=classifyBrowserAction({label:element.label,type:element.type,formAction:element.formAction});
       if(policy.blocked)throw new Error(policy.reason);
+      if(element.formAction&&!isBrowserHostAllowed(element.formAction,state.preferences.computerUse.allowedDomains))throw new Error('This form belongs to a domain outside the configured allowlist.');
+      if(!element.fingerprint)throw new Error('This field has no current observation fingerprint. Observe the page again.');
       const value=String(args.value??'');
       if(/(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|Bearer\s+\S{16,})/.test(value)){
         throw new Error('Text resembling an API token, private key or bearer credential is blocked from browser entry.');
       }
-      result=await invoke('browser_fill',{elementId:Number(args.element_id),value});
+      result=await invoke('browser_fill',{elementId:Number(args.element_id),fingerprint:element.fingerprint,value});
       recordComputerAction('Filled non-sensitive browser field '+args.element_id,result);return result;
     }
     case 'browser_scroll':
@@ -1834,7 +1838,7 @@ async function executeBrowserTool(name,args){
       state.computerUseObservation=result;state.computerUseElements=Array.isArray(result.elements)?result.elements:[];
       recordComputerAction('Navigated back in browser', {success:true});return result;
     case 'browser_list_tabs':
-      return await invoke('browser_list_tabs');
+      result=await invoke('browser_list_tabs');recordComputerAction('Listed isolated browser tabs',{success:true});return result;
     case 'browser_open_tab':{
       const checked=args.url?validateBrowserNavigationUrl(args.url):{ok:true,url:null};
       if(!checked.ok)throw new Error(checked.reason);
@@ -1863,7 +1867,7 @@ async function executeBrowserTool(name,args){
       result=await invoke('browser_close_tab',{targetId:String(args.target_id||'')});
       recordComputerAction('Closed browser tab',{success:Boolean(result)});return {success:Boolean(result)};
     case 'browser_downloads':
-      return await invoke('browser_downloads');
+      result=await invoke('browser_downloads');recordComputerAction('Checked isolated browser downloads',{success:true});return result;
     default:throw new Error('Unknown Browser Use tool: '+name);
   }
 }
