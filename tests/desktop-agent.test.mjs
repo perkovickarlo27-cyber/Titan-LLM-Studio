@@ -358,7 +358,8 @@ test('hardware profile uses camelCase device and memory fields without implying 
 
 test('GPU offload controls stay hidden until Titan implements native execution kernels', () => {
   assert.doesNotMatch(frontend, /id="gpu-offload"|getGpuOffloadDecision|chooseGpuOffload|gpuLayers:/);
-  assert.match(frontend, /CPU \/ GPU generation kernels/);
+  assert.match(frontend, /CPU tensor decoder · F32 \/ F16 \/ Q4 \/ Q5 \/ Q8_0/);
+  assert.match(frontend, /CPU \/ GPU transformer kernels/);
   assert.match(frontend, /IN DEVELOPMENT/);
 });
 
