@@ -119,15 +119,15 @@ jobs:
           import fs from 'node:fs';
           const names = fs.readdirSync('release-assets');
           const required = {
-            'Windows x86': /_x86-setup\\.exe$/i,
-            'Windows x64': /_x64-setup\\.exe$/i,
-            'Windows ARM64': /_arm64-setup\\.exe$/i,
-            'Linux x64 AppImage': /_(amd64|x86_64)\\.AppImage$/i,
-            'Linux ARM64 AppImage': /_(aarch64|arm64)\\.AppImage$/i,
-            'Linux x64 DEB': /_(amd64|x86_64)\\.deb$/i,
-            'Linux ARM64 DEB': /_(aarch64|arm64)\\.deb$/i,
-            'macOS Intel': /_x64\\.dmg$/i,
-            'macOS Apple Silicon': /_(aarch64|arm64)\\.dmg$/i,
+            'Windows x86': /_x86-setup\.exe$/i,
+            'Windows x64': /_x64-setup\.exe$/i,
+            'Windows ARM64': /_arm64-setup\.exe$/i,
+            'Linux x64 AppImage': /_(amd64|x86_64)\.AppImage$/i,
+            'Linux ARM64 AppImage': /_(aarch64|arm64)\.AppImage$/i,
+            'Linux x64 DEB': /_(amd64|x86_64)\.deb$/i,
+            'Linux ARM64 DEB': /_(aarch64|arm64)\.deb$/i,
+            'macOS Intel': /_x64\.dmg$/i,
+            'macOS Apple Silicon': /_(aarch64|arm64)\.dmg$/i,
           };
           for (const [label, pattern] of Object.entries(required)) {
             const asset = names.find(name => pattern.test(name));
@@ -153,7 +153,7 @@ jobs:
         run: |
           git fetch origin main
           git checkout -B main origin/main
-          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); p.version=process.env.RELEASE_TAG.replace(/^v/,''); fs.writeFileSync('native-app/package.json', JSON.stringify(p,null,2)+'\\n');"
+          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); p.version=process.env.RELEASE_TAG.replace(/^v/,''); fs.writeFileSync('native-app/package.json', JSON.stringify(p,null,2)+'\n');"
           node scripts/sync-release-manifest.mjs
           git checkout origin/main -- native-app/package.json
           git config user.name 'github-actions[bot]'
