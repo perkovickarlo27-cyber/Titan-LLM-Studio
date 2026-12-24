@@ -109,7 +109,7 @@ test('Desktop 10.0 source packages stay version-aligned while the public manifes
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
   assert.match(cargo, /version = "10.0.0"/);
   for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '10.0.0');
-  assert.equal(manifest.version, '3.0.0-alpha.8', 'the public manifest remains on the last published Alpha.8 until Alpha.9 installers are published');
+  assert.equal(manifest.version, '3.0.0-alpha.9', 'the public download manifest remains on the published Alpha.9 while 10.0 is still a preview');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
 });
