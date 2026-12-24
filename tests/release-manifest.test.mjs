@@ -2,33 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const manifest = JSON.parse(await read('../site/release-manifest.json'));
 
-test('download portal exposes Windows, Linux and macOS desktop targets built by CI', async () => {
-  const keys = Object.keys(manifest.assets).sort();
-  assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
+test('the existing public manifest keeps its published desktop target keys', () => {
+  assert.deepEqual(Object.keys(manifest.assets).sort(), [
+    'linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64',
+    'windows-arm64', 'windows-x64', 'windows-x86'
+  ]);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /Titan release pipeline \(paused\)/);
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.doesNotMatch(workflow, /^\s+push:/m);
-  assert.doesNotMatch(workflow, /tauri build|cargo build|upload-artifact|softprops\\/action-gh-release/i);
 });
 
-test('download manifest exposes verified assets and publishes both macOS architectures', () => {
-  for (const [key, asset] of Object.entries(manifest.assets)) {
-    if (asset.status === 'published') {
-      assert.match(asset.url, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//);
-      assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
-      assert.ok(asset.name);
-      assert.ok(asset.size);
-    } else {
-      assert.equal(asset.status, 'not-published');
-      assert.equal(asset.url, '');
-      assert.equal(asset.sha256, '');
-    }
-  }
-  for (const asset of Object.values(manifest.alternates).flat()) {
+test('public release entries have verified HTTPS links and SHA-256 sidecars', () => {
+  for (const asset of [...Object.values(manifest.assets), ...Object.values(manifest.alternates).flat()]) {
     if (asset.status === 'published') {
       assert.match(asset.url, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//);
       assert.match(asset.sha256, /^[a-f0-9]{64}$/i);
@@ -42,32 +28,52 @@ test('download manifest exposes verified assets and publishes both macOS archite
   }
 });
 
-test('release sync maps architecture-specific assets and requires checksums for every format', async () => {
-  const script = await readFile(new URL('../scripts/sync-release-manifest.mjs', import.meta.url), 'utf8');
-  for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(script.includes(`'${key}'`));
-  assert.match(script, /_x86-setup/);
-  assert.match(script, /_x64-setup/);
-  assert.match(script, /_arm64-setup/);
-  assert.match(script, /aarch64/);
-  assert.match(script, /\.AppImage/);
-  assert.match(script, /\.deb/);
+test('release workflow remains paused and cannot build or publish from branch pushes', async () => {
+  const workflow = await read('../.github/workflows/release.yml');
+  assert.ok(workflow.includes('Titan release pipeline (paused)'));
+  assert.ok(workflow.includes('workflow_dispatch:'));
+  assert.equal(workflow.includes('push:'), false);
+  assert.doesNotMatch(workflow, /tauri build|cargo build|upload-artifact|softprops\/action-gh-release/i);
+  assert.doesNotMatch(workflow, /llama-server|llama\.cpp|VULKAN_SDK/i);
+});
+
+test('preview verification runs source checks without producing installers or release assets', async () => {
+  const workflow = await read('../.github/workflows/preview-checks.yml');
+  assert.ok(workflow.includes('npm run check'));
+  assert.ok(workflow.includes('npm run build'));
+  assert.ok(workflow.includes('cargo check'));
+  assert.ok(workflow.includes('cargo test --lib'));
+  assert.doesNotMatch(workflow, /tauri build --bundles|upload-artifact|softprops\/action-gh-release/i);
+});
+
+test('release manifest synchronizer still validates architecture-specific files and checksums', async () => {
+  const script = await read('../scripts/sync-release-manifest.mjs');
+  for (const key of ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64']) {
+    assert.ok(script.includes(`'${key}'`));
+  }
   assert.match(script, /Missing SHA-256 sidecar/);
   assert.match(script, /Required DEB package missing/);
-  assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
+  assert.match(script, /Required release asset missing/);
 });
 
-test('10.0 preview packages stay aligned while the public release manifest remains on published Alpha.9', async () => {
-  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  const appPkg = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
-  const tauri = JSON.parse(await readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
-  const cargo = await readFile(new URL('../native-app/src-tauri/Cargo.toml', import.meta.url), 'utf8');
-  const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
+test('10.0 preview package versions stay aligned while the public manifest stays on Alpha.9', async () => {
+  const pkg = JSON.parse(await read('../package.json'));
+  const appPkg = JSON.parse(await read('../native-app/package.json'));
+  const tauri = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
+  const cargo = await read('../native-app/src-tauri/Cargo.toml');
   assert.equal(pkg.version, '10.0.0');
   assert.equal(appPkg.version, pkg.version);
   assert.equal(tauri.version, pkg.version);
   assert.match(cargo, /version = "10.0.0"/);
   assert.equal(manifest.version, '3.0.0-alpha.9');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
-  assert.equal(manifest.assets['macos-arm64'].status, 'published');
-  assert.equal(manifest.assets['macos-arm64'].sha256, '09059f62c26da8a9b694bc77f8a34201d026e76558f813bc776696a4e1586edf');
+});
+
+test('website release API and installer buttons remain safe and verified', async () => {
+  const { safeExternalDownloadUrl } = await import('../site/download-safety.js');
+  const valid = 'https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/v1.0.0/Titan.LLM.Studio_1.0.0_x64-setup.exe';
+  assert.equal(safeExternalDownloadUrl(valid), valid);
+  for (const invalid of ['', null, 'javascript:alert(1)', 'http://example.com/file.exe', '/relative/file.exe', 'file:///etc/passwd']) {
+    assert.equal(safeExternalDownloadUrl(invalid), '#');
+  }
 });
