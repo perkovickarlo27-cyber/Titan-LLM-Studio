@@ -329,3 +329,124 @@ body{zoom:var(--ui-scale,1)}
 .scope-toggle input{accent-color:var(--ink)}
 .scope-bottom{flex-wrap:wrap}
 @media(max-width:640px){.computer-master-control{width:100%;justify-content:space-between}.scope-bottom{align-items:flex-start;flex-direction:column}}
+
+
+/* TITAN DESKTOP 10.0 — restrained monochrome workspace */
+:root{
+  --ink:#111111;
+  --ink-soft:#292929;
+  --muted:#737373;
+  --muted-2:#929292;
+  --line:#e6e6e6;
+  --line-strong:#d2d2d2;
+  --blue:#111111;
+  --blue-soft:#f3f3f3;
+  --green:#222222;
+  --success:#222222;
+  --danger:#9b3030;
+  --surface:#ffffff;
+  --surface-muted:#f7f7f7;
+  --surface-hover:#f1f1f1;
+  --bg:#ffffff;
+  --titan-radius:11px;
+  --titan-radius-sm:7px;
+  --titan-shadow:none;
+  --titan-focus:2px solid #111111;
+  color-scheme:light;
+}
+body[data-theme="dark"]{
+  --ink:#f5f5f5;
+  --ink-soft:#dedede;
+  --muted:#a0a0a0;
+  --muted-2:#777777;
+  --line:#303030;
+  --line-strong:#454545;
+  --blue:#f5f5f5;
+  --blue-soft:#252525;
+  --green:#eeeeee;
+  --success:#eeeeee;
+  --danger:#ef7777;
+  --surface:#151515;
+  --surface-muted:#1d1d1d;
+  --surface-hover:#262626;
+  --bg:#101010;
+  --titan-shadow:none;
+  --titan-focus:2px solid #f5f5f5;
+  color-scheme:dark;
+}
+body{background:var(--bg);color:var(--ink);font-synthesis:none}
+.sidebar{background:var(--surface);border-right:1px solid var(--line);box-shadow:none}
+.brand-mark{border-radius:8px;background:var(--surface)}
+.nav{border-radius:7px;color:var(--muted)}
+.nav.active{background:var(--surface-muted);border-color:var(--line);color:var(--ink)}
+.nav:hover{background:var(--surface-muted);color:var(--ink)}
+.topbar{background:var(--surface);backdrop-filter:none}
+.local-badge,.hardware-chip,.top-model-chip{color:var(--muted)}
+.button,.mini-tool,.theme-toggle,.model-tab,.settings-nav-item{box-shadow:none!important}
+.button{border-radius:7px}
+.button.primary,.send{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.button.primary:hover:not(:disabled),.send:hover:not(:disabled){background:var(--ink-soft);border-color:var(--ink-soft)}
+.button.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,var(--line))}
+.panel,.settings-card,.dashboard-card,.computer-scope-card,.computer-session,.computer-overview,.computer-config{
+  box-shadow:none!important;border:1px solid var(--line);border-radius:var(--titan-radius);
+}
+.chat-shell{padding-top:34px;padding-bottom:24px}
+.chat-heading{margin-bottom:8px}
+.chat-heading h1{font-size:26px;font-weight:650;letter-spacing:-.045em}
+.chat-heading p{font-size:12px;color:var(--muted)}
+.chat-log{padding-top:clamp(26px,6vh,68px);padding-bottom:26px}
+.welcome-card{max-width:560px;margin:4vh auto 28px;text-align:center}
+.welcome-mark{width:42px;height:42px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:none}
+.welcome-card h2{font-size:34px;font-weight:630;letter-spacing:-.055em}
+.welcome-card p{font-size:13px;line-height:1.75;color:var(--muted)}
+.suggestions{justify-content:center;gap:7px}
+.suggestions button,.mini-tool{
+  min-height:34px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;
+  background:var(--surface);color:var(--ink-soft);font-size:10px;font-weight:580;
+}
+.suggestions button:hover,.mini-tool:hover{background:var(--surface-muted);border-color:var(--line-strong)}
+.composer-wrap{padding-top:12px;background:linear-gradient(180deg,transparent 0%,var(--bg) 24%)}
+.composer-tools{align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+.effort-control{
+  min-height:34px;display:inline-flex;align-items:center;gap:8px;
+  padding:4px 9px;border:1px solid var(--line);border-radius:7px;background:var(--surface);
+}
+.effort-control span{font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.effort-control select{max-width:125px;padding:3px 15px 3px 0;border:0;background:transparent;color:var(--ink);font-size:10px;font-weight:650}
+.mode-control{border-color:var(--line-strong)}
+.mode-control select{font-weight:720;letter-spacing:.035em}
+.computer-use-quick{border-color:var(--line-strong);color:var(--ink)}
+.computer-use-quick svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.composer{
+  gap:10px;padding:11px 12px 11px 15px;border:1px solid var(--line-strong);
+  border-radius:11px;background:var(--surface);box-shadow:none;
+}
+.composer:focus-within{border-color:var(--ink-soft);box-shadow:0 0 0 2px color-mix(in srgb,var(--ink) 7%,transparent)}
+.composer textarea{font-size:13px;line-height:1.65;color:var(--ink);background:transparent}
+.send{width:34px;height:34px;flex:0 0 34px;border:0;border-radius:7px}
+.composer-foot{padding:7px 2px 0;font-size:9px;color:var(--muted-2)}
+.message{max-width:900px;gap:12px;margin:0 auto 25px}
+.message-avatar{border-radius:8px;box-shadow:none}
+.message-text{font-size:13px;line-height:1.78;color:var(--ink-soft)}
+.message-text pre{border:1px solid var(--line);border-radius:8px;box-shadow:none}
+.computer-config{margin-top:14px;padding:20px;background:var(--surface)}
+.computer-config-head h2{margin:7px 0;font-size:17px;letter-spacing:-.035em}
+.computer-config-head p,.computer-config .setting-row p{color:var(--muted);font-size:11px;line-height:1.6}
+.computer-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 20px;margin-top:12px}
+.computer-config .setting-row{min-width:0;padding:12px 0;border-top:1px solid var(--line)}
+.computer-config .setting-row-stack{grid-column:1/-1}
+.computer-config textarea{width:100%;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface);color:var(--ink);padding:9px;font-size:11px}
+.computer-safety-note{margin-top:13px;border:1px solid var(--line);border-radius:9px;background:var(--surface-muted);padding:16px}
+.computer-safety-note p{max-width:900px;color:var(--muted);font-size:11px;line-height:1.7}
+.computer-config-inline{font-size:10px;color:var(--muted)}
+.toast{background:var(--ink);color:var(--bg);box-shadow:none;border-radius:7px}
+@media(max-width:850px){
+  .computer-config-grid{grid-template-columns:1fr}
+  .computer-config .setting-row-stack{grid-column:auto}
+  .chat-shell{padding:22px 16px 18px}
+  .composer-tools{gap:6px}
+  .composer-model{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar,.nav,.button,.mini-tool,.composer,.send{transition:none!important}
+}
