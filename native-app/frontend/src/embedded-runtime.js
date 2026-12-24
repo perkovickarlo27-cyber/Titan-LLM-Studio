@@ -19,6 +19,37 @@ function mergeToolCall(calls, fragment) {
   calls.set(index, current);
 }
 
+export function normalizeChatMessages(messages) {
+  if (!Array.isArray(messages)) throw new TypeError('Chat history must be an array.');
+  return messages.map(message => {
+    if (!message || typeof message.role !== 'string') {
+      throw new TypeError('Every chat message needs a role.');
+    }
+    const parts = [];
+    if (typeof message.content === 'string' && message.content.trim()) parts.push(message.content);
+
+    if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length) {
+      for (const call of message.tool_calls) {
+        const name = call?.function?.name;
+        if (typeof name !== 'string' || !name.trim()) continue;
+        const id = typeof call.id === 'string' ? call.id : 'unknown';
+        const args = typeof call.function.arguments === 'string'
+          ? call.function.arguments
+          : JSON.stringify(call.function.arguments ?? {});
+        parts.push(`[Tool call ${id}] ${name}\nArguments: ${args}`);
+      }
+    } else if (message.role === 'tool') {
+      const id = typeof message.tool_call_id === 'string' ? message.tool_call_id : 'unknown';
+      parts.unshift(`[Tool result for ${id}]`);
+    }
+
+    return {
+      role: message.role,
+      content: parts.join('\n\n'),
+    };
+  });
+}
+
 export function createEmbeddedRuntime({ invoke, Channel }) {
   if (typeof invoke !== 'function' || typeof Channel !== 'function') {
     throw new TypeError('The embedded runtime requires Tauri invoke and Channel.');
@@ -113,8 +144,7 @@ export function createEmbeddedRuntime({ invoke, Channel }) {
         await invoke(`${PLUGIN}|stream_chat_completion`, {
           payload: {
             model: activeModel,
-            messages,
-            stream: true,
+            messages: normalizeChatMessages(messages),
             max_tokens: Math.max(128, Math.min(8192, Number(maxTokens) || 2048)),
             temperature: 0.25,
             tools,
