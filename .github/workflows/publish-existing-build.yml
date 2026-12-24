@@ -1,6 +1,10 @@
 name: Publish existing Titan build
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-existing-build.yml'
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -18,18 +22,22 @@ permissions:
   contents: write
   actions: read
 
+env:
+  SOURCE_RUN_ID: ${{ inputs.source_run_id || '51579073446' }}
+  RELEASE_TAG: ${{ inputs.release_tag || 'v10.0.0' }}
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the selected build ref
+      - name: Check out the exact build source
         uses: actions/checkout@v4
+        with:
+          ref: preview/titan-desktop-10.0
 
       - name: Validate source build and release version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -43,9 +51,6 @@ jobs:
           if (releaseTag !== `v${expectedVersion}`) {
             throw new Error(`Release tag must be v${expectedVersion}, got ${releaseTag}`);
           }
-
-          // This is the already completed 10.0 preview build. Keep the publish-only
-          // path pinned to its exact run, source commit and branch.
           if (sourceRunId !== '51579073446') {
             throw new Error('Only the verified Titan Desktop 10.0 build run 51579073446 can be reused.');
           }
@@ -55,7 +60,6 @@ jobs:
             accept: 'application/vnd.github+json',
             'x-github-api-version': '2022-11-28',
           };
-
           const runResponse = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${sourceRunId}`, { headers });
           if (!runResponse.ok) throw new Error(`Could not inspect source run: HTTP ${runResponse.status}`);
           const run = await runResponse.json();
@@ -97,7 +101,6 @@ jobs:
               throw new Error(`Missing, expired or empty source artifact: ${name}`);
             }
           }
-
           console.log(`Verified successful build ${sourceRunId}: all 9 required jobs and all 7 platform artifacts are ready.`);
           NODE
 
@@ -105,7 +108,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: titan-studio-*
-          run-id: ${{ inputs.source_run_id }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: release-assets
           merge-multiple: true
@@ -116,15 +119,15 @@ jobs:
           import fs from 'node:fs';
           const names = fs.readdirSync('release-assets');
           const required = {
-            'Windows x86': /_x86-setup\.exe$/i,
-            'Windows x64': /_x64-setup\.exe$/i,
-            'Windows ARM64': /_arm64-setup\.exe$/i,
-            'Linux x64 AppImage': /_(amd64|x86_64)\.AppImage$/i,
-            'Linux ARM64 AppImage': /_(aarch64|arm64)\.AppImage$/i,
-            'Linux x64 DEB': /_(amd64|x86_64)\.deb$/i,
-            'Linux ARM64 DEB': /_(aarch64|arm64)\.deb$/i,
-            'macOS Intel': /_x64\.dmg$/i,
-            'macOS Apple Silicon': /_(aarch64|arm64)\.dmg$/i,
+            'Windows x86': /_x86-setup\\.exe$/i,
+            'Windows x64': /_x64-setup\\.exe$/i,
+            'Windows ARM64': /_arm64-setup\\.exe$/i,
+            'Linux x64 AppImage': /_(amd64|x86_64)\\.AppImage$/i,
+            'Linux ARM64 AppImage': /_(aarch64|arm64)\\.AppImage$/i,
+            'Linux x64 DEB': /_(amd64|x86_64)\\.deb$/i,
+            'Linux ARM64 DEB': /_(aarch64|arm64)\\.deb$/i,
+            'macOS Intel': /_x64\\.dmg$/i,
+            'macOS Apple Silicon': /_(aarch64|arm64)\\.dmg$/i,
           };
           for (const [label, pattern] of Object.entries(required)) {
             const asset = names.find(name => pattern.test(name));
@@ -137,28 +140,22 @@ jobs:
       - name: Publish Titan Desktop 10.0 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
-          target_commitish: ${{ github.sha }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: preview/titan-desktop-10.0
           files: release-assets/**/*
           generate_release_notes: true
-          prerelease: ${{ contains(inputs.release_tag, '-alpha') || contains(inputs.release_tag, '-beta') || contains(inputs.release_tag, '-rc') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-alpha') || contains(env.RELEASE_TAG, '-beta') || contains(env.RELEASE_TAG, '-rc') }}
 
       - name: Sync checksum-verified desktop downloads to main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           git fetch origin main
           git checkout -B main origin/main
-
-          # The release manifest script checks the package version. Main still
-          # carries the older website source version, so temporarily present the
-          # selected release version only while generating the manifest.
           node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); p.version=process.env.RELEASE_TAG.replace(/^v/,''); fs.writeFileSync('native-app/package.json', JSON.stringify(p,null,2)+'\\n');"
           node scripts/sync-release-manifest.mjs
           git checkout origin/main -- native-app/package.json
-
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site/release-manifest.json
@@ -167,5 +164,5 @@ jobs:
 
       - name: Confirm release and website manifest publication
         run: |
-          echo "Release ${{ inputs.release_tag }} was created from verified build run ${{ inputs.source_run_id }}."
+          echo "Release ${{ env.RELEASE_TAG }} was created from verified build run ${{ env.SOURCE_RUN_ID }}."
           echo "The checksum-verified desktop manifest has been committed to main."
