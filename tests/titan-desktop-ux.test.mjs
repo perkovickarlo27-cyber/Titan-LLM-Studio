@@ -27,6 +27,6 @@ test('desktop screen, message, dashboard and intro motion has reduced-motion fal
     assert.match(styles, new RegExp('@keyframes\\s+' + name));
   }
   assert.match(styles, /\.view\.active\s*\{/);
-  assert.match(styles, /prefers-reduced-motion:\\s*reduce/);
+  assert.match(styles, /prefers-reduced-motion:\s*reduce/);
   assert.match(styles, /body\[data-motion="off"\]/);
 });
