@@ -21,12 +21,12 @@ export function validateBrowserNavigationUrl(input) {
 export function isBrowserHostAllowed(input, rulesInput = '*') {
   const checked = validateBrowserNavigationUrl(input);
   if (!checked.ok) return false;
-  const hostname = new URL(checked.url).hostname.toLowerCase().replace(/\\.$/, '');
-  const rules = String(rulesInput ?? '*').split(/[;,\\n]+/).map(value => value.trim().toLowerCase()).filter(Boolean);
+  const hostname = new URL(checked.url).hostname.toLowerCase().replace(/\.$/, '');
+  const rules = String(rulesInput ?? '*').split(/[;,\n]+/).map(value => value.trim().toLowerCase()).filter(Boolean);
   if (!rules.length || rules.includes('*')) return true;
   return rules.some(raw => {
     const subdomainsOnly = raw.startsWith('*.');
-    const rule = raw.replace(/^\\*\\./, '').replace(/^https?:\\/\\//, '').split(/[/?#]/, 1)[0].replace(/\\.$/, '');
+    const rule = raw.replace(/^\*\./, '').replace(/^https?:\/\//, '').split(/[/?#]/, 1)[0].replace(/\.$/, '');
     if (!rule || rule.length > 253 || !/^[a-z0-9.-]+$/.test(rule) || rule.startsWith('.') || rule.endsWith('.') || rule.includes('..')) return false;
     return subdomainsOnly ? hostname.endsWith('.' + rule) : hostname === rule || hostname.endsWith('.' + rule);
   });
