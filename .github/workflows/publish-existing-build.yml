@@ -129,28 +129,29 @@ jobs:
             }
           }
           walk(root);
-          const basenames = files.map(file => path.basename(file));
+
           const required = {
-            'Windows x86': /_x86-setup\\.exe$/i,
-            'Windows x64': /_x64-setup\\.exe$/i,
-            'Windows ARM64': /_arm64-setup\\.exe$/i,
-            'Linux x64 AppImage': /_(amd64|x86_64)\\.AppImage$/i,
-            'Linux ARM64 AppImage': /_(aarch64|arm64)\\.AppImage$/i,
-            'Linux x64 DEB': /_(amd64|x86_64)\\.deb$/i,
-            'Linux ARM64 DEB': /_(aarch64|arm64)\\.deb$/i,
-            'macOS Intel': /_x64\\.dmg$/i,
-            'macOS Apple Silicon': /_(aarch64|arm64)\\.dmg$/i,
+            'Windows x86': ['_x86-setup.exe'],
+            'Windows x64': ['_x64-setup.exe'],
+            'Windows ARM64': ['_arm64-setup.exe'],
+            'Linux x64 AppImage': ['_amd64.appimage', '_x86_64.appimage'],
+            'Linux ARM64 AppImage': ['_aarch64.appimage', '_arm64.appimage'],
+            'Linux x64 DEB': ['_amd64.deb', '_x86_64.deb'],
+            'Linux ARM64 DEB': ['_aarch64.deb', '_arm64.deb'],
+            'macOS Intel': ['_x64.dmg'],
+            'macOS Apple Silicon': ['_aarch64.dmg', '_arm64.dmg'],
           };
-          for (const [label, pattern] of Object.entries(required)) {
-            const index = basenames.findIndex(name => pattern.test(name));
-            if (index < 0) {
+
+          const lower = files.map(file => ({ file, name: path.basename(file).toLowerCase() }));
+          for (const [label, suffixes] of Object.entries(required)) {
+            const match = lower.find(item => suffixes.some(suffix => item.name.endsWith(suffix)));
+            if (!match) {
               console.error('Downloaded files:', files);
               throw new Error(`Missing installer: ${label}`);
             }
-            const checksumPath = `${files[index]}.sha256`;
-            if (!fs.existsSync(checksumPath)) {
+            if (!fs.existsSync(`${match.file}.sha256`)) {
               console.error('Downloaded files:', files);
-              throw new Error(`Missing SHA-256 sidecar: ${files[index]}`);
+              throw new Error(`Missing SHA-256 sidecar: ${match.file}`);
             }
           }
           console.log(`Verified ${files.length} installer and checksum files recursively before release upload.`);
