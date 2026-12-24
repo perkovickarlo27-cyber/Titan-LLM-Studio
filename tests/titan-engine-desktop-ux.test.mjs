@@ -25,7 +25,7 @@ test('Computer Use is a real ON/OFF toggle beside the chat composer, not a navig
   assert.match(frontend, /id="computer-use-quick"[\s\S]*?aria-pressed="false"/);
   assert.match(frontend, /Computer Use OFF/);
   assert.match(frontend, /function toggleQuickComputerUse\(/);
-  assert.match(frontend, /computer-use-quick['"]\)\.addEventListener\('click',toggleQuickComputerUse\)/);
+  assert.match(frontend, /computer-use-quick['"]\)\?\.addEventListener\('click',toggleQuickComputerUse\)/);
   assert.match(frontend, /renderQuickComputerUseToggle\(/);
   assert.doesNotMatch(frontend, /data-open-computer/);
 });
