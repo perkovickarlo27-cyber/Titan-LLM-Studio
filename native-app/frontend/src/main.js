@@ -353,8 +353,8 @@ function renderDashboard(){
   const hardware=state.hardware;
   $('dashboard-cpu').textContent=hardware?.cpuName||'Not available';
   $('dashboard-memory').textContent=hardware? `${bytes(hardware.availableMemoryBytes)} free / ${bytes(hardware.totalMemoryBytes)}`:'Not available';
-  const supported=(hardware?.gpuDevices||[]).filter(device=>device.inferenceSupported);
-  $('dashboard-gpu').textContent=supported.length?supported.map(device=>device.name).join(', '):'CPU fallback';
+  const graphicsDevices=hardware?.gpuDevices||[];
+  $('dashboard-gpu').textContent=graphicsDevices.length?graphicsDevices.map(device=>device.name).join(', '):'No GPU detected';
   $('dashboard-runtime').textContent=state.loaded?'GGUF indexed · generation pending':'Engine idle';
 }
 
@@ -655,7 +655,6 @@ async function runBenchmark(){
       ['Median generated tokens',summary.medianCompletionTokens??'Not reported'],
       ['Active model',$('composer-model').textContent],
       ['Context size',`${state.context.toLocaleString()} tokens`],
-      ['Inference backend',state.hardware?.gpuBackendStatus||'Runtime status unavailable'],
       ['Measurement','1 warm-up + 3 measured local requests · not a standardized cross-device benchmark']
     ];
     $('benchmark-results').innerHTML=rows.map(([label,value])=>`<div class="benchmark-result"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
