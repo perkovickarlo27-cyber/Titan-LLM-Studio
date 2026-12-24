@@ -389,7 +389,12 @@ mod tests {
         out.extend_from_slice(value.as_bytes());
     }
 
-    fn valid_fixture_at(tensor_offset: u64) -> std::path::PathBuf {
+    fn fixture_with_tensor(
+        tensor_offset: u64,
+        data_type: u32,
+        elements: u64,
+        payload_bytes: usize,
+    ) -> std::path::PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let path = std::env::temp_dir().join(format!("titan-gguf-{nonce}.gguf"));
         let mut bytes = Vec::new();
@@ -416,14 +421,18 @@ mod tests {
 
         string(&mut bytes, "fixture.weight");
         bytes.extend_from_slice(&1u32.to_le_bytes());
-        bytes.extend_from_slice(&32u64.to_le_bytes());
-        bytes.extend_from_slice(&2u32.to_le_bytes());
+        bytes.extend_from_slice(&elements.to_le_bytes());
+        bytes.extend_from_slice(&data_type.to_le_bytes());
         bytes.extend_from_slice(&tensor_offset.to_le_bytes());
         while bytes.len() % 32 != 0 { bytes.push(0); }
-        bytes.extend_from_slice(&vec![0u8; 18]);
+        bytes.extend_from_slice(&vec![0u8; payload_bytes]);
 
         fs::write(&path, bytes).unwrap();
         path
+    }
+
+    fn valid_fixture_at(tensor_offset: u64) -> std::path::PathBuf {
+        fixture_with_tensor(tensor_offset, 2, 32, 18)
     }
 
     #[test]
@@ -450,7 +459,7 @@ mod tests {
         assert!(inspect_file(&bad_magic).unwrap_err().contains("GGUF magic"));
         fs::remove_file(bad_magic).unwrap();
 
-        let bad_range = valid_fixture_at(u64::MAX);
+        let bad_range = fixture_with_tensor(u64::MAX - 31, 0, 32, 128);
         assert!(inspect_file(&bad_range).unwrap_err().contains("byte range overflowed"));
         fs::remove_file(bad_range).unwrap();
     }
