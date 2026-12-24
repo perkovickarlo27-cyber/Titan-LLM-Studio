@@ -114,6 +114,8 @@ test('GPU inference is compiled in-process per desktop architecture with CPU fal
   assert.match(cargo, /features = \["vulkan"\]/);
   assert.match(rust, /Embedded llama\.cpp Vulkan backend is compiled/);
   assert.match(rust, /Embedded llama\.cpp Metal backend is available/);
+  assert.ok(cargo.includes('target_os = "macos"'));
+  assert.ok(cargo.includes('features = ["metal"]'));
   assert.match(frontend, /embeddedRuntime\.load\(\{\.\.\.modelArgs,nGpuLayers:0\}\)/);
   assert.match(frontend, /Embedded GPU allocation failed/);
 });
