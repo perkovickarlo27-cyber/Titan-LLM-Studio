@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const frontend = await readFile(new URL('../native-app/frontend/src/main.js', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../native-app/frontend/src/design-system.css', import.meta.url), 'utf8');
+const brandStyles = await readFile(new URL('../native-app/frontend/src/brand-refresh.css', import.meta.url), 'utf8');
 
 test('desktop navigation exposes the core Titan workspaces with real SVG icons', () => {
   for (const view of ['home','chat','project','models','tools','computer','memory','benchmarks','settings']) {
@@ -49,4 +50,24 @@ test('refreshed workstation layout supports density, scale, sidebar modes and sm
   assert.match(styles, /--ui-scale/);
   assert.match(styles, /@media\(max-width:640px\)/);
   assert.match(styles, /prefers-reduced-motion:reduce/);
+});
+
+test('quick-open palette and tool search are interactive and keyboard accessible', () => {
+  assert.match(frontend, /function installCommandPalette\(\)/);
+  assert.match(frontend, /event\.ctrlKey\|\|event\.metaKey/);
+  assert.match(frontend, /command-palette-search/);
+  assert.match(frontend, /function bindAgentToolSearch\(\)/);
+  assert.match(frontend, /tool-search-empty/);
+  assert.match(brandStyles, /\.command-palette::backdrop/);
+  assert.match(brandStyles, /@keyframes titan-view-enter/);
+  assert.match(brandStyles, /prefers-reduced-motion:reduce/);
+  assert.match(brandStyles, /body\[data-motion="off"\]/);
+});
+
+test('desktop theme uses grayscale tokens and existing PNG brand assets', () => {
+  assert.match(frontend, /import '\.\/brand-refresh\.css'/);
+  assert.match(brandStyles, /--blue:#171717/);
+  assert.match(brandStyles, /--blue-soft:#f0f0ee/);
+  assert.match(frontend, /titan-icon-192\.png/);
+  assert.match(frontend, /titan-icon-512\.png/);
 });
