@@ -205,12 +205,14 @@ mod tests {
     fn dequantizes_q4_0_and_q4_1_blocks() {
         let mut q4_0 = vec![0u8; 18];
         q4_0[0..2].copy_from_slice(&half(1.0));
-        q4_0[2..18].fill(0x98);
+        q4_0[2..18].fill(0x88);
+        q4_0[2] = 0x98;
+        q4_0[3] = 0xf1;
         let decoded = decode_tensor_f32("Q4_0", 32, &q4_0).unwrap();
         assert_eq!(decoded[0], 0.0);
-        assert_eq!(decoded[1], 1.0);
+        assert_eq!(decoded[1], -7.0);
         assert_eq!(decoded[16], 1.0);
-        assert_eq!(decoded[17], -7.0);
+        assert_eq!(decoded[17], 7.0);
 
         let mut q4_1 = vec![0u8; 20];
         q4_1[0..2].copy_from_slice(&half(1.0));
@@ -227,16 +229,16 @@ mod tests {
         q5_0[0..2].copy_from_slice(&half(1.0));
         q5_0[6..22].fill(0x10);
         let decoded = decode_tensor_f32("Q5_0", 32, &q5_0).unwrap();
-        assert_eq!(decoded[0], -15.0);
-        assert_eq!(decoded[16], -16.0);
+        assert_eq!(decoded[0], -16.0);
+        assert_eq!(decoded[16], -15.0);
 
         let mut q5_1 = vec![0u8; 24];
         q5_1[0..2].copy_from_slice(&half(1.0));
         q5_1[2..4].copy_from_slice(&half(2.0));
         q5_1[8..24].fill(0x10);
         let decoded = decode_tensor_f32("Q5_1", 32, &q5_1).unwrap();
-        assert_eq!(decoded[0], 3.0);
-        assert_eq!(decoded[16], 2.0);
+        assert_eq!(decoded[0], 2.0);
+        assert_eq!(decoded[16], 3.0);
 
         let mut q8_0 = vec![0u8; 34];
         q8_0[0..2].copy_from_slice(&half(2.0));
