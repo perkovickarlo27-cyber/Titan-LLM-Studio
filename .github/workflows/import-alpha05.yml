@@ -1,55 +1,16 @@
-name: Import Titan Alpha 0.5 source
+name: Titan source import (paused)
 
 on:
-  push:
-    paths:
-      - ".titan-source-payload/READY"
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
-
-concurrency:
-  group: import-titan-alpha05
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  import:
+  paused:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Verify and extract source archive
-        shell: bash
+      - name: Explain source import pause
         run: |
-          set -euo pipefail
-          test -f .titan-source-payload/READY
-          cp .titan-source-payload/source.tar.xz "$RUNNER_TEMP/titan-alpha05.tar.xz"
-          echo "973db40b8bf2da31ab12146c2acf8aa4cbce08f4bac95ef8720a8800fb4ebff3  $RUNNER_TEMP/titan-alpha05.tar.xz" | sha256sum --check -
-          xz --test "$RUNNER_TEMP/titan-alpha05.tar.xz"
-          mkdir -p "$RUNNER_TEMP/titan-source"
-          tar -xJf "$RUNNER_TEMP/titan-alpha05.tar.xz" -C "$RUNNER_TEMP/titan-source"
-          cp -a "$RUNNER_TEMP/titan-source/." .
-          rm -rf .titan-source-payload
-
-      - name: Run project checks
-        run: |
-          npm test
-          npm run check
-
-      - name: Commit imported project
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- ':!.github/workflows/release.yml' ':!.github/workflows/site.yml'
-          git commit -m "Import Titan LLM Studio Alpha 0.5 source"
-          git push origin HEAD:main
-
-      - name: Report next release step
-        run: echo "Source is imported and tested. Release/site workflows are uploaded separately by the repository maintainer."
+          echo "Automated source import and pushes to main are disabled."
+          echo "Run repository checks manually during development."
