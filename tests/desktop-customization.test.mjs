@@ -37,3 +37,12 @@ test('global interface scale affects the full desktop surface once and settings 
   assert.ok(styles.includes('.setting-row-stack textarea{width:100%'));
   assert.ok(styles.includes('@media(max-width:640px)'));
 });
+
+
+test('browser domain allowlist is persisted as a bounded user preference', () => {
+  const normalized = normalizeDesktopPreferences({ computerUse: { allowedDomains: 'blender.org, github.com' } });
+  assert.equal(normalized.computerUse.allowedDomains, 'blender.org, github.com');
+  const bounded = normalizeDesktopPreferences({ computerUse: { allowedDomains: 'x'.repeat(2000) } });
+  assert.equal(bounded.computerUse.allowedDomains.length, 1000);
+  assert.equal(normalizeDesktopPreferences({}).computerUse.allowedDomains, '*');
+});
