@@ -9,7 +9,8 @@ use std::{
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 const MAX_METADATA_ENTRIES: u64 = 100_000;
 const MAX_TENSORS: u64 = 1_000_000;
-const MAX_STRING_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_STRING_BYTES: u64 = 1024 * 1024;
+const MAX_METADATA_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_ARRAY_ITEMS: u64 = 2_000_000;
 const MAX_TENSOR_PREVIEW: usize = 32;
 
@@ -115,7 +116,7 @@ fn read_string(reader: &mut impl Read, max_bytes: u64) -> Result<String, String>
     String::from_utf8(bytes).map_err(|_| "GGUF contains a string that is not valid UTF-8.".into())
 }
 
-fn read_metadata_value(reader: &mut impl Read, value_type: u32, depth: u8) -> Result<MetadataValue, String> {
+fn read_metadata_value<R: Read + Seek>(reader: &mut R, value_type: u32, depth: u8) -> Result<MetadataValue, String> {
     match value_type {
         0 => Ok(MetadataValue::UInt(read_u8(reader)? as u64)),
         1 => Ok(MetadataValue::Int(read_u8(reader)? as i8 as i64)),
@@ -150,9 +151,14 @@ fn read_metadata_value(reader: &mut impl Read, value_type: u32, depth: u8) -> Re
             if count > MAX_ARRAY_ITEMS {
                 return Err(format!("GGUF metadata array contains {count} items; the safety limit is {MAX_ARRAY_ITEMS}."));
             }
+            let array_start = reader.stream_position().map_err(|error| format!("Could not read GGUF metadata position: {error}"))?;
             let mut values = Vec::with_capacity(usize::try_from(count).map_err(|_| "GGUF array is too large for this platform.")?);
             for _ in 0..count {
                 values.push(read_metadata_value(reader, element_type, depth + 1)?);
+                let consumed = reader.stream_position().map_err(|error| format!("Could not read GGUF metadata position: {error}"))? - array_start;
+                if consumed > MAX_METADATA_BYTES {
+                    return Err("GGUF metadata array exceeds Titan's 128 MiB safety limit.".into());
+                }
             }
             Ok(MetadataValue::Array(values))
         }
@@ -241,6 +247,7 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
         return Err(format!("GGUF declares {metadata_count} metadata entries; the safety limit is {MAX_METADATA_ENTRIES}."));
     }
 
+    let metadata_start = reader.stream_position().map_err(|error| format!("Could not read GGUF metadata position: {error}"))?;
     let mut metadata = std::collections::BTreeMap::<String, MetadataValue>::new();
     for _ in 0..metadata_count {
         let key = read_string(&mut reader, 16 * 1024)?;
@@ -250,6 +257,10 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
         let value_type = read_u32(&mut reader)?;
         let value = read_metadata_value(&mut reader, value_type, 0)?;
         metadata.insert(key, value);
+        let consumed = reader.stream_position().map_err(|error| format!("Could not read GGUF metadata position: {error}"))? - metadata_start;
+        if consumed > MAX_METADATA_BYTES {
+            return Err("GGUF metadata exceeds Titan's 128 MiB safety limit.".into());
+        }
     }
 
     let alignment_value = numeric_metadata(&metadata, "general.alignment").unwrap_or(32);
