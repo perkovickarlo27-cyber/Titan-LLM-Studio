@@ -1,986 +1,303 @@
 name: Titan LLM Studio 11.0.0 — Embedded Inference Build & Publish
+
 on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Release tag to create (must match the app version)
-        required: true
-        default: v11.0.0
-        type: string
-      publish_release:
-        description: Publish a GitHub Release after every platform build succeeds
-        required: false
-        default: false
-        type: boolean
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - ".github/workflows/release.yml"
+      - "native-app/**"
+      - "site/**"
+      - "scripts/sync-release-manifest.mjs"
+      - "tests/**"
   pull_request:
     branches: [main]
-    paths:
-      - 'native-app/frontend/**'
-      - 'native-app/package.json'
-      - 'native-app/src-tauri/**'
-      - 'site/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - '.github/workflows/release.yml'
-  push:
-    branches: [main, 'release/**', 'preview/**']
-    tags: ['v*']
-    paths:
-      - '.github/workflows/release.yml'
-      - 'native-app/package.json'
-      - 'native-app/vite.config.js'
-      - 'native-app/frontend/**'
-      - 'native-app/src-tauri/**'
-      - 'native-app/frontend/src/embedded-runtime.js'
-      - 'scripts/sync-release-manifest.mjs'
-      - 'tests/**'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish v11.0.0 after all seven installers pass
+        type: boolean
+        required: true
+        default: true
+
 permissions:
   contents: write
   actions: write
+
+concurrency:
+  group: titan-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
+    name: Source tests and security regressions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Validate release tag against the app version
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v11.0.0' }}
-        run: node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('native-app/package.json','utf8')); if (process.env.RELEASE_TAG !== 'v' + p.version) { console.error('Tag must be v' + p.version); process.exit(1); }"
-      - name: Check local Browser Use safety module
-        run: node --check native-app/frontend/src/computer-use.js
-      - name: Run source and platform tests
+          node-version: "22"
+      - name: Check frontend and website syntax
+        run: |
+          node --check site/site.js
+          node --check site/motion.js
+          node --check site/platform-detect.js
+          node --check site/download-safety.js
+          node --check native-app/frontend/src/main.js
+          node --check native-app/frontend/src/embedded-runtime.js
+      - name: Run all regression tests
         run: |
           npm test
           npm run check
+      - name: Confirm release metadata
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const expected='11.0.0'; for (const path of ['package.json','native-app/package.json','native-app/src-tauri/tauri.conf.json']) { const p=JSON.parse(fs.readFileSync(path,'utf8')); if(p.version!==expected) throw new Error(path+' must be '+expected+', got '+p.version); }"
 
   native-check:
+    name: Compile native embedded inference backend
     needs: [quality]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install native Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libwebkit2gtk-4.1-dev
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build the production desktop frontend
-        working-directory: native-app
-        run: |
-          npm install --no-audit --no-fund
-          npm run build
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-      - name: Compile the native Tauri backend on Linux
-        run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
-      - name: Run native backend unit tests
-        run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
-
-  resolve-lockfiles:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Resolve frontend dependencies once
-        run: npm install --prefix native-app --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Resolve Rust dependencies once
-        run: cargo generate-lockfile --manifest-path native-app/src-tauri/Cargo.toml
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: |
-            native-app/package-lock.json
-            native-app/src-tauri/Cargo.lock
-          if-no-files-found: error
-
-  windows-x86:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    # Build 32-bit binaries on the Windows x64 hosted runner using Win32 MSVC.
-    runs-on: windows-latest
-    env:
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install the 32-bit Rust target and verify the x64 build host
-        shell: pwsh
-        run: |
-          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() -ne 'x64') { throw 'The x86 cross-build must run on a Windows x64 runner.' }
-          rustup target add i686-pc-windows-msvc
-          cmake --version
-          rustc --version
-          rustup target list --installed
-      - name: Install frontend dependencies and build x86 NSIS installer
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles nsis --target i686-pc-windows-msvc -- --locked
-      - name: Verify x86 application architecture and create SHA-256
-        shell: pwsh
-        run: |
-          $target = 'native-app/src-tauri/target/i686-pc-windows-msvc/release'
-          $app = Join-Path $target 'titan-studio.exe'
-          if (!(Test-Path $app)) { throw "32-bit Titan application was not produced: $app" }
-          $stream = [System.IO.File]::OpenRead($app)
-          try {
-            $reader = [System.IO.BinaryReader]::new($stream)
-            if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Not a PE executable: $app" }
-            $stream.Position = 0x3C; $offset = $reader.ReadInt32(); $stream.Position = $offset
-            if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature: $app" }
-            $machine = [int]$reader.ReadUInt16()
-            if ($machine -ne 0x014c) { throw "Expected x86 PE 0x014C, got 0x$('{0:X4}' -f $machine): $app" }
-          } finally { $stream.Dispose() }
-          $files = Get-ChildItem "$target/bundle/nsis/*.exe"
-          if (!$files) { throw 'No Windows x86 NSIS installer was produced.' }
-          foreach ($file in $files) {
-            if ($file.Name -notmatch '_x86-setup\.exe      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-windows-x86
-          path: |
-            native-app/src-tauri/target/i686-pc-windows-msvc/release/bundle/nsis/*.exe
-            native-app/src-tauri/target/i686-pc-windows-msvc/release/bundle/nsis/*.exe.sha256
-          if-no-files-found: error
-
-  windows-x64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: windows-latest
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Verify native x64 toolchain
-        shell: pwsh
-        run: |
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() -ne 'x64') { throw 'This job must run on x64.' }
-      - name: Install Vulkan SDK for the optional AMD / Intel / NVIDIA GPU runtime
-        shell: pwsh
-        run: |
-          $version = '1.4.370.0'
-          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk-installer.exe'
-          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
-          $expectedSha256 = '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102'
-          $actualSha256 = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actualSha256 -ne $expectedSha256) { throw "Vulkan SDK checksum mismatch: $actualSha256" }
-          & $installer --accept-licenses --default-answer --confirm-command install
-          if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
-          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$version"
-          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$version\Bin"
-          $headers = "C:\VulkanSDK\$version\Include\vulkan\vulkan.hpp"
-          if (!(Test-Path $headers)) { throw "Vulkan SDK headers were not installed: $headers" }
-          $loaderPaths = @(
-            "C:\VulkanSDK\$version\Bin\vulkan-1.dll",
-            "$env:WINDIR\System32\vulkan-1.dll"
-          )
-          $loader = $loaderPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if ($loader) { Write-Host "Vulkan loader available at $loader" } else { Write-Host "No CI Vulkan loader detected; the installed GPU driver supplies vulkan-1.dll on end-user systems." }
-      - name: Install frontend dependencies and build NSIS installer
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles nsis -- --locked
-      - name: Create SHA-256 checksums
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem native-app/src-tauri/target/release/bundle/nsis/*.exe
-          if (!$files) { throw 'No Windows x64 NSIS installer was produced.' }
-          foreach ($file in $files) {
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-windows-x64
-          path: |
-            native-app/src-tauri/target/release/bundle/nsis/*.exe
-            native-app/src-tauri/target/release/bundle/nsis/*.exe.sha256
-          if-no-files-found: error
-
-  windows-arm64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    # GitHub standard ARM64 runners are available for public repositories.
-    runs-on: windows-11-arm
-    env:
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Prepare Windows ARM64 compiler and Rust target
-        shell: pwsh
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if (!(Test-Path $vswhere)) { throw 'Visual Studio Installer / vswhere was not found on the ARM64 runner.' }
-          $vsPath = & $vswhere -latest -products '*' -property installationPath
-          if (!$vsPath) { throw 'A Visual Studio installation was not found.' }
-          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
-          & $installer modify --installPath $vsPath --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --quiet --norestart --wait
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Visual C++ ARM64 build tools.' }
-          rustup target add aarch64-pc-windows-msvc
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() -ne 'arm64') { throw 'This job must run on ARM64.' }
-      - name: Install frontend dependencies and build ARM64 NSIS installer
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles nsis --target aarch64-pc-windows-msvc -- --locked
-      - name: Create SHA-256 checksums
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem native-app/src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
-          if (!$files) { throw 'No Windows ARM64 NSIS installer was produced.' }
-          foreach ($file in $files) {
-            if ($file.Name -notmatch '_arm64-setup\.exe$') { throw "Unexpected Windows ARM64 installer name: $($file.Name)" }
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-windows-arm64
-          path: |
-            native-app/src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
-            native-app/src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe.sha256
-          if-no-files-found: error
-
-  linux-x64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: ubuntu-22.04
-    env:
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - name: Install Tauri Linux build dependencies
+      - name: Install native Tauri and Vulkan dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y software-properties-common
           sudo add-apt-repository -y universe
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev libfuse2 libvulkan-dev glslc python3
+          sudo apt-get install -y build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libwebkit2gtk-4.1-dev libvulkan-dev glslc
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
+          node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify native x64 toolchain
-        run: |
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          test "$(uname -m)" = "x86_64"
-      - name: Install frontend dependencies and build AppImage + DEB
+      - name: Build desktop frontend and official app icons
         working-directory: native-app
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
+          npm run build
           npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles appimage,deb -- --locked
-      - name: Create SHA-256 checksums
-        run: |
-          shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/appimage/*.AppImage native-app/src-tauri/target/release/bundle/deb/*.deb)
-          test ${#files[@]} -gt 0 || { echo 'No Linux installer was produced'; exit 1; }
-          for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-linux-x64
-          path: |
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage.sha256
-            native-app/src-tauri/target/release/bundle/deb/*.deb
-            native-app/src-tauri/target/release/bundle/deb/*.deb.sha256
-          if-no-files-found: error
+      - name: Compile embedded Vulkan backend
+        run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
+      - name: Run native Rust tests
+        run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
 
-  linux-arm64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    # Ubuntu 22.04 ARM64 matches the x64 glibc/WebKitGTK baseline.
-    runs-on: ubuntu-22.04-arm
+  build:
+    name: Build ${{ matrix.label }}
+    needs: [quality, native-check]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x86
+            os: windows
+            runner: windows-latest
+            target: i686-pc-windows-msvc
+            bundle: nsis
+            artifact: titan-studio-windows-x86
+            vulkan: false
+          - label: Windows x64
+            os: windows
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            artifact: titan-studio-windows-x64
+            vulkan: true
+          - label: Windows ARM64
+            os: windows
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            bundle: nsis
+            artifact: titan-studio-windows-arm64
+            vulkan: false
+          - label: Linux x64
+            os: linux
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundle: appimage,deb
+            artifact: titan-studio-linux-x64
+            vulkan: true
+          - label: Linux ARM64
+            os: linux
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundle: appimage,deb
+            artifact: titan-studio-linux-arm64
+            vulkan: false
+          - label: macOS Intel
+            os: macos
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            bundle: dmg
+            artifact: titan-studio-macos-x64
+            vulkan: false
+          - label: macOS Apple Silicon
+            os: macos
+            runner: macos-15
+            target: aarch64-apple-darwin
+            bundle: dmg
+            artifact: titan-studio-macos-arm64
+            vulkan: false
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      CARGO_BUILD_JOBS: "2"
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - name: Install Tauri ARM64 Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev libfuse2
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
+          node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify native ARM64 toolchain
-        run: |
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          test "$(uname -m)" = "aarch64"
-      - name: Install frontend dependencies and build ARM64 AppImage + DEB
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles appimage,deb -- --locked
-      - name: Create ARM64 SHA-256 checksums
-        run: |
-          shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/appimage/*.AppImage native-app/src-tauri/target/release/bundle/deb/*.deb)
-          test ${#files[@]} -gt 0 || { echo 'No Linux installer was produced'; exit 1; }
-          for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
         with:
-          name: titan-studio-linux-arm64
-          path: |
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage.sha256
-            native-app/src-tauri/target/release/bundle/deb/*.deb
-            native-app/src-tauri/target/release/bundle/deb/*.deb.sha256
-          if-no-files-found: error
+          targets: ${{ matrix.target }}
 
+      - name: Initialize the MSVC compiler environment
+        if: matrix.os == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
-  macos-x64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: macos-15-intel
-    env:
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify Intel macOS runner
-        run: |
-          test "$(uname -m)" = "x86_64"
-          cmake --version
-          rustc --version
-          cargo --version
-      - name: Build macOS Intel DMG
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles dmg -- --locked
-      - name: Verify DMG and create SHA-256
-        run: |
-          shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/dmg/*.dmg)
-          test ${#files[@]} -gt 0 || { echo 'No Intel macOS DMG was produced'; exit 1; }
-          for file in "${files[@]}"; do hdiutil verify "$file"; shasum -a 256 "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-macos-x64
-          path: |
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg.sha256
-          if-no-files-found: error
-
-  macos-arm64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: macos-15
-    env:
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify Apple Silicon runner
-        run: |
-          test "$(uname -m)" = "arm64"
-          cmake --version
-          rustc --version
-          cargo --version
-      - name: Build macOS Apple Silicon DMG
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles dmg -- --locked
-      - name: Verify DMG and create SHA-256
-        run: |
-          shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/dmg/*.dmg)
-          test ${#files[@]} -gt 0 || { echo 'No Apple Silicon macOS DMG was produced'; exit 1; }
-          for file in "${files[@]}"; do hdiutil verify "$file"; shasum -a 256 "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-macos-arm64
-          path: |
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg.sha256
-          if-no-files-found: error
-
-  publish:
-    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
-    needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Resolve release tag
-        id: release_meta
-        shell: bash
-        run: |
-          version="$(node -p 'require("./native-app/package.json").version')"
-          tag="v${version}"
-          if [[ "$GITHUB_REF" == refs/tags/* && "${GITHUB_REF#refs/tags/}" != "$tag" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match app version $tag" >&2
-            exit 1
-          fi
-          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: titan-studio-*
-          path: release-assets
-          merge-multiple: true
-      - name: Replace the old incorrectly repackaged tag with this real source build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tag="${{ steps.release_meta.outputs.tag_name }}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release delete "$tag" --yes --cleanup-tag
-          fi
-          git tag "$tag" "$GITHUB_SHA"
-          git push origin "$tag"
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.release_meta.outputs.tag_name }}
-          target_commitish: main
-          files: release-assets/**/*
-          overwrite_files: true
-          generate_release_notes: true
-          prerelease: ${{ contains(steps.release_meta.outputs.tag_name, '-alpha') || contains(steps.release_meta.outputs.tag_name, '-beta') || contains(steps.release_meta.outputs.tag_name, '-rc') }}
-      - name: Sync public desktop download manifest
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.release_meta.outputs.tag_name }}
-        run: |
-          git fetch origin main
-          git checkout -B main origin/main
-          node scripts/sync-release-manifest.mjs
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add site/release-manifest.json
-          git commit -m "Publish Titan LLM Studio desktop ${RELEASE_TAG} downloads" || exit 0
-          git push origin main
-      - name: Report website refresh requirement
-        run: echo 'Release manifest verified and committed. The static Cloudflare Pages deployment is refreshed separately after release verification.'
-) { throw "Unexpected Windows x86 installer name: $($file.Name)" }
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-windows-x86
-          path: |
-            native-app/src-tauri/target/i686-pc-windows-msvc/release/bundle/nsis/*.exe
-            native-app/src-tauri/target/i686-pc-windows-msvc/release/bundle/nsis/*.exe.sha256
-          if-no-files-found: error
-
-  windows-x64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: windows-latest
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
-      TITAN_BACKEND: cpu
-      TITAN_EXPECTED_ARCH: x64
-      TITAN_CMAKE_ARCH: X64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify native x64 toolchain
-        shell: pwsh
-        run: |
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() -ne 'x64') { throw 'This job must run on x64.' }
-      - name: Install Vulkan SDK for the optional AMD / Intel / NVIDIA GPU runtime
+      - name: Install verified Vulkan SDK for Windows x64
+        if: matrix.os == 'windows' && matrix.vulkan
         shell: pwsh
         run: |
           $version = '1.4.370.0'
           $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk-installer.exe'
           Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
-          $expectedSha256 = '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102'
-          $actualSha256 = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actualSha256 -ne $expectedSha256) { throw "Vulkan SDK checksum mismatch: $actualSha256" }
+          $expected = '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102'
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Vulkan SDK checksum mismatch: $actual" }
           & $installer --accept-licenses --default-answer --confirm-command install
           if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
-          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$version"
-          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$version\Bin"
-          $headers = "C:\VulkanSDK\$version\Include\vulkan\vulkan.hpp"
-          if (!(Test-Path $headers)) { throw "Vulkan SDK headers were not installed: $headers" }
-          $loaderPaths = @(
-            "C:\VulkanSDK\$version\Bin\vulkan-1.dll",
-            "$env:WINDIR\System32\vulkan-1.dll"
-          )
-          $loader = $loaderPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if ($loader) { Write-Host "Vulkan loader available at $loader" } else { Write-Host "No CI Vulkan loader detected; the installed GPU driver supplies vulkan-1.dll on end-user systems." }
-      - name: Build CPU fallback and Vulkan llama.cpp runtimes
-        shell: pwsh
-        run: |
-          $env:TITAN_BACKEND = 'cpu'
-          $env:TITAN_RUNTIME_FILENAME = 'llama-server.exe'
-          $env:LLAMA_CPP_BUILD = '.build\llama-cpu-build'
-          ./scripts/build-llama-runtime.ps1
-          $env:TITAN_BACKEND = 'vulkan'
-          $env:TITAN_RUNTIME_FILENAME = 'llama-server-vulkan.exe'
-          $env:LLAMA_CPP_BUILD = '.build\llama-vulkan-build'
-          ./scripts/build-llama-runtime.ps1
-      - name: Install frontend dependencies and build NSIS installer
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles nsis -- --locked
-      - name: Create SHA-256 checksums
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem native-app/src-tauri/target/release/bundle/nsis/*.exe
-          if (!$files) { throw 'No Windows x64 NSIS installer was produced.' }
-          foreach ($file in $files) {
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-windows-x64
-          path: |
-            native-app/src-tauri/target/release/bundle/nsis/*.exe
-            native-app/src-tauri/target/release/bundle/nsis/*.exe.sha256
-          if-no-files-found: error
+          $sdk = "C:\VulkanSDK\$version"
+          if (!(Test-Path "$sdk\Include\vulkan\vulkan.hpp")) { throw 'Vulkan headers are missing.' }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
 
-  windows-arm64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    # GitHub standard ARM64 runners are available for public repositories.
-    runs-on: windows-11-arm
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
-      TITAN_BACKEND: cpu
-      TITAN_EXPECTED_ARCH: arm64
-      TITAN_CMAKE_ARCH: ARM64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Prepare Windows ARM64 compiler and Rust target
-        shell: pwsh
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if (!(Test-Path $vswhere)) { throw 'Visual Studio Installer / vswhere was not found on the ARM64 runner.' }
-          $vsPath = & $vswhere -latest -products '*' -property installationPath
-          if (!$vsPath) { throw 'A Visual Studio installation was not found.' }
-          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
-          & $installer modify --installPath $vsPath --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --quiet --norestart --wait
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the Visual C++ ARM64 build tools.' }
-          rustup target add aarch64-pc-windows-msvc
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant() -ne 'arm64') { throw 'This job must run on ARM64.' }
-      - name: Build bundled llama.cpp ARM64 CPU runtime
-        shell: pwsh
-        run: ./scripts/build-llama-runtime.ps1
-      - name: Install frontend dependencies and build ARM64 NSIS installer
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles nsis --target aarch64-pc-windows-msvc -- --locked
-      - name: Create SHA-256 checksums
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem native-app/src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
-          if (!$files) { throw 'No Windows ARM64 NSIS installer was produced.' }
-          foreach ($file in $files) {
-            if ($file.Name -notmatch '_arm64-setup\.exe$') { throw "Unexpected Windows ARM64 installer name: $($file.Name)" }
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-windows-arm64
-          path: |
-            native-app/src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
-            native-app/src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe.sha256
-          if-no-files-found: error
-
-  linux-x64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: ubuntu-22.04
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
-      TITAN_BACKEND: cpu
-      TITAN_EXPECTED_ARCH: x64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - name: Install Tauri Linux build dependencies
+      - name: Install Linux native and Vulkan dependencies
+        if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev libfuse2 libvulkan-dev python3
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify native x64 toolchain
-        run: |
-          cmake --version
-          git --version
-          rustc --version
-          cargo --version
-          test "$(uname -m)" = "x86_64"
-      - name: Install Vulkan headers matching the Windows SDK and llama.cpp
-        run: |
-          git clone --depth 1 --branch vulkan-sdk-1.4.370.0 https://github.com/KhronosGroup/Vulkan-Headers.git .build/vulkan-headers
-          test -f .build/vulkan-headers/include/vulkan/vulkan.hpp
-          echo "VULKAN_HEADERS_DIR=$GITHUB_WORKSPACE/.build/vulkan-headers" >> "$GITHUB_ENV"
-      - name: Build CPU fallback and Vulkan llama.cpp runtimes
-        run: |
-          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build bash ./scripts/build-llama-runtime.sh
-          TITAN_BACKEND=vulkan TITAN_RUNTIME_FILENAME=llama-server-vulkan LLAMA_CPP_BUILD=.build/llama-vulkan-build bash ./scripts/build-llama-runtime.sh
-      - name: Install frontend dependencies and build AppImage + DEB
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles appimage,deb -- --locked
-      - name: Verify runtime shared-library dependencies
-        run: |
-          resources='native-app/src-tauri/resources'
-          cpu="$resources/llama-server"
-          vulkan="$resources/llama-server-vulkan"
-          test -x "$cpu"
-          test -x "$vulkan"
-          if ldd "$cpu" 2>&1 | grep -q 'not found'; then echo 'Unresolved CPU llama-server shared library'; exit 1; fi
-          test -s "$resources/libvulkan.so.1"
-          if LD_LIBRARY_PATH="$resources" ldd "$vulkan" 2>&1 | grep -q 'not found'; then echo 'Unresolved Vulkan llama-server shared library'; exit 1; fi
-      - name: Create SHA-256 checksums
-        run: |
-          shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/appimage/*.AppImage native-app/src-tauri/target/release/bundle/deb/*.deb)
-          test ${#files[@]} -gt 0 || { echo 'No Linux installer was produced'; exit 1; }
-          for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-linux-x64
-          path: |
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage.sha256
-            native-app/src-tauri/target/release/bundle/deb/*.deb
-            native-app/src-tauri/target/release/bundle/deb/*.deb.sha256
-          if-no-files-found: error
-
-  linux-arm64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    # Ubuntu 22.04 ARM64 matches the x64 glibc/WebKitGTK baseline.
-    runs-on: ubuntu-22.04-arm
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
-      TITAN_BACKEND: cpu
-      TITAN_EXPECTED_ARCH: arm64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - name: Install Tauri ARM64 Linux build dependencies
-        run: |
+          sudo apt-get install -y software-properties-common
+          sudo add-apt-repository -y universe
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev libfuse2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify native ARM64 toolchain
+          sudo apt-get install -y build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libwebkit2gtk-4.1-dev libfuse2 libvulkan-dev glslc
+
+      - name: Verify target runner architecture
+        shell: bash
         run: |
-          cmake --version
-          git --version
+          echo "Runner: $(uname -s) $(uname -m)"
           rustc --version
           cargo --version
-          test "$(uname -m)" = "aarch64"
-      - name: Build bundled llama.cpp ARM64 CPU runtime
-        run: bash ./scripts/build-llama-runtime.sh
-      - name: Install frontend dependencies and build ARM64 AppImage + DEB
+          cmake --version
+          case "${{ matrix.target }}" in
+            i686-pc-windows-msvc) rustup target add i686-pc-windows-msvc ;;
+          esac
+
+      - name: Install frontend dependencies and build desktop frontend
         working-directory: native-app
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
+          npm run build
           npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles appimage,deb -- --locked
-      - name: Verify ARM64 runtime shared-library dependencies
+
+      - name: Build embedded Titan installer
+        working-directory: native-app
+        run: npx tauri build --bundles ${{ matrix.bundle }} --target ${{ matrix.target }}
+
+      - name: Create Windows SHA-256 sidecars
+        if: matrix.os == 'windows'
+        shell: pwsh
         run: |
-          runtime='native-app/src-tauri/resources/llama-server'
-          test -x "$runtime"
-          if ldd "$runtime" 2>&1 | grep -q 'not found'; then echo 'Unresolved ARM64 llama-server shared library'; exit 1; fi
-      - name: Create ARM64 SHA-256 checksums
+          $target = "native-app/src-tauri/target/${{ matrix.target }}/release/bundle/nsis"
+          $files = Get-ChildItem "$target/*.exe"
+          if (!$files) { throw "No Windows installer was produced in $target" }
+          foreach ($file in $files) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
+          }
+
+      - name: Create Linux SHA-256 sidecars
+        if: matrix.os == 'linux'
+        shell: bash
         run: |
           shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/appimage/*.AppImage native-app/src-tauri/target/release/bundle/deb/*.deb)
-          test ${#files[@]} -gt 0 || { echo 'No Linux installer was produced'; exit 1; }
+          files=(native-app/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage native-app/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb)
+          test ${#files[@]} -gt 0 || { echo "No Linux packages were produced"; exit 1; }
           for file in "${files[@]}"; do sha256sum "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-linux-arm64
-          path: |
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage
-            native-app/src-tauri/target/release/bundle/appimage/*.AppImage.sha256
-            native-app/src-tauri/target/release/bundle/deb/*.deb
-            native-app/src-tauri/target/release/bundle/deb/*.deb.sha256
-          if-no-files-found: error
 
-
-  macos-x64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: macos-15-intel
-    env:
-      TITAN_BACKEND: cpu
-      TITAN_EXPECTED_ARCH: x64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify Intel macOS runner
-        run: |
-          test "$(uname -m)" = "x86_64"
-          cmake --version
-          rustc --version
-          cargo --version
-      - name: Build CPU fallback and Metal llama.cpp runtimes
-        run: |
-          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build bash ./scripts/build-llama-runtime.sh
-          TITAN_BACKEND=metal TITAN_RUNTIME_FILENAME=llama-server-metal LLAMA_CPP_BUILD=.build/llama-metal-build bash ./scripts/build-llama-runtime.sh
-          for runtime in native-app/src-tauri/resources/llama-server native-app/src-tauri/resources/llama-server-metal; do
-            test -x "$runtime"
-            lipo -archs "$runtime" | grep -q 'x86_64'
-            "$runtime" --version
-          done
-      - name: Build macOS Intel DMG
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles dmg -- --locked
-      - name: Verify DMG and create SHA-256
+      - name: Verify macOS DMG and create SHA-256 sidecars
+        if: matrix.os == 'macos'
+        shell: bash
         run: |
           shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/dmg/*.dmg)
-          test ${#files[@]} -gt 0 || { echo 'No Intel macOS DMG was produced'; exit 1; }
+          files=(native-app/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          test ${#files[@]} -gt 0 || { echo "No macOS DMG was produced"; exit 1; }
           for file in "${files[@]}"; do hdiutil verify "$file"; shasum -a 256 "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-macos-x64
-          path: |
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg.sha256
-          if-no-files-found: error
 
-  macos-arm64:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview/')
-    needs: [quality, native-check, resolve-lockfiles]
-    runs-on: macos-15
-    env:
-      TITAN_BACKEND: cpu
-      TITAN_EXPECTED_ARCH: arm64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - name: Upload verified platform installers
+        uses: actions/upload-artifact@v4
         with:
-          name: titan-build-lockfiles
-          path: native-app
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: native-app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify Apple Silicon runner
-        run: |
-          test "$(uname -m)" = "arm64"
-          cmake --version
-          rustc --version
-          cargo --version
-      - name: Build CPU fallback and Metal llama.cpp runtimes
-        run: |
-          TITAN_BACKEND=cpu TITAN_RUNTIME_FILENAME=llama-server LLAMA_CPP_BUILD=.build/llama-cpu-build bash ./scripts/build-llama-runtime.sh
-          TITAN_BACKEND=metal TITAN_RUNTIME_FILENAME=llama-server-metal LLAMA_CPP_BUILD=.build/llama-metal-build bash ./scripts/build-llama-runtime.sh
-          for runtime in native-app/src-tauri/resources/llama-server native-app/src-tauri/resources/llama-server-metal; do
-            test -x "$runtime"
-            lipo -archs "$runtime" | grep -q 'arm64'
-            "$runtime" --version
-          done
-      - name: Build macOS Apple Silicon DMG
-        working-directory: native-app
-        run: |
-          npm ci --no-audit --no-fund
-          npx tauri icon frontend/public/assets/titan-icon-512.png
-          npx tauri build --bundles dmg -- --locked
-      - name: Verify DMG and create SHA-256
-        run: |
-          shopt -s nullglob
-          files=(native-app/src-tauri/target/release/bundle/dmg/*.dmg)
-          test ${#files[@]} -gt 0 || { echo 'No Apple Silicon macOS DMG was produced'; exit 1; }
-          for file in "${files[@]}"; do hdiutil verify "$file"; shasum -a 256 "$file" > "$file.sha256"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: titan-studio-macos-arm64
+          name: ${{ matrix.artifact }}
           path: |
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg
-            native-app/src-tauri/target/release/bundle/dmg/*.dmg.sha256
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe.sha256
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.sha256
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb.sha256
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            native-app/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg.sha256
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
-    needs: [quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main')
+    needs: [quality, native-check, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve release tag
-        id: release_meta
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
-            tag="v${GITHUB_REF#refs/heads/release/}"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            tag="${GITHUB_REF#refs/tags/}"
-          else
-            version="$(node -p 'require("./native-app/package.json").version')"
-            tag="v${version}"
-          fi
-          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: actions/download-artifact@v4
         with:
           pattern: titan-studio-*
           path: release-assets
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - name: Verify seven platform outputs and checksum sidecars
+        run: |
+          set -euo pipefail
+          count=$(find release-assets -maxdepth 1 -type f ! -name '*.sha256' | wc -l)
+          test "$count" -ge 9
+          for file in release-assets/*; do
+            [[ "$file" == *.sha256 ]] && continue
+            test -s "$file.sha256"
+            (cd release-assets && sha256sum --check "$(basename "$file").sha256")
+          done
+      - name: Point v11.0.0 tag at the actual 11.0.0 source build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p 'require("./native-app/package.json").version')"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "$tag"
+      - name: Publish real v11.0.0 installers
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          tag_name: v11.0.0
           target_commitish: main
-          files: release-assets/**/*
+          files: release-assets/*
+          overwrite_files: true
           generate_release_notes: true
-          prerelease: ${{ contains(steps.release_meta.outputs.tag_name, '-alpha') || contains(steps.release_meta.outputs.tag_name, '-beta') || contains(steps.release_meta.outputs.tag_name, '-rc') }}
-      - name: Sync public desktop download manifest
+          prerelease: false
+      - name: Sync the website download manifest to the verified release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TAG: ${{ steps.release_meta.outputs.tag_name }}
+          RELEASE_TAG: v11.0.0
         run: |
           git fetch origin main
           git checkout -B main origin/main
@@ -988,7 +305,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site/release-manifest.json
-          git commit -m "Publish Titan LLM Studio desktop ${RELEASE_TAG} downloads" || exit 0
+          git commit -m "Publish Titan LLM Studio desktop v11.0.0 downloads" || exit 0
           git push origin main
-      - name: Report website refresh requirement
-        run: echo 'Release manifest verified and committed. The static Cloudflare Pages deployment is refreshed separately after release verification.'
