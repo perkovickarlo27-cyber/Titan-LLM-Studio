@@ -2194,6 +2194,7 @@ fn start_runtime(
     let inspection = engine::gguf::inspect_file(&model_path)?;
     let tensor_count = inspection.tensor_count;
     let architecture = inspection.architecture.clone();
+    let inspection_for_ui = inspection.clone();
     *state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())? =
         Some(LoadedModelState { model_name: model_name.clone(), inspection });
 
@@ -2204,6 +2205,7 @@ fn start_runtime(
         inference_ready: false,
         architecture,
         tensor_count,
+        inspection: inspection_for_ui,
     })
 }
 
