@@ -18,6 +18,35 @@ export function validateBrowserNavigationUrl(input) {
 }
 
 
+function isRestrictedLocalHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.internal') || host.endsWith('.home')) return true;
+  if (host.includes(':')) {
+    return host === '::' || host === '::1' || host.startsWith('fc') || host.startsWith('fd') ||
+      host.startsWith('fe8') || host.startsWith('fe9') || host.startsWith('fea') ||
+      host.startsWith('feb') || host.startsWith('ff') || host.startsWith('::ffff:');
+  }
+  const parts = host.split('.');
+  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return false;
+  const [a,b] = parts.map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 198 && (b === 18 || b === 19));
+}
+
+function matchesExplicitDomain(hostname, raw) {
+  if (!raw || raw === '*') return false;
+  const subdomainsOnly = raw.startsWith('*.');
+  let rule = subdomainsOnly ? raw.slice(2) : raw;
+  if (rule.startsWith('https://')) rule = rule.slice(8);
+  else if (rule.startsWith('http://')) rule = rule.slice(7);
+  rule = rule.split(/[/?#]/, 1)[0];
+  if (rule.endsWith('.')) rule = rule.slice(0, -1);
+  if (!rule || rule.length > 253 || !/^[a-z0-9.:[\]-]+$/.test(rule) || rule.startsWith('.') || rule.endsWith('.') || rule.includes('..')) return false;
+  return subdomainsOnly ? hostname.endsWith('.' + rule) : hostname === rule || hostname.endsWith('.' + rule);
+}
+
 export function isBrowserHostAllowed(input, rulesInput = '*') {
   // about:blank is the private initial tab created by Titan, not a network destination.
   if (typeof input === 'string' && /^about:blank(?:#.*)?$/i.test(input.trim())) return true;
@@ -25,17 +54,10 @@ export function isBrowserHostAllowed(input, rulesInput = '*') {
   if (!checked.ok) return false;
   const hostname = new URL(checked.url).hostname.toLowerCase().replace(/\.$/, '');
   const rules = String(rulesInput ?? '*').replaceAll('\n', ',').split(/[;,]+/).map(value => value.trim().toLowerCase()).filter(Boolean);
+  const explicitMatch = rules.some(rule => matchesExplicitDomain(hostname, rule));
+  if (isRestrictedLocalHost(hostname)) return explicitMatch;
   if (!rules.length || rules.includes('*')) return true;
-  return rules.some(raw => {
-    const subdomainsOnly = raw.startsWith('*.');
-    let rule = subdomainsOnly ? raw.slice(2) : raw;
-    if (rule.startsWith('https://')) rule = rule.slice(8);
-    else if (rule.startsWith('http://')) rule = rule.slice(7);
-    rule = rule.split(/[/?#]/, 1)[0];
-    if (rule.endsWith('.')) rule = rule.slice(0, -1);
-    if (!rule || rule.length > 253 || !/^[a-z0-9.-]+$/.test(rule) || rule.startsWith('.') || rule.endsWith('.') || rule.includes('..')) return false;
-    return subdomainsOnly ? hostname.endsWith('.' + rule) : hostname === rule || hostname.endsWith('.' + rule);
-  });
+  return explicitMatch;
 }
 
 export function classifyBrowserAction(metadata = {}) {
