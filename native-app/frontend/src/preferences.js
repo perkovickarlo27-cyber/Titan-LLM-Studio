@@ -15,7 +15,8 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     responseDetail: 'balanced',
     maxPasses: 20,
     effort: 'medium',
-      customInstructions: ''
+    mode: 'normal',
+    customInstructions: ''
   },
   computerUse: {
     allowWhenAvailable: false,
@@ -37,6 +38,7 @@ export function normalizeDesktopPreferences(input = {}) {
   const startup = source.startup && typeof source.startup === 'object' ? source.startup : {};
   const agent = source.agent && typeof source.agent === 'object' ? source.agent : {};
   const computerUse = source.computerUse && typeof source.computerUse === 'object' ? source.computerUse : {};
+  const legacyUltraCode = agent.effort === 'ultra-code';
 
   return {
     appearance: {
@@ -55,7 +57,8 @@ export function normalizeDesktopPreferences(input = {}) {
       planBeforeActions: bool(agent.planBeforeActions, DEFAULT_PREFERENCES.agent.planBeforeActions),
       responseDetail: oneOf(agent.responseDetail, ['concise', 'balanced', 'detailed'], DEFAULT_PREFERENCES.agent.responseDetail),
       maxPasses: bounded(agent.maxPasses, [4, 8, 12, 20, 28, 32], DEFAULT_PREFERENCES.agent.maxPasses),
-      effort: oneOf(agent.effort, ['low', 'medium', 'high', 'extreme', 'rampage', 'ultra', 'ultra-code'], DEFAULT_PREFERENCES.agent.effort),
+      effort: oneOf(agent.effort, ['low', 'medium', 'high', 'extreme', 'rampage', 'ultra'], DEFAULT_PREFERENCES.agent.effort),
+      mode: oneOf(agent.mode, ['normal', 'ultra-code'], legacyUltraCode ? 'ultra-code' : DEFAULT_PREFERENCES.agent.mode),
       customInstructions: typeof agent.customInstructions === 'string' ? agent.customInstructions.slice(0, 3000) : DEFAULT_PREFERENCES.agent.customInstructions
     },
     computerUse: {
