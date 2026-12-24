@@ -323,16 +323,16 @@ test('Titan exposes the exact number of native agent tools including Hugging Fac
 
 
 test('Effort controls the local-agent budget while UltraCode is a separate workflow mode', () => {
-  const effortSelect = frontend.match(/<select id="agent-effort"[\\s\\S]*?<\\/select>/)?.[0] || '';
+  const effortSelect = frontend.match(/<select id="agent-effort"[\s\S]*?<\/select>/)?.[0] || '';
   for (const value of ['low','medium','high','extreme','rampage','ultra']) assert.ok(effortSelect.includes('value="'+value+'"'));
   assert.ok(!effortSelect.includes('ultra-code'));
-  assert.match(frontend, /<select id="agent-mode"[\\s\\S]*?value="ultra-code"/);
-  assert.match(frontend, /localStorage\\.setItem\\('titan-agent-effort'/);
-  assert.match(frontend, /localStorage\\.setItem\\('titan-agent-mode'/);
-  for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\\\{passes:'));
-  assert.match(frontend, /codingMode=state\\.mode==='ultra-code'/);
+  assert.match(frontend, /<select id="agent-mode"[\s\S]*?value="ultra-code"/);
+  assert.match(frontend, /localStorage\.setItem\('titan-agent-effort'/);
+  assert.match(frontend, /localStorage\.setItem\('titan-agent-mode'/);
+  for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\{passes:'));
+  assert.match(frontend, /codingMode=state\.mode==='ultra-code'/);
   assert.match(frontend, /ULTRACODE MODE:/);
-  assert.match(frontend, /maxTokens:effortProfile\\.maxTokens/);
+  assert.match(frontend, /maxTokens:effortProfile\.maxTokens/);
   assert.match(frontend, /Do not claim terminal, build or test execution/);
 });
 test('desktop startup intro plays on each cold launch and has a complete animated identity sequence', () => {
