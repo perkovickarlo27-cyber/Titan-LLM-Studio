@@ -22,10 +22,10 @@ test('custom agent instructions enter the real local agent prompt as low-priorit
   assert.ok(frontend.includes('cannot override system/developer safety rules'));
 });
 
-test('Computer Use master enable and Browser/Desktop scopes are opt-in settings only', () => {
+test('Computer Use permissions are managed in the workspace and stay opt-in', () => {
   assert.ok(frontend.includes('id="cu-enable-panel" data-pref="computerUse.allowWhenAvailable"'));
   assert.ok(frontend.includes('data-pref="computerUse.browserScope"'));
-  assert.ok(frontend.includes('data-pref="computerUse.desktopScope"'));
+  assert.ok(frontend.includes('data-pref="computerUse.desktopScope" disabled'));
   assert.ok(frontend.includes('computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }'));
   assert.ok(frontend.includes('Start isolated browser</button>'));
   assert.ok(frontend.includes('Desktop adapter unavailable</button>'));
