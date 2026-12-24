@@ -530,3 +530,18 @@ body[data-motion="off"] .computer-use-quick[aria-pressed="true"] .cu-state-dot{
   .view.active,.message,.welcome-card,.dashboard-card,.chat-heading,.composer-wrap,.os-intro::before,.os-intro-logo{animation:none!important;filter:none!important}
   .os-intro.is-leaving{animation:none!important;opacity:0;transition:opacity .01ms!important}
 }
+
+
+/* Calm live-state motion: present, but never noisy or colour-heavy. */
+@keyframes titan-live-beacon{
+  0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ink) 0%,transparent);opacity:.78}
+  50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 12%,transparent);opacity:1}
+}
+.local-badge i,.runtime-indicator i.live{animation:titan-live-beacon 2.8s ease-in-out infinite}
+body[data-motion="off"] .local-badge i,
+body[data-motion="off"] .runtime-indicator i.live{animation:none!important}
+body[data-motion="off"] .os-intro .os-intro-title,
+body[data-motion="off"] .os-intro .os-intro-kicker,
+body[data-motion="off"] .os-intro .os-intro-caption,
+body[data-motion="off"] .os-intro .os-intro-progress i{animation:none!important;opacity:1;transform:none}
+body[data-motion="off"] .os-intro.is-leaving{animation:none!important;opacity:0;transition:none!important}
