@@ -64,6 +64,10 @@ test('Computer Use has real browser tools, consent gates and a visible action ti
   assert.match(rust, /validate_browser_url/);
   assert.match(rust, /requires_user_approval/);
   assert.match(rust, /computer-use-browser/);
+  assert.match(rust, /getBoundingClientRect/);
+  assert.match(rust, /fingerprint/);
+  assert.doesNotMatch(rust, /data-titan-element-id/);
+
   assert.match(workflow, /native-app\/frontend\/src\/computer-use\.js/);
 });
 
