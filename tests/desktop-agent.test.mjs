@@ -251,7 +251,7 @@ test('Titan inference is embedded in the app and does not launch a local model-s
   assert.match(frontend, /TITAN LOCAL ENGINE/);
   assert.match(frontend, /embeddedRuntime\.load\(/);
   assert.match(frontend, /embeddedRuntime\.unload\(/);
-  assert.ok(embedded.includes('plugin:llama-crab|load_model'));
+  assert.match(embedded, /const PLUGIN = 'plugin:llama-crab'/);\n  assert.match(embedded, /invoke\(`\$\{PLUGIN\}\\|load_model`/);
   assert.doesNotMatch(frontend, /connectExternalRuntime\(/);
   assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
 });
