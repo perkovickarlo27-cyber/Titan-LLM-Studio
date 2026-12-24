@@ -322,16 +322,19 @@ test('Titan exposes the exact number of native agent tools including Hugging Fac
 });
 
 
-test('LOW through ULTRA and ULTRA CODE change the actual local-agent budgets and workflow', () => {
-  for (const mode of ['low','medium','high','extreme','rampage','ultra','ultra-code']) assert.match(frontend, new RegExp('value="'+mode+'"'));
-  assert.match(frontend, /localStorage\.setItem\('titan-agent-effort'/);
-  for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\{passes:'));
-  assert.match(frontend, /'ultra-code':\{passes:32,maxTokens:8192/);
-  assert.match(frontend, /ULTRA CODE CODING-AGENT MODE/);
-  assert.match(frontend, /maxTokens:effortProfile\.maxTokens/);
-  assert.match(frontend, /Never claim to execute a shell, terminal, build or test command/);
+test('Effort controls the local-agent budget while UltraCode is a separate workflow mode', () => {
+  const effortSelect = frontend.match(/<select id="agent-effort"[\\s\\S]*?<\\/select>/)?.[0] || '';
+  for (const value of ['low','medium','high','extreme','rampage','ultra']) assert.ok(effortSelect.includes('value="'+value+'"'));
+  assert.ok(!effortSelect.includes('ultra-code'));
+  assert.match(frontend, /<select id="agent-mode"[\\s\\S]*?value="ultra-code"/);
+  assert.match(frontend, /localStorage\\.setItem\\('titan-agent-effort'/);
+  assert.match(frontend, /localStorage\\.setItem\\('titan-agent-mode'/);
+  for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\\\{passes:'));
+  assert.match(frontend, /codingMode=state\\.mode==='ultra-code'/);
+  assert.match(frontend, /ULTRACODE MODE:/);
+  assert.match(frontend, /maxTokens:effortProfile\\.maxTokens/);
+  assert.match(frontend, /Do not claim terminal, build or test execution/);
 });
-
 test('desktop startup intro plays on each cold launch and has a complete animated identity sequence', () => {
   assert.match(frontend, /function playDesktopBrandIntro\(replay=false\)/);
   assert.doesNotMatch(frontend, /if\(seen&&!replay\)/);
