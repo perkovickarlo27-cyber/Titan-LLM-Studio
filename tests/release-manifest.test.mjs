@@ -67,7 +67,7 @@ test('release sync maps architecture-specific assets and requires checksums for 
   assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
 
-test('10.0 preview packages stay aligned while the public release manifest remains unchanged', async () => {
+test('10.0 preview packages stay aligned while the public release manifest remains on published Alpha.9', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const appPkg = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
   const tauri = JSON.parse(await readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
@@ -77,8 +77,8 @@ test('10.0 preview packages stay aligned while the public release manifest remai
   assert.equal(appPkg.version, pkg.version);
   assert.equal(tauri.version, pkg.version);
   assert.match(cargo, /version = "10.0.0"/);
-  assert.equal(manifest.version, '3.0.0-alpha.8');
+  assert.equal(manifest.version, '3.0.0-alpha.9');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(manifest.assets['macos-arm64'].status, 'published');
-  assert.equal(manifest.assets['macos-arm64'].sha256, '955249ed3b868cd554860c778a2023dafd7f5bee0752a4027659d9bad1f81fc8');
+  assert.equal(manifest.assets['macos-arm64'].sha256, '09059f62c26da8a9b694bc77f8a34201d026e76558f813bc776696a4e1586edf');
 });
