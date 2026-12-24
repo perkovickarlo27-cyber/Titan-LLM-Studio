@@ -206,7 +206,7 @@ function renderShell(){
           <div class="settings-section-heading"><span class="eyebrow">05 / RUNTIME &amp; DEVICE</span><h2>What is running locally.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
           <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>LOCAL RUNTIME</span><b id="settings-runtime-state">Stopped</b></div><div class="runtime-summary-card"><span>ACTIVE MODEL</span><b id="settings-runtime-model">No model loaded</b></div></div>
           <div id="hardware-details" class="hardware-details"></div>
-          <p class="settings-footnote">Titan owns the local inference lifecycle and launches its bundled native GGUF runtime directly. It does not require an Ollama server. The inference core in this preview is built from the open-source llama.cpp project; a completely new inference engine written from zero is not yet implemented.</p>
+          <p class="settings-footnote">Titan owns model storage, runtime startup, local API security and process lifecycle. The bundled inference core in this preview is built from the open-source llama.cpp project; Titan does not depend on a separately installed model server, but a wholly new inference engine written from zero is not implemented yet.</p>
         </section>
       </div>
     </div>
@@ -388,7 +388,7 @@ async function scanLocalModels(){
     state.localScanned=true;
     state.modelFolders=await invoke('list_model_search_folders');
     renderLocalModelDiscovery();
-    $('local-discovery-status').textContent='Scanned LM Studio folders, Ollama manifests, Hugging Face cache and folders you selected. Only verified GGUF weights are shown.';
+    $('local-discovery-status').textContent='Scanned supported local GGUF folders, Hugging Face cache and folders you selected. Only verified GGUF weights are shown.';
   }catch(error){
     $('local-discovery-status').textContent=String(error.message||error);
     toast(String(error));
@@ -1509,7 +1509,7 @@ function getAgentPreferencePrompt(){
 function systemPrompt(){
   return `You are Titan, a capable local AI software and research agent inside Titan LLM Studio. Your job is to complete real tasks on the user's device, not merely describe how to do them.
 
-You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, discovering existing local models from LM Studio, Ollama and Hugging Face caches, and browsing public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
+You have native tools for reading and editing the explicitly selected project, inspecting hardware, remembering facts on request, discovering GGUF models in Titan storage, supported local model folders and Hugging Face caches, and browsing public Hugging Face GGUF models. Use tools whenever they materially help. Never pretend to have read a file, searched a repository, downloaded a model or changed a file unless a native tool actually returned success.
 
 AGENT WORKFLOW:
 1. Understand the requested outcome and inspect the available project context.
@@ -1532,7 +1532,7 @@ COMPUTER USE BROWSER SAFETY:
 - The active build has no verified image-input/vision path and no native Desktop Use adapter. Do not claim to see screenshots, control the mouse/keyboard, or operate desktop windows.
 
 LOCAL MODEL RESEARCH:
-- Use local_model_discover to scan known LM Studio folders, Ollama model manifests, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import. An Ollama adapter layer is not silently discarded.
+- Use local_model_discover to scan supported local GGUF folders, the Hugging Face cache and folders explicitly selected by the user. Only actual valid GGUF headers are offered for import.
 - Use local_model_import only for a model returned by the latest local_model_discover call, and ask the user to confirm copying it into Titan storage.
 - Use hf_search_models to search actual public Hugging Face GGUF repositories.
 - Use hf_model_files to list real GGUF files in a selected repository.
