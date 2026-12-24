@@ -146,7 +146,7 @@ pub fn load_tensor_f32(
     inspection: &GgufInspection,
     tensor_name: &str,
 ) -> Result<Vec<f32>, String> {
-    let tensor: &TensorPreview = inspection.tensor_preview.iter()
+    let tensor: &TensorPreview = inspection.tensor_index.iter()
         .find(|tensor| tensor.name == tensor_name)
         .ok_or_else(|| format!("Tensor '{tensor_name}' is not in Titan's bounded tensor preview."))?;
     let byte_length = tensor.byte_length.ok_or_else(|| format!(
