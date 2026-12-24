@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - ".github/workflows/site-publish.yml"
   workflow_dispatch:
 
 permissions:
@@ -23,10 +22,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout production source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -54,19 +53,30 @@ jobs:
           test -s site/sitemap.xml
           test -s site/robots.txt
 
-      - name: Publish to Cloudflare Pages (this job is not conditionally skipped)
+      - name: Require Cloudflare API token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error title=Missing Cloudflare credential::Create a Cloudflare API token with Account → Cloudflare Pages → Edit, then save it in GitHub Settings → Secrets and variables → Actions as CLOUDFLARE_API_TOKEN."
+            exit 1
+          fi
+          echo "Cloudflare deploy credential is available."
+
+      - name: Publish to Cloudflare Pages (mandatory)
         id: deploy
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: "57158653c13ebeb97762abfa877c4446"
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
           command: pages deploy site --project-name=titan-llm-studio --branch=main
 
-      - name: Record production URL
+      - name: Verify production deployment output
         env:
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
         run: |
+          test -n "$DEPLOYMENT_URL"
           echo "### Titan website published" >> "$GITHUB_STEP_SUMMARY"
           echo "$DEPLOYMENT_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "Production: https://titan-llm-studio.pages.dev/" >> "$GITHUB_STEP_SUMMARY"
