@@ -4,7 +4,6 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
-import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
 import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
@@ -12,7 +11,7 @@ import './style.css';
 import './design-system.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', mode: 'normal', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, inferenceReady: false, agentSteps: [], agentWorking: false, effort: 'medium', mode: 'normal', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
 let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
@@ -49,9 +48,10 @@ const TOOL_DEFS = [
 
 function esc(value=''){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function bytes(n){if(!Number.isFinite(n))return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return `${n.toFixed(i?1:0)} ${u[i]}`;}
-function icon(name){
-  const paths={"home":"M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6","chat":"M4 5.5h16v12H9l-5 3v-15zM8 10h8M8 14h5","models":"M5 4h14v16H5zM8 8h8M8 12h8M8 16h5","folder":"M3 7h7l2 2h9v11H3zM3 10h18","tools":"M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4","memory":"M12 3v18M3 12h18M6 6l12 12M18 6 6 18","chart":"M4 19V5M4 19h17M8 16v-4M13 16V8M18 16V4","computer":"M4 5h16v11H4zM9 20h6M12 16v4M7 8h10","settings":"M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"};
-  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+(paths[name]||paths.home)+'"/></svg>';
+function icon(name, className='icon-png'){
+  const supported=new Set(['home','chat','folder','models','tools','computer','memory','chart','settings','stop','download','search']);
+  const file=supported.has(name)?name:'home';
+  return `<img class="${className}" src="/assets/icons/${file}.png" alt="" aria-hidden="true" loading="eager">`;
 }
 function toast(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800);}
 function renderShell(){
@@ -66,21 +66,21 @@ function renderShell(){
     </section>`}` + `<aside class="sidebar" id="app-sidebar">
     <a class="brand" href="#" aria-label="Titan LLM Studio home"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a>
     <div class="side-caption">WORKSPACE</div>
-    <button class="nav active" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Overview</span></button>
-    <button class="nav" data-view="chat"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v12H9l-5 3v-15zM8 10h8M8 14h5"/></svg><span>Agent Chat</span></button>
-    <button class="nav" data-view="project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h7l2 2h9v11H3zM3 10h18"/></svg><span>Projects &amp; Files</span></button>
+    <button class="nav active" data-view="home"><img class="icon-png" src="/assets/icons/home.png" alt="" aria-hidden="true" loading="eager"><span>Overview</span></button>
+    <button class="nav" data-view="chat"><img class="icon-png" src="/assets/icons/chat.png" alt="" aria-hidden="true" loading="eager"><span>Agent Chat</span></button>
+    <button class="nav" data-view="project"><img class="icon-png" src="/assets/icons/folder.png" alt="" aria-hidden="true" loading="eager"><span>Projects &amp; Files</span></button>
     <div class="side-caption">MODELS &amp; TOOLS</div>
-    <button class="nav" data-view="models" data-model-tab-nav="discover"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>Model Library</span></button>
+    <button class="nav" data-view="models" data-model-tab-nav="discover"><img class="icon-png" src="/assets/icons/models.png" alt="" aria-hidden="true" loading="eager"><span>Model Library</span></button>
     <button class="nav nav-subitem" data-view="models" data-model-tab-nav="installed"><span class="nav-index">01</span><span>Installed Models</span></button>
     <button class="nav nav-subitem" data-view="models" data-model-tab-nav="downloads"><span class="nav-index">02</span><span>Downloads</span></button>
-    <button class="nav" data-view="tools"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg><span>Agent Tools</span></button>
-    <button class="nav" data-view="computer"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg><span>Computer Use</span><span class="nav-state">OFF</span></button>
+    <button class="nav" data-view="tools"><img class="icon-png" src="/assets/icons/tools.png" alt="" aria-hidden="true" loading="eager"><span>Agent Tools</span></button>
+    <button class="nav" data-view="computer"><img class="icon-png" src="/assets/icons/computer.png" alt="" aria-hidden="true" loading="eager"><span>Computer Use</span><span class="nav-state">OFF</span></button>
     <div class="side-caption">INSIGHTS</div>
-    <button class="nav" data-view="memory"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v18M3 12h18M6 6l12 12M18 6 6 18"/></svg><span>Titan Memory</span></button>
-    <button class="nav" data-view="benchmarks"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19V5M4 19h17M8 16v-4M13 16V8M18 16V4"/></svg><span>Benchmarks</span></button>
+    <button class="nav" data-view="memory"><img class="icon-png" src="/assets/icons/memory.png" alt="" aria-hidden="true" loading="eager"><span>Titan Memory</span></button>
+    <button class="nav" data-view="benchmarks"><img class="icon-png" src="/assets/icons/chart.png" alt="" aria-hidden="true" loading="eager"><span>Benchmarks</span></button>
     <div class="side-bottom">
       <div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div>
-      <button class="nav" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Settings</span></button>
+      <button class="nav" data-view="settings"><img class="icon-png" src="/assets/icons/settings.png" alt="" aria-hidden="true" loading="eager"><span>Settings</span></button>
       <div class="sidebar-note">LOCAL-FIRST WORKSPACE<br><b>YOUR MODEL. YOUR MACHINE.</b></div>
     </div>
   </aside>
@@ -92,7 +92,7 @@ function renderShell(){
         <div class="dashboard-actions"><button class="button primary" type="button" data-dashboard-action="chat">Open Agent Chat</button><button class="button secondary" type="button" data-dashboard-action="project">Open a project</button></div>
       </article>
       <article class="dashboard-card dashboard-models">
-        <div class="dashboard-card-head"><div><span class="eyebrow">YOUR MODEL LIBRARY</span><h2 id="dashboard-model-count">0 installed models</h2></div><span class="dashboard-card-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span></div>
+        <div class="dashboard-card-head"><div><span class="eyebrow">YOUR MODEL LIBRARY</span><h2 id="dashboard-model-count">0 installed models</h2></div><span class="dashboard-card-icon"><img class="icon-png" src="/assets/icons/models.png" alt="" aria-hidden="true" loading="eager"></span></div>
         <p id="dashboard-model-summary">Browse public GGUF models from Hugging Face or import one from this device.</p>
         <div id="dashboard-model-list" class="dashboard-model-list"><span>No local model installed yet.</span></div>
         <button class="button secondary" type="button" data-dashboard-action="models">Open Model Library</button>
@@ -116,7 +116,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Make ideas work.<br><em>Locally.</em></h2><p>Build software, inspect real project files, reason through changes and run approved tools — with your models staying on your device.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h7l2 2h9v11H3zM3 10h18"/></svg><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg><span>Tools</span><span class="tool-count">30</span></button><button class="mini-tool computer-use-quick" id="computer-use-quick" type="button" aria-pressed="false" aria-label="Enable Computer Use" title="Turn isolated Browser Use on or off"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h10"/></svg><span data-cu-label>Computer Use OFF</span><i class="cu-state-dot" aria-hidden="true"></i></button><label class="effort-control" for="agent-effort" title="Choose the amount of work and number of local model passes."><span>Effort</span><select id="agent-effort" aria-label="Agent effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option></select></label><label class="effort-control mode-control" for="agent-mode" title="Choose Standard or the dedicated UltraCode coding-agent workflow."><span>Mode</span><select id="agent-mode" aria-label="Agent mode"><option value="normal">STANDARD</option><option value="ultra-code">ULTRACODE</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12 20 4l-5 16-3-7-8-1zM12 13l8-9"/></svg></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h12v12H6z"/></svg></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Make ideas work.<br><em>Locally.</em></h2><p>Build software, inspect real project files, reason through changes and run approved tools — with your models staying on your device.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><img class="icon-png" src="/assets/icons/folder.png" alt="" aria-hidden="true" loading="eager"><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><img class="icon-png" src="/assets/icons/tools.png" alt="" aria-hidden="true" loading="eager"><span>Tools</span><span class="tool-count">30</span></button><button class="mini-tool computer-use-quick" id="computer-use-quick" type="button" aria-pressed="false" aria-label="Enable Computer Use" title="Turn isolated Browser Use on or off"><img class="icon-png" src="/assets/icons/computer.png" alt="" aria-hidden="true" loading="eager"><span data-cu-label>Computer Use OFF</span><i class="cu-state-dot" aria-hidden="true"></i></button><label class="effort-control" for="agent-effort" title="Choose the amount of work and number of local model passes."><span>Effort</span><select id="agent-effort" aria-label="Agent effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option></select></label><label class="effort-control mode-control" for="agent-mode" title="Choose Standard or the dedicated UltraCode coding-agent workflow."><span>Mode</span><select id="agent-mode" aria-label="Agent mode"><option value="normal">STANDARD</option><option value="ultra-code">ULTRACODE</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><span class="send-arrow" aria-hidden="true">↗</span></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><img class="icon-png" src="/assets/icons/stop.png" alt="" aria-hidden="true" loading="eager"></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -144,13 +144,16 @@ function renderShell(){
 <div class="installed-model-layout">
         <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
         <div class="panel model-settings"><span class="eyebrow">TITAN LOCAL ENGINE</span><h2>Runtime settings</h2>
-          <div class="field"><label for="ctx-size">Context length</label><select id="ctx-size"><option>4096</option><option selected>8192</option><option>16384</option><option>32768</option></select></div>
-          <div class="field"><label for="threads">CPU threads</label><input id="threads" type="number" min="1" max="128" value="4"></div>
-          <div class="field"><label for="gpu-offload">Inference backend</label><select id="gpu-offload"><option value="auto" selected>Auto · use a supported GPU when available</option><option value="cpu">CPU only · maximum compatibility</option><option value="gpu">GPU · full offload only when VRAM fits</option></select></div>
-          <div class="runtime-backend-note" id="runtime-backend-note">Detecting supported inference backends…</div>
-          <button class="button primary wide" id="load-model" disabled>Load selected model</button>
-          <button class="button secondary wide" id="stop-runtime" disabled>Unload model</button>
-          <div class="runtime-status" id="runtime-status">Runtime is stopped.</div>
+          <div class="engine-capabilities" aria-label="Titan Engine capability status">
+            <div><span>GGUF metadata reader</span><b class="capability-ready">READY</b></div>
+            <div><span>Tensor layout validation</span><b class="capability-ready">READY</b></div>
+            <div><span>CPU / GPU generation kernels</span><b class="capability-pending">IN DEVELOPMENT</b></div>
+            <div><span>External inference server</span><b>REMOVED</b></div>
+          </div>
+          <div class="runtime-backend-note" id="runtime-backend-note">Titan Engine reads GGUF metadata in-process. Token generation is not active yet.</div>
+          <button class="button primary wide" id="load-model" disabled>Inspect selected model</button>
+          <button class="button secondary wide" id="stop-runtime" disabled>Close inspection</button>
+          <div class="runtime-status" id="runtime-status">No model inspected.</div>
         </div>
       </div>
     </section>
@@ -218,8 +221,8 @@ function renderShell(){
         <div class="computer-overview-top"><div><span class="eyebrow">CONTROL STATUS</span><h2 id="computer-status-title">Checking browser support</h2><p id="computer-status-message">Checking for a supported local browser adapter.</p></div><div class="computer-master-control"><span>Enable Computer Use</span><label class="switch"><input type="checkbox" id="cu-enable-panel" data-pref="computerUse.allowWhenAvailable"><span></span></label><span class="status-pill status-unavailable" id="computer-status-pill">CHECKING</span></div></div>
         <div class="computer-permission-strip"><span class="status-dot status-muted"></span><span>Off by default. Titan uses a new browser profile without your normal browser cookies, extensions or signed-in sessions.</span></div>
         <div class="computer-scope-grid">
-          <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg></div><span class="eyebrow">SCOPE 01</span><h3>Browser Use</h3><p>Open an isolated browser, inspect visible page structure, fill safe fields, navigate tabs and verify downloads. Sensitive controls and risky actions stay blocked or approval-gated.</p><div class="scope-bottom"><label class="scope-toggle">Allow this scope <input type="checkbox" data-pref="computerUse.browserScope"></label><span class="status-pill" id="computer-browser-scope-status">CHECKING</span><button class="button secondary" type="button" id="computer-browser-start" disabled>Start isolated browser</button></div></article>
-          <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg></div><span class="eyebrow">SCOPE 02</span><h3>Desktop Use</h3><p>Windows, macOS and Linux native mouse, keyboard, window and accessibility automation.</p><div class="scope-bottom"><span class="status-pill">NOT IMPLEMENTED</span><label class="scope-toggle" aria-label="Desktop control scope unavailable">Desktop scope <input type="checkbox" data-pref="computerUse.desktopScope" disabled></label><button class="button secondary" type="button" disabled>Desktop adapter unavailable</button></div></article>
+          <article class="computer-scope-card"><div class="computer-scope-icon"><img class="icon-png" src="/assets/icons/computer.png" alt="" aria-hidden="true" loading="eager"></div><span class="eyebrow">SCOPE 01</span><h3>Browser Use</h3><p>Open an isolated browser, inspect visible page structure, fill safe fields, navigate tabs and verify downloads. Sensitive controls and risky actions stay blocked or approval-gated.</p><div class="scope-bottom"><label class="scope-toggle">Allow this scope <input type="checkbox" data-pref="computerUse.browserScope"></label><span class="status-pill" id="computer-browser-scope-status">CHECKING</span><button class="button secondary" type="button" id="computer-browser-start" disabled>Start isolated browser</button></div></article>
+          <article class="computer-scope-card"><div class="computer-scope-icon"><img class="icon-png" src="/assets/icons/tools.png" alt="" aria-hidden="true" loading="eager"></div><span class="eyebrow">SCOPE 02</span><h3>Desktop Use</h3><p>Windows, macOS and Linux native mouse, keyboard, window and accessibility automation.</p><div class="scope-bottom"><span class="status-pill">NOT IMPLEMENTED</span><label class="scope-toggle" aria-label="Desktop control scope unavailable">Desktop scope <input type="checkbox" data-pref="computerUse.desktopScope" disabled></label><button class="button secondary" type="button" disabled>Desktop adapter unavailable</button></div></article>
         </div>
       </section>
       <section class="computer-session panel">
@@ -233,20 +236,21 @@ function renderShell(){
     </div>
   </section>
 <section class="view" id="view-tools">
-    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
+    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>These are real local tools, not demo buttons. Agent-driven execution stays paused until Titan Engine can generate responses; permissions and file-change approvals remain enforced.</p></div>
     <div class="tool-catalog" id="tool-catalog">
       <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Review proposed contents side by side, approve the exact hash-bound change and retain backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
-      <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU device inventory and the actual inference-backend status.</p></div><span class="tool-state">AVAILABLE</span></article>
+      <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU names, VRAM and driver information. Detection does not imply that inference kernels are active.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Hugging Face model discovery</b><p>Search public GGUF repositories and inspect their real model files without an API key.</p></div><span class="tool-state">PUBLIC HUB</span></article>
       <article class="tool-row"><div><b>Local memory</b><p>Save and retrieve facts in Titan's local application profile.</p></div><span class="tool-state">AVAILABLE</span></article>
-      <article class="tool-row"><div><b>General-purpose terminal</b><p>Not exposed to the model. Titan does not run arbitrary shell commands.</p></div><span class="tool-state">DISABLED</span></article>
+      <article class="tool-row"><div><b>Fixed project checks</b><p>Run only approved Node tests, Cargo check or Cargo tests in the selected project. No arbitrary shell command is exposed.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
+      <article class="tool-row"><div><b>Isolated browser automation</b><p>Inspect and operate an isolated Chromium or Edge profile with domain allowlists and confirmation for high-impact actions. Full desktop mouse and keyboard control is not implemented.</p></div><span class="tool-state">CONSENT-GATED</span></article>
     </div>
   </section>
   <section class="view" id="view-benchmarks">
-    <div class="page-heading"><span class="eyebrow">MEASURED ON THIS DEVICE</span><h1>Benchmarks.</h1><p>Run a real local inference sample and measure model latency and generation speed. Results are not fabricated or comparable across different models and contexts.</p></div>
+    <div class="page-heading"><span class="eyebrow">MEASURED ON THIS DEVICE</span><h1>Benchmarks.</h1><p>Benchmark controls will activate only when Titan's own transformer kernels can generate tokens. The current build does not display simulated latency or throughput.</p></div>
     <div class="panel benchmark-panel">
-      <div class="benchmark-head"><div><h2>Local inference test</h2><p>Load a GGUF model before starting a benchmark.</p></div><button class="button primary" id="run-benchmark" type="button" disabled>Run benchmark</button></div>
+      <div class="benchmark-head"><div><h2>Native inference test</h2><p>Unavailable until Titan's token-generation kernels are implemented and validated.</p></div><button class="button primary" id="run-benchmark" type="button" disabled>Benchmark unavailable</button></div>
       <div id="benchmark-status" class="runtime-status">No benchmark has been run in this session.</div>
       <div class="benchmark-results" id="benchmark-results"></div>
     </div>
@@ -287,7 +291,7 @@ function renderShell(){
   $('open-project').addEventListener('click',openProject);$('open-project-quick').addEventListener('click',openProject);$('new-workspace-project').addEventListener('click',createWorkspaceProject);$('refresh-project').addEventListener('click',refreshProject);$('create-project-file').addEventListener('click',createProjectFile);$('create-project-folder').addEventListener('click',createProjectFolder);$('edit-project-file').addEventListener('click',editProjectFile);$('save-project-file').addEventListener('click',saveProjectFile);$('rename-project-file').addEventListener('click',renameProjectFile);$('delete-project-file').addEventListener('click',deleteProjectFile);$('toggle-project-backups').addEventListener('click',()=>{const panel=$('project-backups-panel');panel.hidden=!panel.hidden;if(!panel.hidden)refreshProjectBackups();});$('refresh-project-backups').addEventListener('click',refreshProjectBackups);
   $('import-model').addEventListener('click',importModel);$('scan-local-models').addEventListener('click',scanLocalModels);$('add-model-folder').addEventListener('click',addModelSearchFolder);$('load-model').addEventListener('click',loadModel);$('stop-runtime').addEventListener('click',stopRuntime);
   document.querySelectorAll('[data-model-tab-nav]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.nav').forEach(item=>item.classList.remove('active'));button.classList.add('active');showModelTab(button.dataset.modelTabNav);}));
-  $('rescan').addEventListener('click',loadHardware);$('gpu-offload')?.addEventListener('change',updateGpuBackendNote);$('ctx-size')?.addEventListener('change',updateGpuBackendNote);$('memory-form').addEventListener('submit',saveMemory);
+  $('rescan').addEventListener('click',loadHardware);$('memory-form').addEventListener('submit',saveMemory);
   $('warm-start').addEventListener('change',e=>{localStorage.setItem('titan-warm-start',String(e.target.checked));state.preferences.startup.restoreLastModel=e.target.checked;persistDesktopPreferences();});
   $('theme-toggle').addEventListener('click',toggleTheme);document.querySelectorAll('[data-dashboard-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.dashboardAction;if(action==='discover'){showView('models');showModelTab('discover');}else if(action==='models'){showView('models');showModelTab('installed');}else showView(action);}));// The former settings-only theme button was removed; the top-bar toggle is the single theme control.
   $('replay-intro').addEventListener('click',()=>playDesktopBrandIntro(true));
@@ -368,7 +372,7 @@ function renderLocalModelDiscovery(){
         ? `<button class="button primary" type="button" data-import-discovered-model="${esc(model.id)}">Import into Titan</button>`
         : '<span class="local-model-warning">Not directly importable</span>';
       return `<article class="local-model-row">
-        <div class="local-model-main"><span class="model-symbol"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><div class="local-model-info"><b>${esc(model.displayName)}</b><small>${source} · ${bytes(model.sizeBytes)}</small><small class="local-model-path">${esc(model.path)}</small><small class="local-model-reason">${reason}</small></div></div>
+        <div class="local-model-main"><span class="model-symbol"><img class="icon-png" src="/assets/icons/models.png" alt="" aria-hidden="true" loading="eager"></span><div class="local-model-info"><b>${esc(model.displayName)}</b><small>${source} · ${bytes(model.sizeBytes)}</small><small class="local-model-path">${esc(model.path)}</small><small class="local-model-reason">${reason}</small></div></div>
         <div class="local-model-action">${action}</div>
       </article>`;
     }).join('');
@@ -451,7 +455,7 @@ function renderHuggingFaceResults(){
     const params=model.parameters||'Parameter count unknown';
     const license=model.license||'License not listed';
     return `<article class="hf-model-card">
-      <div class="hf-model-card-top"><span class="model-symbol"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span class="hf-model-source">${esc(status)}</span></div>
+      <div class="hf-model-card-top"><span class="model-symbol"><img class="icon-png" src="/assets/icons/models.png" alt="" aria-hidden="true" loading="eager"></span><span class="hf-model-source">${esc(status)}</span></div>
       <h3>${esc(model.id||'Unknown repository')}</h3>
       <p class="hf-model-author">${esc(model.author||'Unknown publisher')} · ${esc(params)}</p>
       <div class="hf-model-meta"><span>${esc(model.pipelineTag||'Task unknown')}</span><span>${esc(license)}</span></div>
@@ -624,7 +628,7 @@ async function runBenchmarkRequest(promptText){
   }
 }
 async function runBenchmark(){
-  if(!state.loaded){toast('Load a local model before benchmarking.');showView('models');showModelTab('installed');return;}
+  if(!state.inferenceReady){toast('Titan Engine text-generation kernels are not ready; a real inference benchmark cannot run yet.');showView('models');showModelTab('installed');return;}
   const button=$('run-benchmark');
   button.disabled=true;
   $('benchmark-status').textContent='Warming up the local runtime, then measuring TTFT and token throughput…';
@@ -660,7 +664,7 @@ async function runBenchmark(){
     $('benchmark-status').textContent=String(error);
     toast(String(error));
   }finally{
-    button.disabled=!state.loaded;
+    button.disabled=!state.inferenceReady;
   }
 }
 
@@ -947,33 +951,22 @@ async function loadHardware(){
       ['Available memory',bytes(h.availableMemoryBytes)],
       ['Titan process memory',h.processMemoryBytes?bytes(h.processMemoryBytes):'Unavailable'],
       ['Inference backend',h.gpuBackendStatus||'Status unavailable'],
-      ['llama.cpp devices',h.inferenceDevices||'Not reported']
+      ['Titan Engine','GGUF metadata inspection active; generation kernels in development']
     ];
     for(const [index,gpu] of (h.gpuDevices||[]).entries()){
       rows.push([`GPU ${index+1}`,gpu.name]);
       rows.push([`GPU ${index+1} vendor / dedicated VRAM`,`${gpu.vendor} · ${gpu.dedicatedMemoryBytes?bytes(gpu.dedicatedMemoryBytes):'VRAM unavailable'}`]);
       rows.push([`GPU ${index+1} shared memory`,gpu.sharedMemoryBytes?bytes(gpu.sharedMemoryBytes):'Not reported separately']);
       rows.push([`GPU ${index+1} driver / detection`,`${gpu.driverVersion||'Driver unknown'} · ${gpu.detectionMethod}`]);
-      rows.push([`GPU ${index+1} inference`,gpu.inferenceSupported?'Backend supported':'Detected only · no GPU inference in this build']);
+      rows.push([`GPU ${index+1} compute`, 'Inventory only · Titan generation kernels are not active']);
     }
     if(!(h.gpuDevices||[]).length)rows.push(['GPU inventory','No GPU device could be enumerated by the operating system']);
     $('hardware-details').innerHTML=rows.map(([key,value])=>`<div class="hw-row"><span>${esc(key)}</span><b>${esc(value)}</b></div>`).join('');
-    if($('threads'))$('threads').value=Math.max(1,Math.min(Number(h.logicalCpuThreads||h.cpuCores)||4,32));
     if(h.os==='android'){
       $('open-project').textContent='Folder picker unavailable';
       $('open-project').disabled=true;
       $('open-project-quick').textContent='＋ New Titan project';
     }
-    const supportedGpus=(h.gpuDevices||[]).filter(device=>device.inferenceSupported);
-    const backendNote=$('runtime-backend-note');
-    if(backendNote)backendNote.textContent=h.gpuBackendStatus||'Backend status unavailable.';
-    const gpuChoice=$('gpu-offload');
-    if(gpuChoice){
-      const gpuOption=gpuChoice.querySelector('option[value="gpu"]');
-      if(gpuOption)gpuOption.disabled=supportedGpus.length===0;
-      if(supportedGpus.length===0&&gpuChoice.value==='gpu')gpuChoice.value='auto';
-    }
-    state.gpuLayers=0;
     updateGpuBackendNote();
     renderDashboard();
   }catch(error){
@@ -994,7 +987,7 @@ function renderModels(){
   }
   list.innerHTML=state.models.map(model=>`<div class="model-item-wrap">
     <button class="model-item ${state.selectedModel===model.file_name?'selected':''}" data-model="${esc(model.file_name)}" type="button">
-      <span class="model-symbol"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span><b>${esc(model.display_name)}</b><small>${bytes(model.size_bytes)} · GGUF · local device</small></span><i>${state.selectedModel===model.file_name?'✓':'○'}</i>
+      <span class="model-symbol"><img class="icon-png" src="/assets/icons/models.png" alt="" aria-hidden="true" loading="eager"></span><span><b>${esc(model.display_name)}</b><small>${bytes(model.size_bytes)} · GGUF · local device</small></span><i>${state.selectedModel===model.file_name?'✓':'○'}</i>
     </button><button class="model-delete" type="button" data-delete-model="${esc(model.file_name)}" aria-label="Delete ${esc(model.display_name)}">Delete</button>
   </div>`).join('');
   list.querySelectorAll('[data-model]').forEach(button=>button.addEventListener('click',()=>{
@@ -1040,114 +1033,71 @@ async function importModel(){
     if(!String(e).toLowerCase().includes('cancel'))toast(String(e));
   }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'Runtime ready':'Runtime is stopped.';}
 }
-function getGpuOffloadDecision(){
-  const selected=state.models.find(model=>model.file_name===state.selectedModel);
-  return chooseGpuOffload({
-    choice:$('gpu-offload')?.value||'auto',
-    modelBytes:Number(selected?.size_bytes)||null,
-    contextTokens:Number($('ctx-size')?.value)||state.context,
-    gpuDevices:state.hardware?.gpuDevices||[],
-    availableMemoryBytes:Number(state.hardware?.availableMemoryBytes)||null
-  });
-}
-function describeGpuDecision(decision){
-  if(decision.mode==='gpu'){
-    return `${decision.deviceName}: heuristic working-set estimate ${bytes(decision.estimatedBytes)} / ${bytes(decision.usableBytes)} budget after reserve. Full GPU offload is being attempted; this is not a GGUF-architecture-aware or live free-VRAM reading, and allocation can still fail.`;
-  }
-  if(Number.isFinite(decision.estimatedBytes)&&Number.isFinite(decision.usableBytes)){
-    return `${decision.deviceName||'Supported GPU'}: heuristic working-set estimate ${bytes(decision.estimatedBytes)} exceeds budget estimate ${bytes(decision.usableBytes)}. Auto will use CPU.`;
-  }
-  return decision.message||decision.reason||'GPU memory budget is unavailable; Auto will use CPU.';
-}
 function updateGpuBackendNote(){
   const note=$('runtime-backend-note');
-  if(!note)return;
-  note.textContent=describeGpuDecision(getGpuOffloadDecision());
+  if(note)note.textContent='In-process Titan GGUF inspection is ready. CPU and GPU transformer kernels are still in development; no external model server is launched.';
 }
 function renderSettingsRuntimeSummary(){
   const runtime=$('settings-runtime-state');
   const model=$('settings-runtime-model');
-  if(runtime)runtime.textContent=state.loaded?'Running':'Stopped';
+  if(runtime)runtime.textContent=state.loaded?(state.inferenceReady?'Generation ready':'GGUF indexed · generation pending'):'Stopped';
   if(model)model.textContent=state.loaded?($('composer-model')?.textContent||'Loaded model'):'No model loaded';
 }
 async function loadModel(automatic=false){
   if(!state.selectedModel)return;
   try{
-    const selected=state.models.find(model=>model.file_name===state.selectedModel);
-    const context=Number($('ctx-size').value);
-    const estimate=estimateModelMemory(Number(selected?.size_bytes)||null,context);
-    const available=Number(state.hardware?.availableMemoryBytes)||0;
-    if(available&&estimate.totalBytes&&estimate.totalBytes>available*0.9){
-      const warning=`This model may exceed currently available RAM.\n\nModel file: ${bytes(selected?.size_bytes||0)}\nEstimated working set: ${bytes(estimate.totalBytes)}\nAvailable RAM: ${bytes(available)}\n\nThe estimate is approximate and does not guarantee the model will load.`;
-      if(automatic){$('runtime-status').textContent='Warm start skipped: the estimated model working set is above the safe memory budget.';return;}
-      if(!confirm(warning))return;
-    }
-    const gpuDecision=getGpuOffloadDecision();
-    if(gpuDecision.error)throw new Error(gpuDecision.error);
-    $('runtime-status').textContent='Starting the local llama.cpp runtime and loading the model…';
+    if(state.loaded)await stopRuntime();
+    $('runtime-status').textContent='Titan Engine is validating GGUF metadata and tensor offsets…';
     $('load-model').disabled=true;
-    const runtimeArgs={
-      modelFile:state.selectedModel,
-      contextSize:context,
-      gpuLayers:gpuDecision.gpuLayers,
-      threads:Number($('threads').value)
-    };
-    let result;
-    let effectiveGpuDecision=gpuDecision;
-    try{
-      result=await invoke('start_runtime',runtimeArgs);
-    }catch(startError){
-      const autoSelected=$('gpu-offload')?.value==='auto';
-      if(gpuDecision.mode!=='gpu'||!autoSelected||!isGpuRuntimeStartupError(startError))throw startError;
-      $('runtime-status').textContent='GPU runtime failed to initialize. Retrying with the CPU runtime…';
-      effectiveGpuDecision={
-        mode:'cpu',
-        gpuLayers:0,
-        message:`GPU startup failed (${String(startError.message||startError)}). Titan retried with CPU fallback.`
-      };
-      result=await invoke('start_runtime',{...runtimeArgs,gpuLayers:0});
-    }
-    state.gpuLayers=effectiveGpuDecision.gpuLayers;
+    const result=await invoke('start_runtime',{modelFile:state.selectedModel});
+    const modelName=result.modelName||result.model_name||state.selectedModel;
+    const tensorCount=Number(result.tensorCount??result.tensor_count)||0;
+    const startupMs=Number(result.startupMs??result.startup_ms)||0;
+    const architecture=result.architecture||'Unknown architecture';
     state.loaded=true;
+    state.inferenceReady=Boolean(result.inferenceReady??result.inference_ready);
     renderSettingsRuntimeSummary();
-    
     localStorage.setItem('titan-last-model',state.selectedModel);
-    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
-    $('side-dot').classList.add('live');
-    $('side-runtime').textContent='Runtime ready';
-    $('composer-model').textContent=result.model_name;
-    $('top-model-chip').textContent=result.model_name;
-    $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
+    $('runtime-status').textContent=`${modelName} · ${architecture} · ${tensorCount.toLocaleString()} tensors indexed · ${startupMs} ms. Token generation is not active yet.`;
+    $('side-dot').classList.remove('live');
+    $('side-dot').classList.add('indexed');
+    $('side-runtime').textContent='Model indexed';
+    $('composer-model').textContent=modelName;
+    $('top-model-chip').textContent='Model inspected';
+    $('chat-subtitle').textContent=`${modelName} was validated by Titan Engine. Native token-generation kernels are in development; chat and agent execution are not active yet.`;
     $('stop-runtime').disabled=false;
-    $('stop-runtime').textContent='Unload model';
-    $('run-benchmark').disabled=false;
-    
+    $('stop-runtime').textContent='Close inspection';
+    $('run-benchmark').disabled=!state.inferenceReady;
+    syncComposerAvailability();
     renderDashboard();
-    toast('Local model loaded and runtime health-checked.');
+    toast('GGUF metadata and tensor layout validated by Titan Engine.');
   }catch(error){
     $('runtime-status').textContent=String(error);
     toast(String(error));
-  }finally{$('load-model').disabled=!state.selectedModel||state.loaded;}
+  }finally{
+    $('load-model').disabled=!state.selectedModel||state.loaded;
+    if(automatic&&!state.loaded)console.info('Titan warm-start inspection was not completed.');
+  }
 }
 async function stopRuntime(){
   try{
     await invoke('stop_runtime');
     state.loaded=false;
+    state.inferenceReady=false;
     renderSettingsRuntimeSummary();
-    
-    $('runtime-status').textContent='Runtime stopped.';
-    $('side-dot').classList.remove('live');
-    $('side-runtime').textContent='Runtime stopped';
+    $('runtime-status').textContent='No model inspected.';
+    $('side-dot').classList.remove('live','indexed');
+    $('side-runtime').textContent='Engine idle';
     $('composer-model').textContent='No model loaded';
     $('top-model-chip').textContent='No model loaded';
-    $('chat-subtitle').textContent='Load a local GGUF model to start your private AI session.';
+    $('chat-subtitle').textContent='Titan Engine can inspect GGUF metadata. Native chat generation is not active in this build.';
     $('stop-runtime').disabled=true;
-    $('stop-runtime').textContent='Unload model';
+    $('stop-runtime').textContent='Close inspection';
     $('run-benchmark').disabled=true;
     $('load-model').disabled=!state.selectedModel;
-    
+    syncComposerAvailability();
     renderDashboard();
-    toast('Model unloaded.');
+    toast('Model inspection closed.');
   }catch(error){toast(String(error));}
 }
 async function openProject(){
@@ -1468,11 +1418,19 @@ function scheduleStreamingMessageRender(){
     updateStreamingMessage();
   });
 }
+function syncComposerAvailability(){
+  const canGenerate=state.inferenceReady&&!state.busy;
+  $('prompt').disabled=!canGenerate;
+  $('send').disabled=!canGenerate;
+  $('prompt').placeholder=canGenerate?'Message Titan…':'Native token-generation kernels are not active yet';
+  $('send').title=canGenerate?'Send message':'Titan chat is unavailable until native inference is ready';
+}
 function setBusy(value){
   state.busy=value;
   $('send').hidden=value;
   $('stop-generation').hidden=!value;
-  $('prompt').disabled=value;
+  $('prompt').disabled=value||!state.inferenceReady;
+  $('send').disabled=value||!state.inferenceReady;
 }
 async function stopMessage(){
   const wasBusy=state.busy&&Boolean(state.currentGenerationId);
@@ -1491,7 +1449,7 @@ async function sendMessage(event){
   event.preventDefault();
   const content=$('prompt').value.trim();
   if(!content||state.busy)return;
-  if(!state.loaded){toast('Load a local GGUF model first.');showView('models');showModelTab('installed');return;}
+  if(!state.loaded){toast('Inspect a local GGUF model first.');showView('models');showModelTab('installed');return;}if(!state.inferenceReady){toast('The GGUF is indexed, but native generation kernels are not ready yet. Titan will not send this prompt to a different runtime.');return;}
   $('prompt').value='';
   if(!state.activeConversationId)state.activeConversationId=crypto.randomUUID();
   state.messages.push({role:'user',content});
@@ -2006,6 +1964,7 @@ function saveMemory(e){e.preventDefault();const fact=$('memory-input').value.tri
 
 async function init(){
   renderShell();
+  syncComposerAvailability();
   await listen('titan-generation-chunk',event=>{
     const payload=event.payload||{};
     if(!state.busy||payload.generationId!==state.currentGenerationId||typeof payload.content!=='string')return;
