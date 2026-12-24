@@ -95,6 +95,7 @@ jobs:
         run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
 
   build:
+    if: github.ref == 'refs/heads/main'
     name: Build ${{ matrix.label }}
     needs: [quality, native-check]
     strategy:
