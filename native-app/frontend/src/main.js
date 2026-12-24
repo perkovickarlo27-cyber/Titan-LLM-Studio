@@ -780,7 +780,7 @@ function renderComputerUseStatus(){
 function renderQuickComputerUseToggle(){
   const button=$('computer-use-quick');
   if(!button)return;
-  const enabled=state.preferences.computerUse.allowWhenAvailable&&state.preferences.computerUse.browserScope;
+  const enabled=getComputerUseReadiness(state.preferences,state.computerUseCapabilities).browserReady;
   button.setAttribute('aria-pressed',String(enabled));
   button.setAttribute('aria-label',enabled?'Disable Computer Use':'Enable Computer Use');
   button.classList.toggle('is-enabled',enabled);
