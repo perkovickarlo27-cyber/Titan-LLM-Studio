@@ -1,10 +1,10 @@
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { createEmbeddedRuntime } from './embedded-runtime.js';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
-import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';
+import { chooseGpuOffload } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
 import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
@@ -12,7 +12,8 @@ import './style.css';
 import './design-system.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
+const embeddedRuntime = createEmbeddedRuntime({ invoke, Channel });
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', nativeAbortController: null, cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
 let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
@@ -605,33 +606,41 @@ async function refreshModelDownloads(){
     if($('download-list'))$('download-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
   }
 }
-async function runBenchmarkRequest(promptText){
-  const generationId=crypto.randomUUID();
-  let firstTokenAt=null;
-  const unlisten=await listen('titan-generation-chunk',event=>{
-    const payload=event.payload||{};
-    if(payload.generationId===generationId&&typeof payload.content==='string'&&payload.content.length&&firstTokenAt===null)
-      firstTokenAt=performance.now();
-  });
-  const started=performance.now();
+async function runNativeChat(messages,tools,maxTokens,{render=true,onFirstToken}={}){
+  const controller=new AbortController();
+  state.nativeAbortController=controller;
   try{
-    const result=await invoke('native_chat',{
-      messages:[{role:'user',content:promptText}],
-      tools:[],
-      maxTokens:128,
-      generationId
-    });
-    const totalLatencyMs=performance.now()-started;
-    const usage=result.usage||{};
-    return calculateBenchmarkSample({
-      totalLatencyMs,
-      ttftMs:firstTokenAt===null?null:firstTokenAt-started,
-      promptTokens:usage.prompt_tokens,
-      completionTokens:usage.completion_tokens
+    return await embeddedRuntime.chat({
+      messages,
+      tools,
+      maxTokens,
+      signal:controller.signal,
+      onFirstToken,
+      onContent:chunk=>{
+        if(!render)return;
+        state.streamingText+=chunk;
+        scheduleStreamingMessageRender();
+      }
     });
   }finally{
-    unlisten();
+    if(state.nativeAbortController===controller)state.nativeAbortController=null;
   }
+}
+async function runBenchmarkRequest(promptText){
+  let firstTokenAt=null;
+  const started=performance.now();
+  const result=await runNativeChat([{role:'user',content:promptText}],[],128,{
+    render:false,
+    onFirstToken:()=>{firstTokenAt=performance.now();}
+  });
+  const totalLatencyMs=performance.now()-started;
+  const usage=result.usage||{};
+  return calculateBenchmarkSample({
+    totalLatencyMs,
+    ttftMs:firstTokenAt===null?null:firstTokenAt-started,
+    promptTokens:usage.prompt_tokens,
+    completionTokens:usage.completion_tokens
+  });
 }
 async function runBenchmark(){
   if(!state.loaded){toast('Load a local model before benchmarking.');showView('models');showModelTab('installed');return;}
@@ -1060,46 +1069,40 @@ async function loadModel(automatic=false){
     }
     const gpuDecision=getGpuOffloadDecision();
     if(gpuDecision.error)throw new Error(gpuDecision.error);
-    $('runtime-status').textContent='Starting the local llama.cpp runtime and loading the model…';
+    $('runtime-status').textContent='Resolving the model inside Titan…';
     $('load-model').disabled=true;
-    const runtimeArgs={
-      modelFile:state.selectedModel,
-      contextSize:context,
-      gpuLayers:gpuDecision.gpuLayers,
-      threads:Number($('threads').value)
-    };
-    let result;
-    let effectiveGpuDecision=gpuDecision;
-    try{
-      result=await invoke('start_runtime',runtimeArgs);
-    }catch(startError){
-      const autoSelected=$('gpu-offload')?.value==='auto';
-      if(gpuDecision.mode!=='gpu'||!autoSelected||!isGpuRuntimeStartupError(startError))throw startError;
-      $('runtime-status').textContent='GPU runtime failed to initialize. Retrying with the CPU runtime…';
-      effectiveGpuDecision={
-        mode:'cpu',
-        gpuLayers:0,
-        message:`GPU startup failed (${String(startError.message||startError)}). Titan retried with CPU fallback.`
-      };
-      result=await invoke('start_runtime',{...runtimeArgs,gpuLayers:0});
-    }
+    const modelPath=await invoke('resolve_model_path',{fileName:state.selectedModel});
+    $('runtime-status').textContent='Loading GGUF weights directly into the Titan process…';
+    const startedAt=performance.now();
+    const result=await embeddedRuntime.load({
+      model:'titan-local',
+      path:modelPath,
+      nCtx:Math.max(2048,Math.min(131072,context)),
+      nThreads:Number($('threads').value),
+      nGpuLayers:gpuDecision.gpuLayers,
+      nBatch:512,
+      nUbatch:128,
+      offloadKqv:true
+    });
+    result.startupMs=Math.max(result.startupMs,Math.round(performance.now()-startedAt));
+    const effectiveGpuDecision=gpuDecision;
     state.gpuLayers=effectiveGpuDecision.gpuLayers;
     state.loaded=true;
     renderSettingsRuntimeSummary();
     
     localStorage.setItem('titan-last-model',state.selectedModel);
-    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
+    $('runtime-status').textContent=`${result.modelName} loaded · ${result.backend} · ${result.startupMs} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
     $('side-dot').classList.add('live');
     $('side-runtime').textContent='Runtime ready';
-    $('composer-model').textContent=result.model_name;
-    $('top-model-chip').textContent=result.model_name;
-    $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
+    $('composer-model').textContent=result.modelName;
+    $('top-model-chip').textContent=result.modelName;
+    $('chat-subtitle').textContent=`${result.modelName} · ${result.backend} · running in this app`;
     $('stop-runtime').disabled=false;
     $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=false;
     
     renderDashboard();
-    toast('Local model loaded and runtime health-checked.');
+    toast('Model loaded inside Titan. No local server process or port was started.');
   }catch(error){
     $('runtime-status').textContent=String(error);
     toast(String(error));
@@ -1107,7 +1110,7 @@ async function loadModel(automatic=false){
 }
 async function stopRuntime(){
   try{
-    await invoke('stop_runtime');
+    await embeddedRuntime.unload();
     state.loaded=false;
     renderSettingsRuntimeSummary();
     
@@ -1451,11 +1454,11 @@ function setBusy(value){
   $('prompt').disabled=value;
 }
 async function stopMessage(){
-  const wasBusy=state.busy&&Boolean(state.currentGenerationId);
+  const wasBusy=state.busy;
   if(wasBusy){
     state.cancelRequested=true;
     $('stop-generation').disabled=true;
-    try{await invoke('cancel_native_chat',{generationId:state.currentGenerationId});}catch(error){toast(String(error));}
+    state.nativeAbortController?.abort();
   }
   if(state.computerUseSession.active){
     try{await stopComputerBrowser();}catch(error){toast('Browser stop failed: '+String(error));}
@@ -1664,7 +1667,7 @@ async function runAgentLoop(userText){
       state.streamingText='';
       renderMessages();
       const modelStep=addAgentStep(`Local model pass ${step+1}`,'Waiting for a response from the active local runtime.');
-      const response=await invoke('native_chat',{messages,tools:TOOL_DEFS,maxTokens:effortProfile.maxTokens,generationId:state.currentGenerationId});
+      const response=await runNativeChat(messages,TOOL_DEFS,effortProfile.maxTokens);
       if(state.cancelRequested)throw new Error('Generation stopped by the user.');
       const msg=response.choices?.[0]?.message;
       if(!msg)throw new Error('Local runtime returned an invalid completion.');
