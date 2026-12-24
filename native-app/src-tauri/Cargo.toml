@@ -26,3 +26,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 sha2 = "0.10"
 futures-util = "0.3"
 tokio = { version = "1", features = ["time", "macros", "rt", "sync"] }
+
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+# Feature unification enables the embedded llama.cpp Vulkan backend on Windows/Linux.
+llama-crab = { version = "=0.1.8", features = ["vulkan"] }
