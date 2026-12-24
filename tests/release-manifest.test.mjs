@@ -20,10 +20,9 @@ test('download portal exposes Windows, Linux and macOS desktop targets built by 
   assert.match(workflow, /tauri build --bundles appimage,deb/);
   assert.doesNotMatch(workflow, /tauri android build --apk/);
   assert.match(workflow, /native-app\\/package\\.json/);
-  assert.equal(workflow.includes('tag="v3.0.0-alpha.7"'), false);
   assert.match(workflow, /Publish v11\\.0\\.0 after all seven installers pass/);
-  assert.ok(workflow.includes("contains(steps.release_meta.outputs.tag_name, '-beta')"));
-  assert.ok(workflow.includes("contains(steps.release_meta.outputs.tag_name, '-rc')"));
+  assert.match(workflow, /RELEASE_TAG: v11\\.0\\.0/);
+  assert.match(workflow, /gh release delete/);
 });
 
 test('download manifest exposes verified assets and publishes both macOS architectures', () => {
