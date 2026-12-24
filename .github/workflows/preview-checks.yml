@@ -39,6 +39,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Tauri CLI and frontend dependencies
+        working-directory: native-app
+        run: npm install --no-audit --no-fund
+      - name: Generate native app icon assets from Titan PNG
+        working-directory: native-app
+        run: npm run tauri -- icon frontend/public/assets/titan-icon-512.png --output src-tauri/icons
       - name: Install Tauri Linux build dependencies
         run: |
           sudo apt-get update
