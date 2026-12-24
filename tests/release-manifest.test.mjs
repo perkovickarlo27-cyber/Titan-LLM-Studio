@@ -9,9 +9,9 @@ test('download portal exposes Windows, Linux and macOS desktop targets built by 
   assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
   const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /Titan release pipeline \\(paused\\)/);
+  assert.match(workflow, /Titan release pipeline \(paused\)/);
   assert.match(workflow, /workflow_dispatch:/);
-  assert.doesNotMatch(workflow, /^\\s+push:/m);
+  assert.doesNotMatch(workflow, /^\s+push:/m);
   assert.doesNotMatch(workflow, /tauri build|cargo build|upload-artifact|softprops\\/action-gh-release/i);
 });
 
