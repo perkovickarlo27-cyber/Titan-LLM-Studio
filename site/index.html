@@ -27,6 +27,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="motion.css">
+  <link rel="stylesheet" href="brand-refresh.css">
 </head>
 <body>
   <div class="intro-screen" id="intro-screen" role="dialog" aria-modal="true" aria-label="Titan LLM Studio introduction" aria-hidden="true" hidden>
@@ -93,7 +94,7 @@
   <main id="main">
     <section class="hero wrap" id="top">
       <div class="hero-copy reveal">
-        <div class="hero-kicker"><span class="hero-kicker-line"></span><span>LOCAL AI FOR DESKTOP WORK</span><span class="hero-kicker-tag">TITAN 3.0</span></div>
+        <div class="hero-kicker"><span class="hero-kicker-line"></span><span>LOCAL AI FOR DESKTOP WORK</span><span class="hero-kicker-tag">IN-PROCESS AI ENGINE</span></div>
         <h1>Local AI.<br><span>Real work.</span></h1>
         <p class="hero-description">Run a compatible GGUF model on your desktop. Open the project folder you choose, give Titan a task, and approve project file changes before they are applied.</p>
         <div class="hero-actions">
@@ -130,7 +131,7 @@
       <article class="principle-item">
         <span class="principle-index">01 / LOCAL MODEL</span>
         <strong>Inference on your desktop.</strong>
-        <p>Load a compatible GGUF model into Titan’s managed local runtime.</p>
+        <p>Load a compatible GGUF model directly into Titan’s desktop process — without a separate model-server process.</p>
       </article>
       <article class="principle-item">
         <span class="principle-index">02 / SELECTED FOLDER</span>
@@ -223,7 +224,7 @@
         <article class="capability reveal">
           <div class="capability-top"><span class="capability-index">02 / LOCAL INFERENCE</span><span class="capability-index">GGUF MODELS</span></div>
           <h3>Models run on your desktop.</h3>
-          <p>Load a compatible GGUF file. Titan manages the local inference runtime and reports the backend it can actually use, with CPU fallback when needed.</p>
+          <p>Load a compatible GGUF file directly into the app through Titan’s embedded llama.cpp engine. Chat, token streaming and tool calls run through the native in-process runtime.</p>
 <figure class="capability-photo motion-scene">
             <img class="motion-image" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Computer_Motherboard_Closeup.jpg/1280px-Computer_Motherboard_Closeup.jpg" alt="Real close-up photograph of a computer motherboard and electronic components" loading="lazy" decoding="async">
             <figcaption><span>02 / LOCAL COMPUTE</span><b>INFERENCE ON YOUR HARDWARE.</b></figcaption>
@@ -251,7 +252,7 @@
         </article>
       </div>
       <p class="photo-disclosure capability-photo-disclosure">Photographs illustrate real workstations and computer hardware; they are not Titan product screenshots.</p>
-      <p class="capability-footnote">GPU acceleration depends on the platform package and available hardware. Titan uses Vulkan or Metal only when a matching runtime is present; otherwise it falls back to CPU inference.</p>
+      <p class="capability-footnote">Windows and Linux builds use the embedded Vulkan backend; supported Apple builds use Metal. Titan checks the model allocation at load time and automatically falls back to CPU in Auto mode when GPU allocation fails.</p>
     </section>
 
     <section class="workflow-section" id="workflow">
@@ -330,12 +331,12 @@
 
     <section class="privacy-section wrap" id="privacy">
       <div class="privacy-layout reveal">
-        <div class="privacy-copy"><h2>Your folders.<br><em>Your say.</em></h2><p>Titan’s local model runtime and project tools work from the desktop app. You choose the folder it can use, see which backend is active, and decide which proposed changes to approve.</p><div class="privacy-callout"><span class="privacy-callout-label">ACCESS SCOPE</span><div><b>Start with one folder.</b><small>Titan does not need access to your entire drive.</small></div></div></div>
+        <div class="privacy-copy"><h2>Your folders.<br><em>Your say.</em></h2><p>Titan loads GGUF models inside the desktop app using an embedded llama.cpp engine. It does not start a separate llama-server process or open a local inference HTTP port. You choose the project folder and approve file changes.</p><div class="privacy-callout"><span class="privacy-callout-label">ACCESS SCOPE</span><div><b>Start with one folder.</b><small>Titan does not need access to your entire drive.</small></div></div></div>
         <div class="privacy-details">
-          <div class="privacy-detail"><span>01</span><div><b>Your prompts, local model</b><p>Inference runs through the local model runtime on your computer.</p></div><small>LOCAL</small></div>
+          <div class="privacy-detail"><span>01</span><div><b>Your prompts, local model</b><p>Inference runs inside Titan’s own process through the embedded engine.</p></div><small>LOCAL</small></div>
           <div class="privacy-detail"><span>02</span><div><b>One folder at a time</b><p>Titan works inside the project folder you open, not your whole drive.</p></div><small>SCOPED</small></div>
           <div class="privacy-detail"><span>03</span><div><b>Approval before file changes</b><p>Writes, renames and deletions require your approval.</p></div><small>REVIEW</small></div>
-          <div class="privacy-detail"><span>04</span><div><b>Know which runtime is active</b><p>Check the model and inference backend used for the current session.</p></div><small>VISIBLE</small></div>
+          <div class="privacy-detail"><span>04</span><div><b>Know which runtime is active</b><p>Check the loaded model and whether CPU, Vulkan or Metal is active.</p></div><small>VISIBLE</small></div>
           <div class="privacy-detail"><span>05</span><div><b>Website network requests</b><p>This page loads fonts from Google Fonts and real workstation and hardware photographs from Wikimedia Commons. It does not upload browser hardware hints or use analytics.</p></div><small>DISCLOSED</small></div>
         </div>
       </div>
@@ -357,15 +358,15 @@
         </details>
         <details>
           <summary>Does Titan use my GPU?</summary>
-          <p>It depends on the package and your GPU. Titan uses Vulkan or Metal only when the matching runtime is included and a usable device is detected. Otherwise, it falls back to CPU inference and reports the active backend.</p>
+          <p>Titan uses an embedded Vulkan backend on Windows/Linux and Metal on supported macOS builds. In Auto mode, a model that cannot allocate on the GPU is retried with CPU inference. The active backend is shown in the desktop app.</p>
         </details>
         <details>
           <summary>Can Titan run terminal commands?</summary>
-          <p>There is no general-purpose terminal or open shell in the published alpha.7 app. The newer implementation branch adds only three fixed project tasks (Node tests, Cargo check and Cargo library tests), each behind an explicit approval. Those tasks execute project code under your user account; they are not an OS sandbox and they do not accept arbitrary shell commands.</p>
+          <p>Titan does not expose a general-purpose terminal or arbitrary shell access to the model. Project-specific tasks are fixed, permission-gated actions; running a task still executes project code under your user account.</p>
         </details>
         <details>
           <summary>Is there a Windows 32-bit build?</summary>
-          <p>Yes. Windows x86 has a separate 32-bit installer and runtime — it is not a relabelled 64-bit app. Smaller GGUF models are recommended because 32-bit processes have less address space.</p>
+          <p>The Windows x86 package is a distinct 32-bit build. In the embedded architecture, inference is linked into the app rather than shipped as a separate llama-server executable. Smaller GGUF models are recommended because 32-bit processes have less address space.</p>
         </details>
         <details>
           <summary>Which desktop platforms are available?</summary>

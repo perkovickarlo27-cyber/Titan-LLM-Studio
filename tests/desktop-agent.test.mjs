@@ -102,48 +102,47 @@ test('Hugging Face downloads require a real file size, verify disk headroom and 
   assert.match(frontend, /cannot be downloaded safely/);
 });
 
-test('hardware inventory distinguishes detected GPUs from actual inference support', () => {
+test('hardware inventory reports only inference backends compiled into this target', () => {
   assert.match(rust, /fn detect_gpu_devices/);
   assert.match(rust, /physical_cpu_cores/);
   assert.match(rust, /logical_cpu_threads/);
   assert.match(rust, /used_memory_bytes/);
   assert.match(rust, /gpu_backend_status/);
-  assert.match(rust, /inference_supported: false/);
-  assert.match(rust, /fn runtime_binary_named/);
-  assert.match(rust, /fn gpu_runtime_binary/);
-  assert.match(rust, /fn list_runtime_devices/);
-  assert.match(rust, /fn runtime_matches_gpu/);
-  assert.match(rust, /if requested_gpu_layers > 0/);
+  assert.match(rust, /let embedded_gpu_backend = cfg!/);
+  assert.match(rust, /device\.inference_supported = embedded_gpu_backend/);
+  assert.match(rust, /In-process llama\.cpp Vulkan \+ CPU backends/);
+  assert.match(rust, /In-process llama\.cpp Metal \+ CPU backends/);
   assert.match(frontend, /id="gpu-offload"/);
   assert.match(frontend, /function getGpuOffloadDecision\(\)/);
   assert.match(frontend, /chooseGpuOffload/);
   assert.match(frontend, /gpuBackendStatus/);
-  assert.match(frontend, /gpuLayers:/);
-  assert.match(frontend, /supportedGpus/);
+  assert.match(frontend, /nGpuLayers:gpuDecision\.gpuLayers/);
 });
 
-
-test('local inference streams tokens live and still reconstructs native tool calls', () => {
-  assert.match(rust, /fn process_chat_sse_line/);
-  assert.match(rust, /"stream":true/);
-  assert.match(rust, /response\.bytes_stream\(\)/);
-  assert.match(rust, /app\.emit\("titan-generation-chunk"/);
-  assert.match(rust, /delta\.get\("tool_calls"\)/);
-  assert.match(rust, /record\["function"\]\["arguments"\]/);
-  assert.match(rust, /tool_calls\.into_iter\(\)/);
-  assert.match(frontend, /import \{ listen \} from '@tauri-apps\/api\/event'/);
-  assert.match(frontend, /listen\('titan-generation-chunk'/);
-  assert.match(frontend, /streamingText\+=payload\.content/);
+test('local inference streams tokens through Tauri IPC and reconstructs partial tool calls', async () => {
+  const embedded = await read('../native-app/frontend/src/embedded-runtime.js');
+  assert.match(rust, /\.plugin\(tauri_plugin_llama_crab::init\(\)/);
+  assert.match(embedded, /const PLUGIN = 'plugin:llama-crab'/);
+  assert.match(embedded, /new Channel\(\)/);
+  assert.match(embedded, /stream_chat_completion/);
+  assert.match(embedded, /channel\.onmessage = \(chunk\)/);
+  assert.match(embedded, /delta\.tool_calls/);
+  assert.match(embedded, /mergeToolCall\(toolCalls, fragment\)/);
+  assert.match(frontend, /createEmbeddedRuntime/);
+  assert.match(frontend, /embeddedRuntime\.chat\(/);
+  assert.match(frontend, /onContent:chunk/);
   assert.match(frontend, /streaming-cursor/);
 });
 
-test('the local inference request can be cancelled by a dedicated native command', () => {
-  assert.match(rust, /async fn native_chat\([\s\S]*generation_id: Option<String>/);
-  assert.match(rust, /tokio::select!/);
-  assert.match(rust, /fn cancel_native_chat/);
+test('generation cancellation uses the embedded llama-crab request ID', async () => {
+  const embedded = await read('../native-app/frontend/src/embedded-runtime.js');
   assert.match(frontend, /id="stop-generation"/);
-  assert.match(frontend, /invoke\('cancel_native_chat'/);
-  assert.match(frontend, /generationId:state\.currentGenerationId/);
+  assert.match(frontend, /new AbortController\(/);
+  assert.match(frontend, /state\.nativeAbortController\?\.abort\(\)/);
+  assert.match(embedded, /PLUGIN\}\|cancel/);
+  assert.match(embedded, /sendCancel = \(\) =>/);
+  assert.match(embedded, /signal\?\.addEventListener\('abort'/);
+  assert.match(embedded, /requestId/);
 });
 
 test('the model library exposes Discover, Installed and Downloads with real native commands', () => {
@@ -199,11 +198,15 @@ test('startup intro reveals the real local dashboard instead of an empty chat pa
 });
 
 
-test('native-check generates the official application icons before cargo check', async () => {
+test('native CI generates the official icons and compiles the embedded model runtime', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  assert.match(workflow, /Build the production desktop frontend[\s\S]*npx tauri icon frontend\/public\/assets\/titan-icon-512\.png[\s\S]*cargo check --manifest-path/);
+  const nativeCheck = workflow.slice(workflow.indexOf('  native-check:'), workflow.indexOf('  build:'));
+  assert.match(nativeCheck, /npm run build/);
+  assert.match(nativeCheck, /npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/);
+  assert.match(nativeCheck, /cargo check --manifest-path/);
+  assert.match(nativeCheck, /cargo test --manifest-path/);
+  assert.match(workflow, /platform: windows-x86[\s\S]*platform: macos-arm64/);
 });
-
 
 test('Titan stores multiple conversation sessions locally and can resume or delete one', () => {
   assert.match(frontend, /titan-conversations/);
@@ -234,24 +237,26 @@ test('desktop uses persistent light/dark themes and the Titan OS intro sequence'
 });
 
 
-test('Titan desktop presents its managed local inference engine without external server controls', () => {
-  assert.match(rust, /fn start_runtime/);
-  assert.match(rust, /\.arg\("--host"\)\.arg\("127\.0\.0\.1"\)/);
-  assert.match(rust, /\.arg\("--api-key"\)\.arg\(&token\)/);
-  assert.match(rust, /base_url: format!\("http:\/\/127\.0\.0\.1:\{port\}"\)/);
+test('Titan inference is embedded in the app and never launches a local model-server process', async () => {
+  const embedded = await read('../native-app/frontend/src/embedded-runtime.js');
+  assert.match(rust, /\.plugin\(tauri_plugin_llama_crab::init\(\)/);
+  assert.match(rust, /fn resolve_model_path/);
+  assert.doesNotMatch(rust, /llama-server|TcpListener::bind|async fn start_runtime/);
+  assert.doesNotMatch(rust, /fn stop_runtime|async fn native_chat/);
   assert.match(frontend, /TITAN LOCAL ENGINE/);
-  assert.doesNotMatch(frontend, /Existing local runtimes/);
+  assert.match(frontend, /embeddedRuntime\.load\(/);
+  assert.match(frontend, /embeddedRuntime\.unload\(/);
+  assert.match(embedded, /const PLUGIN = 'plugin:llama-crab'/);
+  assert.match(embedded, /load_model/);
   assert.doesNotMatch(frontend, /connectExternalRuntime\(/);
   assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
 });
 
-test('external runtime API hosts are fixed to loopback and never supplied by the model', () => {
-  assert.match(rust, /http:\/\/127\.0\.0\.1:11434/);
-  assert.match(rust, /http:\/\/127\.0\.0\.1:1234/);
-  assert.match(rust, /fn external_runtime_spec\(provider: &str\)/);
-  assert.doesNotMatch(rust, /fn start_external_runtime\([\s\S]{0,500}base_url: String/);
+test('Titan has no localhost inference bridge or external local-server discovery', () => {
+  assert.doesNotMatch(rust, /127\.0\.0\.1:11434|127\.0\.0\.1:1234|external_runtime_spec|start_external_runtime/);
+  assert.doesNotMatch(frontend, /connectExternalRuntime\(|discoverLocalRuntimes\(/);
+  assert.doesNotMatch(rust, /process_chat_sse_line|TcpListener::bind/);
 });
-
 
 test('Windows GPU inventory supplements 32-bit WMI AdapterRAM with DxDiag dedicated and shared memory', () => {
   assert.match(rust, /fn read_dxdiag_gpu_memory/);
@@ -279,10 +284,11 @@ test('Titan Agent exposes real task progress and records native tool execution o
   assert.match(frontend, /agentToolLabel/);
 });
 
-test('the agent task loop uses the Titan-managed local runtime and native tools', () => {
+test('the agent task loop uses embedded Titan inference and the existing native tool system', () => {
   assert.match(frontend, /async function runAgentLoop/);
-  assert.match(frontend, /native_chat/);
+  assert.match(frontend, /runNativeChat\(messages,TOOL_DEFS,effortProfile\.maxTokens\)/);
   assert.match(frontend, /executeTool\(name,args\)/);
+  assert.match(frontend, /embeddedRuntime\.chat\(/);
   assert.doesNotMatch(frontend, /local_runtime_discover/);
 });
 
@@ -328,7 +334,7 @@ test('LOW through ULTRA and ULTRA CODE change the actual local-agent budgets and
   for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\{passes:'));
   assert.match(frontend, /'ultra-code':\{passes:32,maxTokens:8192/);
   assert.match(frontend, /ULTRA CODE CODING-AGENT MODE/);
-  assert.match(frontend, /maxTokens:effortProfile\.maxTokens/);
+  assert.match(frontend, /runNativeChat\(messages,TOOL_DEFS,effortProfile\.maxTokens\)/);
   assert.match(frontend, /Never claim to execute a shell, terminal, build or test command/);
 });
 
@@ -349,27 +355,25 @@ test('desktop final visual system removes remote stock photography and uses a co
 });
 
 
-test('benchmark reports the actual runtime backend and uses streamed token timing', () => {
-  assert.match(frontend, /listen\('titan-generation-chunk'/);
-  assert.match(frontend, /payload\.generationId===generationId/);
+test('benchmark reports embedded inference usage and first-token timing from the in-process stream', () => {
+  assert.match(frontend, /async function runBenchmarkRequest/);
+  assert.match(frontend, /runNativeChat\(messages,TOOL_DEFS,effortProfile\.maxTokens\)/);
+  assert.match(frontend, /onFirstToken:\(\)=>\{firstTokenAt=performance\.now\(\);\}/);
   assert.match(frontend, /ttftMs:firstTokenAt===null\?null:firstTokenAt-started/);
   assert.match(frontend, /usage\.prompt_tokens/);
   assert.match(frontend, /usage\.completion_tokens/);
-  assert.match(frontend, /state\.hardware\?\.gpuBackendStatus/);
-  assert.doesNotMatch(frontend, /gpu_backend_status/);
-  assert.match(frontend, /1 warm-up \+ 3 measured local requests/);
+  assert.match(frontend, /embeddedRuntime\.chat\(/);
 });
-
 
 test('chat uses safe block Markdown and streams only the active message without repainting history', () => {
   assert.match(frontend, /import \{ renderMarkdown \} from '\.\/markdown\.js'/);
   assert.match(frontend, /function renderText\(text\)\{return renderMarkdown\(text\);\}/);
   assert.match(frontend, /function updateStreamingMessage\(\)/);
   assert.match(frontend, /function scheduleStreamingMessageRender\(\)/);
-  const init = frontend.slice(frontend.indexOf('async function init()'));
-  const streamListener = init.slice(init.indexOf("await listen('titan-generation-chunk'"), init.indexOf("applyTheme("));
-  assert.match(streamListener, /scheduleStreamingMessageRender\(\)/);
-  assert.doesNotMatch(streamListener, /renderMessages\(\)/);
+  const nativeChat = frontend.slice(frontend.indexOf('async function runNativeChat'), frontend.indexOf('async function runBenchmarkRequest'));
+  assert.match(nativeChat, /onContent:chunk=>\{/);
+  assert.match(nativeChat, /scheduleStreamingMessageRender\(\)/);
+  assert.doesNotMatch(frontend, /listen\('titan-generation-chunk'/);
 });
 
 
@@ -383,14 +387,17 @@ test('hardware profile access follows the native camelCase serialization contrac
   assert.doesNotMatch(frontend, /hardware\?\.cpu_name|hardware\?\.available_memory_bytes|hardware\?\.gpu_devices/);
 });
 
-test('GPU full offload is selected through a VRAM safety estimator, never a UI magic number', () => {
-  assert.ok(frontend.includes("import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';"));
+test('GPU loading uses embedded Vulkan or Metal and retries with CPU in Auto mode', () => {
+  assert.ok(frontend.includes("import { chooseGpuOffload } from './gpu-offload.js';"));
   assert.match(frontend, /function getGpuOffloadDecision\(\)/);
-  assert.match(frontend, /gpuLayers:gpuDecision\.gpuLayers/);
-  assert.match(frontend, /updateGpuBackendNote\(\)/);
-  assert.doesNotMatch(frontend, /return \(available\?999:0\)/);
+  assert.match(frontend, /nGpuLayers:gpuDecision\.gpuLayers/);
+  assert.match(frontend, /embeddedRuntime\.load\(modelArgs\)/);
+  assert.match(frontend, /embeddedRuntime\.load\(\{\.\.\.modelArgs,nGpuLayers:0\}\)/);
+  assert.match(frontend, /Embedded GPU allocation failed\. Retrying the same model with CPU inference/);
+  assert.match(rust, /Embedded llama\.cpp Vulkan backend is compiled/);
+  assert.match(rust, /Embedded llama\.cpp Metal backend is available/);
+  assert.doesNotMatch(frontend, /isGpuRuntimeStartupError/);
 });
-
 
 test('startup never binds the removed Settings theme control and uses the top-bar theme toggle', () => {
   assert.doesNotMatch(frontend, /id="settings-theme-toggle"/);

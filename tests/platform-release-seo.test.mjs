@@ -52,16 +52,19 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
   }
 });
 
-test('CI builds native ARM64 and both macOS architecture installers', async () => {
+test('CI matrix builds all seven desktop architectures using the embedded runtime', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  assert.match(workflow, /windows-arm64:[\s\S]*windows-11-arm/);
-  assert.match(workflow, /linux-arm64:[\s\S]*ubuntu-22\.04-arm/);
-  assert.match(workflow, /tauri build --bundles nsis/);
-  assert.match(workflow, /tauri build --bundles appimage,deb/);
-  assert.match(workflow, /macos-15-intel/);
-  assert.match(workflow, /macos-15/);
-  assert.match(workflow, /tauri build --bundles dmg/);
-  assert.match(workflow, /needs: \[quality, resolve-lockfiles, windows-x86, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64\]/);
+  for (const platform of ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64']) {
+    assert.ok(workflow.includes('platform: ' + platform), 'missing ' + platform);
+  }
+  assert.match(workflow, /runner: windows-11-arm/);
+  assert.match(workflow, /runner: ubuntu-24\.04-arm/);
+  assert.match(workflow, /runner: macos-15-intel/);
+  assert.match(workflow, /runner: macos-15/);
+  assert.match(workflow, /npx tauri build --bundles/);
+  assert.match(workflow, /npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/);
+  assert.match(workflow, /scripts\/package-platform-release\.mjs/);
+  assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
 });
 
 test('release sync requires matching ARM64 and x64 installer files and checksum sidecars', async () => {

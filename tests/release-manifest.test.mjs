@@ -1,29 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-
 const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
-
-test('download portal exposes Windows, Linux and macOS desktop targets built by CI', async () => {
+test('download portal maps every supported desktop architecture to the 11.0.0 build matrix', async () => {
   const keys = Object.keys(manifest.assets).sort();
   assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
   const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /windows-latest/);
-  assert.match(workflow, /windows-11-arm/);
-  assert.match(workflow, /ubuntu-22\.04/);
-  assert.match(workflow, /ubuntu-22\.04-arm/);
-  assert.match(workflow, /macos-15-intel/);
-  assert.match(workflow, /macos-15/);
-  assert.match(workflow, /tauri build --bundles dmg/);
-  assert.match(workflow, /tauri build --bundles nsis/);
-  assert.match(workflow, /tauri build --bundles appimage,deb/);
-  assert.doesNotMatch(workflow, /tauri android build --apk/);
-  assert.ok(workflow.includes('require("./native-app/package.json").version'));
-  assert.equal(workflow.includes('tag="v3.0.0-alpha.7"'), false);
-  assert.ok(workflow.includes("prerelease: ${{ contains(steps.release_meta.outputs.tag_name, '-alpha')"));
-  assert.ok(workflow.includes("contains(steps.release_meta.outputs.tag_name, '-beta')"));
-  assert.ok(workflow.includes("contains(steps.release_meta.outputs.tag_name, '-rc')"));
+  for (const platform of ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64']) {
+    assert.ok(workflow.includes('platform: ' + platform), 'missing build target ' + platform);
+  }
+  assert.ok(workflow.includes('bundle: nsis'));
+  assert.ok(workflow.includes('bundle: appimage,deb'));
+  assert.ok(workflow.includes('bundle: dmg'));
+  assert.ok(workflow.includes('npx tauri build --bundles'));
+  assert.ok(workflow.includes('scripts/package-platform-release.mjs'));
+  assert.ok(workflow.includes('scripts/sync-release-manifest.mjs'));
+  assert.ok(workflow.includes('native-app/package.json'));
+  assert.ok(workflow.includes('Publish v11.0.0 after all seven installers pass'));
+  assert.ok(workflow.includes('RELEASE_TAG: v11.0.0'));
+  assert.ok(workflow.includes('gh release delete'));
+  assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
 });
 
 test('download manifest exposes verified assets and publishes both macOS architectures', () => {
@@ -52,7 +49,6 @@ test('download manifest exposes verified assets and publishes both macOS archite
     }
   }
 });
-
 test('release sync maps architecture-specific assets and requires checksums for every format', async () => {
   const script = await readFile(new URL('../scripts/sync-release-manifest.mjs', import.meta.url), 'utf8');
   for (const key of ['windows-x86', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-x64', 'macos-arm64']) assert.ok(script.includes(`'${key}'`));
@@ -66,19 +62,22 @@ test('release sync maps architecture-specific assets and requires checksums for 
   assert.match(script, /Required DEB package missing/);
   assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
-
-test('Alpha.9 source packages stay aligned while the public manifest remains on the published Alpha.8', async () => {
+test('11.0.0 app packages and public manifest stay aligned with the genuine release', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const appPkg = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
   const tauri = JSON.parse(await readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
   const cargo = await readFile(new URL('../native-app/src-tauri/Cargo.toml', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '3.0.0-alpha.9');
+  assert.equal(pkg.version, '11.0.0');
   assert.equal(appPkg.version, pkg.version);
   assert.equal(tauri.version, pkg.version);
-  assert.match(cargo, /version = "3.0.0-alpha.9"/);
-  assert.equal(manifest.version, '3.0.0-alpha.8');
-  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
-  assert.equal(manifest.assets['macos-arm64'].status, 'published');
-  assert.equal(manifest.assets['macos-arm64'].sha256, '955249ed3b868cd554860c778a2023dafd7f5bee0752a4027659d9bad1f81fc8');
+  assert.ok(cargo.includes('version = "11.0.0"'));
+  assert.equal(manifest.version, '11.0.0');
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v11.0.0');
+  for (const asset of [...Object.values(manifest.assets), ...Object.values(manifest.alternates).flat()]) {
+    if (asset.status === 'published') {
+      assert.ok(asset.url.includes('/download/v11.0.0/'));
+      assert.match(asset.sha256, /^[a-f0-9]{64}$/);
+    }
+  }
 });

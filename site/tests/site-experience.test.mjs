@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [html, css, js, logoPng, headers] = await Promise.all([
+const [html, css, js, logoPng, headers, brandCss] = await Promise.all([
   read('../index.html'),
   read('../site.css'),
   read('../site.js'),
   readFile(new URL('../titan-mark.png', import.meta.url)),
   read('../_headers'),
+  read('../brand-refresh.css'),
 ]);
 
 test('the Titan brand mark stays intact and product panels use real licensed photographs', () => {
@@ -142,7 +143,8 @@ test('product copy is specific, readable and preserves accurate runtime claims',
   assert.match(html, /Stay in control of project changes\./);
   assert.match(html, /role="dialog"/);
   assert.match(html, /id="compatibility-version"/);
-  assert.match(html, /Vulkan or Metal only when/);
+  assert.match(html, /Windows and Linux builds use the embedded Vulkan backend; supported Apple builds use Metal\./);
+  assert.match(html, /automatically falls back to CPU in Auto mode when GPU allocation fails/);
   assert.match(html, /macOS Apple Silicon/);
   assert.match(html, /data-release-state="macos-arm64"/);
   assert.doesNotMatch(html, /Clear support\.<br><em>No guessing/);
@@ -154,10 +156,22 @@ test('product copy is specific, readable and preserves accurate runtime claims',
 });
 
 
-test('the website does not show a stale alpha.6 release fallback and describes fixed tasks without claiming a shell',()=>{
+test('the website does not show a stale alpha.6 release fallback and accurately describes permission-gated project tasks',()=>{
   assert.equal(html.includes('v3.0.0-alpha.6'),false);
   assert.match(html,/Checking published installers/);
-  assert.ok(html.includes('three fixed project tasks (Node tests, Cargo check and Cargo library tests)'));
-  assert.match(html,/not an OS sandbox/);
-  assert.match(html,/do not accept arbitrary shell commands/);
+  assert.match(html, /Project-specific tasks are fixed, permission-gated actions/);
+  assert.match(html, /does not expose a general-purpose terminal or arbitrary shell access to the model/);
+  assert.match(html, /running a task still executes project code under your user account/);
+});
+
+test('site describes the embedded model engine and stays visually monochrome', () => {
+  assert.match(html, /href="brand-refresh\.css"/);
+  assert.match(html, /without a separate model-server process/);
+  assert.match(html, /embedded llama\.cpp engine/);
+  assert.match(html, /local inference HTTP port/);
+  assert.match(html, /In Auto mode, a model that cannot allocate on the GPU is retried with CPU inference/);
+  assert.match(brandCss, /--brand:#171717/);
+  assert.match(brandCss, /background:#171717!important/);
+  assert.match(brandCss, /prefers-reduced-motion:reduce/);
+  assert.match(html, /class="brand-symbol"><img src="titan-mark\.png"/);
 });

@@ -1,6 +1,6 @@
 [package]
 name = "titan-studio"
-version = "3.0.0-alpha.9"
+version = "11.0.0"
 description = "Titan LLM Studio native local AI workspace"
 authors = ["Titan LLM Studio"]
 edition = "2021"
@@ -17,6 +17,7 @@ tauri-build = { version = "=2.8.1" }
 tauri = { version = "=2.13.1" }
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-fs = "=2.8.0"
+tauri-plugin-llama-crab = { path = "vendor/tauri-plugin-llama-crab", version = "=0.1.8" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = "0.33"
@@ -25,3 +26,11 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 sha2 = "0.10"
 futures-util = "0.3"
 tokio = { version = "1", features = ["time", "macros", "rt", "sync"] }
+
+[target.'cfg(any(all(target_os = "windows", target_arch = "x86_64"), all(target_os = "linux", target_arch = "x86_64")))'.dependencies]
+# Feature unification enables the embedded llama.cpp Vulkan backend on Windows/Linux.
+llama-crab = { version = "=0.1.8", features = ["vulkan"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Compile the embedded llama.cpp Metal backend directly into macOS builds.
+llama-crab = { version = "=0.1.8", features = ["metal"] }

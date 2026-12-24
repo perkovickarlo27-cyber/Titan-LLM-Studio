@@ -6,6 +6,8 @@ const read = async p => readFile(new URL(p, import.meta.url), 'utf8');
 const rust = await read('../native-app/src-tauri/src/lib.rs');
 const frontend = await read('../native-app/frontend/src/main.js');
 const cargo = await read('../native-app/src-tauri/Cargo.toml');
+const capability = await read('../native-app/src-tauri/capabilities/default.json');
+const embedded = await read('../native-app/frontend/src/embedded-runtime.js');
 
 test('Tauri app has a mobile library entry point and is not main.rs-only', async () => {
   assert.match(rust, /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]/);
@@ -13,11 +15,34 @@ test('Tauri app has a mobile library entry point and is not main.rs-only', async
   assert.match(cargo, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
 });
 
-test('native inference server binds only to loopback and uses a random token and free port', () => {
-  assert.match(rust, /Uuid::new_v4\(\)\.to_string\(\)/);
-  assert.match(rust, /TcpListener::bind\(\("127\.0\.0\.1", 0\)\)/);
-  assert.match(rust, /\.arg\("127\.0\.0\.1"\)/);
-  assert.doesNotMatch(rust, /\.arg\("0\.0\.0\.0"\)/);
+test('inference is embedded in the Tauri process, with no llama-server executable or localhost HTTP bridge', () => {
+  assert.ok(cargo.includes('vendor/tauri-plugin-llama-crab'));
+  assert.match(rust, /\.plugin\(tauri_plugin_llama_crab::init\(\)\)/);
+  assert.match(capability, /llama-crab:default/);
+  assert.match(frontend, /createEmbeddedRuntime/);
+  assert.match(frontend, /embeddedRuntime\.load\(/);
+  assert.match(frontend, /embeddedRuntime\.unload\(/);
+  assert.match(frontend, /embeddedRuntime\.chat\(/);
+  assert.match(embedded, /const PLUGIN = 'plugin:llama-crab'/);
+  for (const action of ['load_model','unload_model','stream_chat_completion','cancel']) {
+    assert.match(embedded, new RegExp(action));
+  }
+  assert.doesNotMatch(rust, /llama-server|TcpListener::bind|process_chat_sse_line/);
+  assert.ok(rust.includes('fn resolve_model_path('));
+  assert.ok(rust.includes('path.starts_with(&root)'));
+  assert.ok(cargo.includes('features = ["vulkan"]'));
+  assert.ok(cargo.includes('features = ["metal"]'));
+  assert.ok(rust.includes('Embedded llama.cpp Vulkan backend is compiled'));
+  assert.doesNotMatch(rust, /async fn native_chat|async fn start_runtime|fn stop_runtime|fn cancel_native_chat/);
+  assert.doesNotMatch(frontend, /invoke\(['"](?:start_runtime|stop_runtime|native_chat|cancel_native_chat)['"]/);
+});
+
+test('model cancellation is wired to an AbortController for the in-process streaming request', () => {
+  assert.match(frontend, /new AbortController\(/);
+  assert.match(frontend, /\.abort\(\)/);
+  assert.match(embedded, /new Channel\(/);
+  assert.match(embedded, /signal\?\.addEventListener\('abort'/);
+  assert.match(embedded, /requestId/);
 });
 
 test('project tool commands validate relative paths and keep a project-root boundary', () => {
@@ -53,32 +78,6 @@ test('incomplete GGUF imports close and remove their temporary fragment', () => 
   assert.match(rust, /name\.ends_with\("\.part"\)/);
 });
 
-test('llama.cpp build scripts use the pinned stable tag by default', async () => {
-  const shell = await read('../scripts/build-llama-runtime.sh');
-  const windows = await read('../scripts/build-llama-runtime.ps1');
-  const android = await read('../scripts/build-llama-android.sh');
-  assert.match(shell, /LLAMA_CPP_REF:-v1\.2\.0/);
-  assert.match(windows, /else \{ 'v1\.2\.0' \}/);
-  assert.match(android, /LLAMA_CPP_REF:-v1\.2\.0/);
-  assert.doesNotMatch(shell + windows + android, /else[^\n]*master/);
-});
-
-
-test('Linux runtime dependency verification includes the bundled Vulkan loader directory', async () => {
-  const shell = await read('../scripts/build-llama-runtime.sh');
-  assert.match(shell, /LD_LIBRARY_PATH="\$OUT\$\{LD_LIBRARY_PATH:\+:\$LD_LIBRARY_PATH\}" ldd "\$OUT\/\$RUNTIME_FILE"/);
-  assert.match(shell, /cp -L "\$LOADER" "\$OUT\/libvulkan\.so\.1"/);
-});
-
-test('build scripts preserve the upstream llama.cpp license in installer resources', async () => {
-  const shell = await read('../scripts/build-llama-runtime.sh');
-  const windows = await read('../scripts/build-llama-runtime.ps1');
-  const android = await read('../scripts/build-llama-android.sh');
-  assert.match(shell, /llama\.cpp-LICENSE\.txt/);
-  assert.match(windows, /llama\.cpp-LICENSE\.txt/);
-  assert.match(android, /llama\.cpp-LICENSE\.txt/);
-});
-
 test('approved project file writes have a Windows-safe replacement and rollback path', () => {
   const apply = rust.slice(rust.indexOf('fn project_apply_staged_write'), rust.indexOf('fn project_rename_file'));
   assert.match(apply, /fs::rename\(&target, &displaced\)/);
@@ -90,11 +89,10 @@ test('approved project file writes have a Windows-safe replacement and rollback 
 test('automatic warm start skips a model above the estimated safe RAM budget', () => {
   assert.match(frontend, /if\(automatic\)\{\$\('runtime-status'\)\.textContent='Warm start skipped:/);
   assert.match(frontend, /if\(available&&estimate\.totalBytes&&estimate\.totalBytes>available\*0\.9\)/);
-  assert.match(frontend, /if\(automatic\)\{\$\('runtime-status'\)\.textContent='Warm start skipped:/);
   assert.match(frontend, /if\(!confirm\(warning\)\)return/);
 });
 
-test('the user-supplied Titan brain-to-processor mark is present in website and native identity assets', async () => {
+test('Titan uses the real supplied PNG brand mark in its website and native identity assets', async () => {
   const files = [
     '../site/titan-mark.png', '../site/social-preview.png',
     '../native-app/frontend/public/assets/titan-icon-192.png',
@@ -102,6 +100,6 @@ test('the user-supplied Titan brain-to-processor mark is present in website and 
   ];
   for (const file of files) {
     const stat = await import('node:fs/promises').then(fs => fs.stat(new URL(file, import.meta.url)));
-    assert.ok(stat.size > 1000, `${file} should be a real generated image asset`);
+    assert.ok(stat.size > 1000, `${file} should be a real image asset`);
   }
 });

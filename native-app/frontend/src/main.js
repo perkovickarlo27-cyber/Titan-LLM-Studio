@@ -1,18 +1,20 @@
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { createEmbeddedRuntime } from './embedded-runtime.js';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { open as openFs } from '@tauri-apps/plugin-fs';
 import { normalizeHuggingFaceModel, normalizeGgufFiles, estimateModelMemory, classifyModelFit } from './model-library.js';
 import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark.js';
-import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';
+import { chooseGpuOffload } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
 import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
 import './style.css';
 import './design-system.css';
+import './brand-refresh.css';
 
 const $ = (id) => document.getElementById(id);
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
+const embeddedRuntime = createEmbeddedRuntime({ invoke, Channel });
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', nativeAbortController: null, cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
 let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
@@ -249,13 +251,18 @@ function renderShell(){
     </div>
   </section>
 <section class="view" id="view-tools">
-    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Real native tools available to Titan. File operations stay inside the folder you open and require your approval before changes.</p></div>
+    <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>Search the real capabilities Titan can use. File writes stay inside your selected workspace and require approval.</p></div>
+    <div class="tool-search-bar"><input id="tool-search" type="search" placeholder="Search tools and capabilities…" aria-label="Search agent tools"><span>FILTER TOOLS</span></div>
+    <p class="tool-search-empty" id="tool-search-empty" hidden>No matching tools. Try another keyword.</p>
     <div class="tool-catalog" id="tool-catalog">
       <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Review proposed contents side by side, approve the exact hash-bound change and retain backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
       <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU device inventory and the actual inference-backend status.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>Hugging Face model discovery</b><p>Search public GGUF repositories and inspect their real model files without an API key.</p></div><span class="tool-state">PUBLIC HUB</span></article>
       <article class="tool-row"><div><b>Local memory</b><p>Save and retrieve facts in Titan's local application profile.</p></div><span class="tool-state">AVAILABLE</span></article>
+      <article class="tool-row"><div><b>Local GGUF inference</b><p>Load and run a model directly inside Titan using its embedded llama.cpp engine. No separate llama-server or local HTTP port.</p></div><span class="tool-state">IN-PROCESS</span></article>
+      <article class="tool-row"><div><b>Isolated Browser Use</b><p>Navigate and inspect pages in a separate browser profile. Scope and sensitive actions are permission-gated.</p></div><span class="tool-state">PERMISSION-GATED</span></article>
+      <article class="tool-row"><div><b>Local inference benchmarks</b><p>Measure time-to-first-token, latency and generation throughput on the active model.</p></div><span class="tool-state">AVAILABLE</span></article>
       <article class="tool-row"><div><b>General-purpose terminal</b><p>Not exposed to the model. Titan does not run arbitrary shell commands.</p></div><span class="tool-state">DISABLED</span></article>
     </div>
   </section>
@@ -605,33 +612,41 @@ async function refreshModelDownloads(){
     if($('download-list'))$('download-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
   }
 }
-async function runBenchmarkRequest(promptText){
-  const generationId=crypto.randomUUID();
-  let firstTokenAt=null;
-  const unlisten=await listen('titan-generation-chunk',event=>{
-    const payload=event.payload||{};
-    if(payload.generationId===generationId&&typeof payload.content==='string'&&payload.content.length&&firstTokenAt===null)
-      firstTokenAt=performance.now();
-  });
-  const started=performance.now();
+async function runNativeChat(messages,tools,maxTokens,{render=true,onFirstToken}={}){
+  const controller=new AbortController();
+  state.nativeAbortController=controller;
   try{
-    const result=await invoke('native_chat',{
-      messages:[{role:'user',content:promptText}],
-      tools:[],
-      maxTokens:128,
-      generationId
-    });
-    const totalLatencyMs=performance.now()-started;
-    const usage=result.usage||{};
-    return calculateBenchmarkSample({
-      totalLatencyMs,
-      ttftMs:firstTokenAt===null?null:firstTokenAt-started,
-      promptTokens:usage.prompt_tokens,
-      completionTokens:usage.completion_tokens
+    return await embeddedRuntime.chat({
+      messages,
+      tools,
+      maxTokens,
+      signal:controller.signal,
+      onFirstToken,
+      onContent:chunk=>{
+        if(!render)return;
+        state.streamingText+=chunk;
+        scheduleStreamingMessageRender();
+      }
     });
   }finally{
-    unlisten();
+    if(state.nativeAbortController===controller)state.nativeAbortController=null;
   }
+}
+async function runBenchmarkRequest(promptText){
+  let firstTokenAt=null;
+  const started=performance.now();
+  const result=await runNativeChat([{role:'user',content:promptText}],[],128,{
+    render:false,
+    onFirstToken:()=>{firstTokenAt=performance.now();}
+  });
+  const totalLatencyMs=performance.now()-started;
+  const usage=result.usage||{};
+  return calculateBenchmarkSample({
+    totalLatencyMs,
+    ttftMs:firstTokenAt===null?null:firstTokenAt-started,
+    promptTokens:usage.prompt_tokens,
+    completionTokens:usage.completion_tokens
+  });
 }
 async function runBenchmark(){
   if(!state.loaded){toast('Load a local model before benchmarking.');showView('models');showModelTab('installed');return;}
@@ -749,6 +764,84 @@ function bindDesktopControls(){
   $('computer-browser-resume')?.addEventListener('click',resumeComputerBrowser);
   $('computer-browser-stop')?.addEventListener('click',stopComputerBrowser);
   $('computer-stop-all')?.addEventListener('click',stopMessage);
+  bindAgentToolSearch();
+  installCommandPalette();
+}
+function bindAgentToolSearch(){
+  const input=$('tool-search');
+  const empty=$('tool-search-empty');
+  const rows=[...document.querySelectorAll('#tool-catalog .tool-row')];
+  if(!input)return;
+  const filter=()=>{
+    const query=input.value.trim().toLocaleLowerCase();
+    let visible=0;
+    for(const row of rows){
+      const match=!query||row.textContent.toLocaleLowerCase().includes(query);
+      row.hidden=!match;
+      if(match)visible++;
+    }
+    if(empty)empty.hidden=visible>0;
+  };
+  input.addEventListener('input',filter);
+}
+function installCommandPalette(){
+  if($('command-palette'))return;
+  const commands=[
+    {id:'home',label:'Overview',detail:'Dashboard and local device status',keys:'home dashboard',run:()=>showView('home')},
+    {id:'chat',label:'Agent chat',detail:'Open the local AI workspace',keys:'chat conversation',run:()=>showView('chat')},
+    {id:'models',label:'Model library',detail:'Installed models and Hugging Face discovery',keys:'model gguf install',run:()=>showView('models')},
+    {id:'project',label:'Projects and files',detail:'Open a selected project workspace',keys:'project files folder',run:()=>showView('project')},
+    {id:'tools',label:'Agent tools',detail:'Search the tools Titan can actually use',keys:'agent capabilities',run:()=>showView('tools')},
+    {id:'computer',label:'Computer Use',detail:'Permissioned isolated browser automation',keys:'browser computer automation',run:()=>showView('computer')},
+    {id:'memory',label:'Titan memory',detail:'Local saved context',keys:'memory notes',run:()=>showView('memory')},
+    {id:'benchmarks',label:'Benchmarks',detail:'Measure local inference performance',keys:'speed tokens ttft',run:()=>showView('benchmarks')},
+    {id:'settings',label:'Settings',detail:'Appearance, model and agent preferences',keys:'preferences theme settings',run:()=>showView('settings')},
+    {id:'open-models',label:'Discover a model',detail:'Open Hugging Face model discovery',keys:'huggingface download',run:()=>{showView('models');showModelTab('discover');}},
+    {id:'open-project',label:'Open project folder',detail:'Choose a workspace folder',keys:'open folder repository',run:()=>{showView('project');openProject();}},
+  ];
+  const dialog=document.createElement('dialog');
+  dialog.id='command-palette';
+  dialog.className='command-palette';
+  dialog.setAttribute('aria-labelledby','command-palette-title');
+  dialog.innerHTML='<div class="command-palette-head"><div><span class="eyebrow">TITAN QUICK OPEN</span><h2 id="command-palette-title">Where to?</h2></div><kbd>ESC</kbd></div><input id="command-palette-search" type="search" placeholder="Search pages and actions…" autocomplete="off" aria-label="Search commands"><div class="command-palette-list" id="command-palette-list" role="listbox"></div><div class="command-palette-foot"><span>Navigate instantly</span><span><kbd>CTRL</kbd> + <kbd>K</kbd></span></div>';
+  document.body.append(dialog);
+  const list=$('command-palette-list');
+  const search=$('command-palette-search');
+  const render=()=>{
+    const query=search.value.trim().toLocaleLowerCase();
+    const matches=commands.filter(item=>(item.label+' '+item.detail+' '+item.keys).toLocaleLowerCase().includes(query));
+    list.innerHTML=matches.length?matches.map(item=>'<button type="button" class="command-option" role="option" data-command="'+item.id+'"><span><b>'+item.label+'</b><small>'+item.detail+'</small></span><kbd>↵</kbd></button>').join(''):'<p class="command-empty">No matching page or action.</p>';
+  };
+  render();
+  search.addEventListener('input',render);
+  list.addEventListener('click',event=>{
+    const button=event.target.closest('[data-command]');
+    if(!button)return;
+    const command=commands.find(item=>item.id===button.dataset.command);
+    if(!command)return;
+    dialog.close();
+    command.run();
+  });
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+  const open=()=>{
+    if(!dialog.open)dialog.showModal();
+    search.value='';
+    render();
+    search.focus();
+  };
+  const trigger=document.createElement('button');
+  trigger.type='button';
+  trigger.className='quick-open-button';
+  trigger.innerHTML='<span>Quick open</span><kbd>CTRL K</kbd>';
+  trigger.setAttribute('aria-label','Open Titan quick navigation');
+  trigger.addEventListener('click',open);
+  document.querySelector('.top-actions')?.prepend(trigger);
+  document.addEventListener('keydown',event=>{
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+      event.preventDefault();
+      open();
+    }
+  });
 }
 function showSettingsTab(tab){
   document.querySelectorAll('[data-settings-tab]').forEach(button=>{
@@ -1060,46 +1153,54 @@ async function loadModel(automatic=false){
     }
     const gpuDecision=getGpuOffloadDecision();
     if(gpuDecision.error)throw new Error(gpuDecision.error);
-    $('runtime-status').textContent='Starting the local llama.cpp runtime and loading the model…';
+    $('runtime-status').textContent='Resolving the model inside Titan…';
     $('load-model').disabled=true;
-    const runtimeArgs={
-      modelFile:state.selectedModel,
-      contextSize:context,
-      gpuLayers:gpuDecision.gpuLayers,
-      threads:Number($('threads').value)
+    const modelPath=await invoke('resolve_model_path',{fileName:state.selectedModel});
+    $('runtime-status').textContent='Loading GGUF weights directly into the Titan process…';
+    const startedAt=performance.now();
+    const modelArgs={
+      model:'titan-local',
+      path:modelPath,
+      nCtx:Math.max(2048,Math.min(131072,context)),
+      nThreads:Number($('threads').value),
+      nGpuLayers:gpuDecision.gpuLayers,
+      nBatch:512,
+      nUbatch:128,
+      offloadKqv:true
     };
     let result;
     let effectiveGpuDecision=gpuDecision;
     try{
-      result=await invoke('start_runtime',runtimeArgs);
-    }catch(startError){
+      result=await embeddedRuntime.load(modelArgs);
+    }catch(gpuError){
       const autoSelected=$('gpu-offload')?.value==='auto';
-      if(gpuDecision.mode!=='gpu'||!autoSelected||!isGpuRuntimeStartupError(startError))throw startError;
-      $('runtime-status').textContent='GPU runtime failed to initialize. Retrying with the CPU runtime…';
+      if(gpuDecision.mode!=='gpu'||!autoSelected)throw gpuError;
+      $('runtime-status').textContent='Embedded GPU allocation failed. Retrying the same model with CPU inference…';
       effectiveGpuDecision={
         mode:'cpu',
         gpuLayers:0,
-        message:`GPU startup failed (${String(startError.message||startError)}). Titan retried with CPU fallback.`
+        message:`Vulkan/Metal allocation failed (${String(gpuError.message||gpuError)}). Titan loaded the model with CPU fallback.`
       };
-      result=await invoke('start_runtime',{...runtimeArgs,gpuLayers:0});
+      result=await embeddedRuntime.load({...modelArgs,nGpuLayers:0});
     }
+    result.startupMs=Math.max(result.startupMs,Math.round(performance.now()-startedAt));
     state.gpuLayers=effectiveGpuDecision.gpuLayers;
     state.loaded=true;
     renderSettingsRuntimeSummary();
     
     localStorage.setItem('titan-last-model',state.selectedModel);
-    $('runtime-status').textContent=`${result.model_name} loaded · ${result.backend} · ${result.startup_ms} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
+    $('runtime-status').textContent=`${result.modelName} loaded · ${result.backend} · ${result.startupMs} ms · ${describeGpuDecision(effectiveGpuDecision)}`;
     $('side-dot').classList.add('live');
     $('side-runtime').textContent='Runtime ready';
-    $('composer-model').textContent=result.model_name;
-    $('top-model-chip').textContent=result.model_name;
-    $('chat-subtitle').textContent=`${result.model_name} · ${result.backend} · running locally`;
+    $('composer-model').textContent=result.modelName;
+    $('top-model-chip').textContent=result.modelName;
+    $('chat-subtitle').textContent=`${result.modelName} · ${result.backend} · running in this app`;
     $('stop-runtime').disabled=false;
     $('stop-runtime').textContent='Unload model';
     $('run-benchmark').disabled=false;
     
     renderDashboard();
-    toast('Local model loaded and runtime health-checked.');
+    toast('Model loaded inside Titan. No local server process or port was started.');
   }catch(error){
     $('runtime-status').textContent=String(error);
     toast(String(error));
@@ -1107,7 +1208,7 @@ async function loadModel(automatic=false){
 }
 async function stopRuntime(){
   try{
-    await invoke('stop_runtime');
+    await embeddedRuntime.unload();
     state.loaded=false;
     renderSettingsRuntimeSummary();
     
@@ -1451,11 +1552,11 @@ function setBusy(value){
   $('prompt').disabled=value;
 }
 async function stopMessage(){
-  const wasBusy=state.busy&&Boolean(state.currentGenerationId);
+  const wasBusy=state.busy;
   if(wasBusy){
     state.cancelRequested=true;
     $('stop-generation').disabled=true;
-    try{await invoke('cancel_native_chat',{generationId:state.currentGenerationId});}catch(error){toast(String(error));}
+    state.nativeAbortController?.abort();
   }
   if(state.computerUseSession.active){
     try{await stopComputerBrowser();}catch(error){toast('Browser stop failed: '+String(error));}
@@ -1664,7 +1765,7 @@ async function runAgentLoop(userText){
       state.streamingText='';
       renderMessages();
       const modelStep=addAgentStep(`Local model pass ${step+1}`,'Waiting for a response from the active local runtime.');
-      const response=await invoke('native_chat',{messages,tools:TOOL_DEFS,maxTokens:effortProfile.maxTokens,generationId:state.currentGenerationId});
+      const response=await runNativeChat(messages,TOOL_DEFS,effortProfile.maxTokens);
       if(state.cancelRequested)throw new Error('Generation stopped by the user.');
       const msg=response.choices?.[0]?.message;
       if(!msg)throw new Error('Local runtime returned an invalid completion.');
@@ -1981,12 +2082,6 @@ function saveMemory(e){e.preventDefault();const fact=$('memory-input').value.tri
 
 async function init(){
   renderShell();
-  await listen('titan-generation-chunk',event=>{
-    const payload=event.payload||{};
-    if(!state.busy||payload.generationId!==state.currentGenerationId||typeof payload.content!=='string')return;
-    state.streamingText+=payload.content;
-    scheduleStreamingMessageRender();
-  });
   applyTheme(localStorage.getItem('titan-theme')||'light');
   applyDesktopPreferences();
   try{

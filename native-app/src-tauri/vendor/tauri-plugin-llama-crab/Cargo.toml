@@ -1,0 +1,33 @@
+[package]
+name = "tauri-plugin-llama-crab"
+version = "0.1.8"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/DominguesM/llama-crab"
+description = "Titan-vendored Tauri plugin for embedded llama.cpp inference"
+links = "tauri-plugin-llama-crab"
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Registry source is intentional: Cargo can unify Vulkan/Metal target features
+# enabled by Titan with the engine consumed by this plugin.
+llama-crab = { version = "=0.1.8", default-features = false, features = ["common", "hf-hub"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", default-features = false }
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "sync"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+base64 = { version = "0.22", optional = true }
+image = { version = "0.25", default-features = false, optional = true }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[features]
+default = []
+mtmd = ["llama-crab/mtmd", "dep:base64", "dep:image"]
