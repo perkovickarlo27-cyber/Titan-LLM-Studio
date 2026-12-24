@@ -334,7 +334,7 @@ test('LOW through ULTRA and ULTRA CODE change the actual local-agent budgets and
   for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\{passes:'));
   assert.match(frontend, /'ultra-code':\{passes:32,maxTokens:8192/);
   assert.match(frontend, /ULTRA CODE CODING-AGENT MODE/);
-  assert.match(frontend, /maxTokens:effortProfile\.maxTokens/);
+  assert.match(frontend, /runNativeChat\\(messages,TOOL_DEFS,effortProfile\\.maxTokens\\)/);
   assert.match(frontend, /Never claim to execute a shell, terminal, build or test command/);
 });
 
