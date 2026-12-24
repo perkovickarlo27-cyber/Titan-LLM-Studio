@@ -26,8 +26,8 @@ test('the website does not collect browser hardware or GPU telemetry', () => {
 });
 
 test('desktop release scope explains CPU fallback and conditional Vulkan or Metal support accurately', () => {
-  assert.match(html, /CPU fallback available/i);
-  assert.match(html, /Vulkan or Metal only when the matching runtime is included/i);
+  assert.match(html, /CPU fallback/i);
+  assert.match(html, /Windows and Linux builds use the embedded Vulkan backend; supported Apple builds use Metal/i);
   assert.doesNotMatch(html, /GPU acceleration is not included/i);
   assert.ok(html.includes('Current desktop builds are available for Windows x86, x64 and ARM64; Linux x64 and ARM64; macOS Intel; and macOS Apple Silicon ARM64.'));
   assert.doesNotMatch(html, /Apple Silicon ARM64 is coming soon/i);
