@@ -210,6 +210,7 @@ function renderShell(){
             <div class="setting-row"><div><b>Allow Computer Use when supported</b><p>Master consent. Off by default; a real adapter and explicit scope are still required.</p></div><label class="switch"><input type="checkbox" id="cu-allow-when-available" data-pref="computerUse.allowWhenAvailable"><span></span></label></div>
             <div class="setting-row"><div><b>Browser scope</b><p>Consent for browser navigation, reading and page interaction only.</p></div><label class="switch"><input type="checkbox" id="cu-browser-scope" data-pref="computerUse.browserScope"><span></span></label></div>
             <div class="setting-row setting-row-stack"><div><b>Allowed browser domains</b><p>Use * to allow any public website, or enter comma-separated domains such as blender.org, github.com. Subdomains are included; file and script URLs are always blocked.</p></div><textarea id="cu-browser-allowed-domains" data-pref="computerUse.allowedDomains" maxlength="1000" rows="2" placeholder="* or blender.org, github.com"></textarea></div>
+            <div class="setting-row setting-row-stack"><div><b>Allowed browser domains</b><p>Use * to allow any public website, or enter comma-separated domains such as blender.org, github.com. Subdomains are included; file and script URLs are always blocked.</p></div><textarea id="cu-browser-allowed-domains" data-pref="computerUse.allowedDomains" maxlength="1000" rows="2" placeholder="* or blender.org, github.com"></textarea></div>
             <div class="setting-row"><div><b>Desktop scope</b><p>Consent for visible desktop interaction only. This does not grant administrator access.</p></div><label class="switch"><input type="checkbox" id="cu-desktop-scope" data-pref="computerUse.desktopScope"><span></span></label></div>
             <div class="setting-row"><div><b>Show observation preview</b><p>When an adapter exists, show what Titan is acting on.</p></div><label class="switch"><input type="checkbox" id="cu-show-preview" data-pref="computerUse.showPreview"><span></span></label></div>
             <div class="setting-row"><div><b>Keep session history</b><p>Save a local action summary only with your consent.</p></div><label class="switch"><input type="checkbox" id="cu-retain-history" data-pref="computerUse.retainSessionHistory"><span></span></label></div>
@@ -812,6 +813,11 @@ function recordComputerAction(action,result={}){
 }
 async function refreshComputerBrowser(){
   const [status,observation,downloads]=await Promise.all([invoke('browser_status'),invoke('browser_observe'),invoke('browser_downloads')]);
+  if(observation.url&&!isBrowserHostAllowed(observation.url,state.preferences.computerUse.allowedDomains)){
+    await invoke('browser_stop');
+    state.computerUseSession={active:false,paused:false,browserName:'',url:'',downloadDirectory:'',actionsUsed:0,maxActions:40};
+    throw new Error('The active tab is outside the configured Browser Use domain allowlist. The isolated browser was stopped.');
+  }
   state.computerUseSession={...state.computerUseSession,active:true,paused:status.paused,browserName:status.browserName,url:observation.url||status.currentUrl,downloadDirectory:status.downloadDirectory,actionsUsed:status.actionsUsed,maxActions:status.maxActions};
   state.computerUseObservation=observation;
   state.computerUseElements=Array.isArray(observation.elements)?observation.elements:[];
@@ -834,8 +840,14 @@ async function startComputerBrowser(){
 async function navigateComputerBrowser(){
   const checked=validateBrowserNavigationUrl($('computer-browser-url')?.value||'');
   if(!checked.ok){toast(checked.reason);return;}
+  if(!isBrowserHostAllowed(checked.url,state.preferences.computerUse.allowedDomains)){toast('That destination is not on the configured Browser Use allowlist.');return;}
   try{
     const observation=await invoke('browser_navigate',{url:checked.url});
+    if(observation.url&&!isBrowserHostAllowed(observation.url,state.preferences.computerUse.allowedDomains)){
+      await invoke('browser_stop');
+      state.computerUseSession={active:false,paused:false,browserName:'',url:'',downloadDirectory:'',actionsUsed:0,maxActions:40};
+      throw new Error('The page redirected outside the configured allowlist. Titan stopped the isolated browser.');
+    }
     state.computerUseObservation=observation;
     state.computerUseElements=Array.isArray(observation.elements)?observation.elements:[];
     const status=await invoke('browser_status');
@@ -1793,6 +1805,11 @@ async function executeBrowserTool(name,args){
         if(!confirm('Titan wants to click "'+(result.label||element.label||'this control')+'".\n\nThis may submit, send, publish, purchase, delete, install or change account data. Approve this single action?'))return {status:'cancelled',message:'The user declined the high-impact browser action.'};
         result=await invoke('browser_click',{elementId:Number(args.element_id),approved:true});
       }
+      if(result.observation?.url&&!isBrowserHostAllowed(result.observation.url,state.preferences.computerUse.allowedDomains)){
+        await invoke('browser_stop');
+        state.computerUseSession={active:false,paused:false,browserName:'',url:'',downloadDirectory:'',actionsUsed:0,maxActions:40};
+        throw new Error('The clicked control navigated outside the allowlist. Titan stopped the isolated browser.');
+      }
       state.computerUseObservation=result.observation||null;
       state.computerUseElements=Array.isArray(result.observation?.elements)?result.observation.elements:[];
       recordComputerAction('Click browser element '+args.element_id,result);return result;
@@ -1823,11 +1840,23 @@ async function executeBrowserTool(name,args){
       if(!checked.ok)throw new Error(checked.reason);
       if(checked.url&&!isBrowserHostAllowed(checked.url,state.preferences.computerUse.allowedDomains))throw new Error('This tab destination is not on the configured browser domain allowlist.');
       result=await invoke('browser_open_tab',{url:checked.url});
-      if(result.observation){state.computerUseObservation=result.observation;state.computerUseElements=Array.isArray(result.observation.elements)?result.observation.elements:[];}
+      if(result.observation){
+        if(result.observation.url&&!isBrowserHostAllowed(result.observation.url,state.preferences.computerUse.allowedDomains)){
+          await invoke('browser_stop');
+          state.computerUseSession={active:false,paused:false,browserName:'',url:'',downloadDirectory:'',actionsUsed:0,maxActions:40};
+          throw new Error('New tab redirected outside the allowlist. Titan stopped the isolated browser.');
+        }
+        state.computerUseObservation=result.observation;state.computerUseElements=Array.isArray(result.observation.elements)?result.observation.elements:[];
+      }
       recordComputerAction('Opened browser tab',{success:true});return result;
     }
     case 'browser_switch_tab':
       result=await invoke('browser_switch_tab',{targetId:String(args.target_id||'')});
+      if(result.url&&!isBrowserHostAllowed(result.url,state.preferences.computerUse.allowedDomains)){
+        await invoke('browser_stop');
+        state.computerUseSession={active:false,paused:false,browserName:'',url:'',downloadDirectory:'',actionsUsed:0,maxActions:40};
+        throw new Error('Selected tab is outside the allowlist. Titan stopped the isolated browser.');
+      }
       state.computerUseObservation=result;state.computerUseElements=Array.isArray(result.elements)?result.elements:[];
       recordComputerAction('Switched browser tab',{success:true});return result;
     case 'browser_close_tab':
