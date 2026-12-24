@@ -22,7 +22,8 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     browserScope: false,
     desktopScope: false,
     showPreview: true,
-    retainSessionHistory: false
+    retainSessionHistory: false,
+    allowedDomains: '*'
   }
 });
 
@@ -62,7 +63,8 @@ export function normalizeDesktopPreferences(input = {}) {
       browserScope: bool(computerUse.browserScope, DEFAULT_PREFERENCES.computerUse.browserScope),
       desktopScope: bool(computerUse.desktopScope, DEFAULT_PREFERENCES.computerUse.desktopScope),
       showPreview: bool(computerUse.showPreview, DEFAULT_PREFERENCES.computerUse.showPreview),
-      retainSessionHistory: bool(computerUse.retainSessionHistory, DEFAULT_PREFERENCES.computerUse.retainSessionHistory)
+      retainSessionHistory: bool(computerUse.retainSessionHistory, DEFAULT_PREFERENCES.computerUse.retainSessionHistory),
+      allowedDomains: typeof computerUse.allowedDomains === 'string' ? computerUse.allowedDomains.slice(0, 1000) : DEFAULT_PREFERENCES.computerUse.allowedDomains
     }
   };
 }
