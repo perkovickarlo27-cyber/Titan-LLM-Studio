@@ -16,7 +16,7 @@ test('Tauri app has a mobile library entry point and is not main.rs-only', async
 });
 
 test('inference is embedded in the Tauri process, with no llama-server executable or localhost HTTP bridge', () => {
-  assert.match(cargo, /tauri-plugin-llama-crab\s*=\s*["=0-9.]+/);
+  assert.ok(cargo.includes('vendor/tauri-plugin-llama-crab'));
   assert.match(rust, /\.plugin\(tauri_plugin_llama_crab::init\(\)\)/);
   assert.match(capability, /llama-crab:default/);
   assert.match(frontend, /createEmbeddedRuntime/);
@@ -31,6 +31,7 @@ test('inference is embedded in the Tauri process, with no llama-server executabl
   assert.ok(rust.includes('fn resolve_model_path('));
   assert.ok(rust.includes('path.starts_with(&root)'));
   assert.ok(cargo.includes('features = ["vulkan"]'));
+  assert.ok(cargo.includes('features = ["metal"]'));
   assert.ok(rust.includes('Embedded llama.cpp Vulkan backend is compiled'));
   assert.doesNotMatch(rust, /async fn native_chat|async fn start_runtime|fn stop_runtime|fn cancel_native_chat/);
   assert.doesNotMatch(frontend, /invoke\(['"](?:start_runtime|stop_runtime|native_chat|cancel_native_chat)['"]/);
