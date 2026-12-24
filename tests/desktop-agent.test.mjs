@@ -273,7 +273,7 @@ test('GPU loading uses the embedded Vulkan or Metal backend and retries with CPU
   assert.match(frontend, /function getGpuOffloadDecision\(\)/);
   assert.match(frontend, /nGpuLayers:gpuDecision\.gpuLayers/);
   assert.match(frontend, /embeddedRuntime\.load\(modelArgs\)/);
-  assert.match(frontend, /embeddedRuntime\.load\(\.\.\.modelArgs,nGpuLayers:0\)/);
+  assert.match(frontend, /embeddedRuntime\.load\(\{\.\.\.modelArgs,nGpuLayers:0\}\)/);
   assert.match(frontend, /Embedded GPU allocation failed\. Retrying the same model with CPU inference/);
   assert.doesNotMatch(frontend, /isGpuRuntimeStartupError/);
 });
