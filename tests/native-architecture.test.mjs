@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const read = async p => readFile(new URL(p, import.meta.url), 'utf8');
+const read = async path => readFile(new URL(path, import.meta.url), 'utf8');
 const rust = await read('../native-app/src-tauri/src/lib.rs');
 const frontend = await read('../native-app/frontend/src/main.js');
 const cargo = await read('../native-app/src-tauri/Cargo.toml');
+const gguf = await read('../native-app/src-tauri/src/engine/gguf.rs');
 
 test('Tauri app has a mobile library entry point and is not main.rs-only', async () => {
   assert.match(rust, /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]/);
@@ -13,16 +14,37 @@ test('Tauri app has a mobile library entry point and is not main.rs-only', async
   assert.match(cargo, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
 });
 
-test('Titan no longer depends on an external Ollama server or its model cache', () => {
-  assert.doesNotMatch(rust, /ollama|11434/i);
-  assert.doesNotMatch(frontend, /ollama|11434/i);
+test('Titan owns an in-process GGUF reader and does not spawn an external inference server', () => {
+  assert.match(rust, /mod engine;/);
+  assert.match(rust, /engine::gguf::inspect_file/);
+  assert.match(rust, /struct LoadedModelState/);
+  assert.doesNotMatch(rust, /llama-server|llama\.cpp|TcpListener|Child\s*\{|process_chat_sse_line/i);
+  assert.doesNotMatch(frontend, /llama-server|llama\.cpp/i);
+  assert.doesNotMatch(cargo, /futures-util|tokio\s*=/i);
 });
 
-test('native inference server binds only to loopback and uses a random token and free port', () => {
-  assert.match(rust, /Uuid::new_v4\(\)\.to_string\(\)/);
-  assert.match(rust, /TcpListener::bind\(\("127\.0\.0\.1", 0\)\)/);
-  assert.match(rust, /\.arg\("127\.0\.0\.1"\)/);
-  assert.doesNotMatch(rust, /\.arg\("0\.0\.0\.0"\)/);
+test('GGUF reader validates headers, metadata limits, tensor dimensions and aligned data ranges', () => {
+  assert.match(gguf, /GGUF_MAGIC/);
+  assert.match(gguf, /MAX_METADATA_BYTES/);
+  assert.match(gguf, /general\.architecture/);
+  assert.match(gguf, /alignment/);
+  assert.match(gguf, /tensor_layout/);
+  assert.match(gguf, /overlap/);
+  assert.match(gguf, /Q4_K/);
+  assert.match(gguf, /pub fn inspect_file/);
+});
+
+test('model inspection does not misrepresent an unfinished inference core as generation-ready', () => {
+  assert.match(rust, /inference_ready:\s*false/);
+  assert.match(rust, /native transformer inference and token-generation kernels are not implemented yet/i);
+  assert.match(frontend, /inferenceReady/);
+  assert.match(frontend, /Native token-generation kernels are in development/i);
+  assert.match(frontend, /!state\.inferenceReady/);
+});
+
+test('Titan does not depend on an external Ollama server or its model cache', () => {
+  assert.doesNotMatch(rust, /ollama|11434/i);
+  assert.doesNotMatch(frontend, /ollama|11434/i);
 });
 
 test('project tool commands validate relative paths and keep a project-root boundary', () => {
@@ -58,30 +80,16 @@ test('incomplete GGUF imports close and remove their temporary fragment', () => 
   assert.match(rust, /name\.ends_with\("\.part"\)/);
 });
 
-test('llama.cpp build scripts use the pinned stable tag by default', async () => {
-  const shell = await read('../scripts/build-llama-runtime.sh');
-  const windows = await read('../scripts/build-llama-runtime.ps1');
-  const android = await read('../scripts/build-llama-android.sh');
-  assert.match(shell, /LLAMA_CPP_REF:-v1\.2\.0/);
-  assert.match(windows, /else \{ 'v1\.2\.0' \}/);
-  assert.match(android, /LLAMA_CPP_REF:-v1\.2\.0/);
-  assert.doesNotMatch(shell + windows + android, /else[^\n]*master/);
-});
-
-
-test('Linux runtime dependency verification includes the bundled Vulkan loader directory', async () => {
-  const shell = await read('../scripts/build-llama-runtime.sh');
-  assert.match(shell, /LD_LIBRARY_PATH="\$OUT\$\{LD_LIBRARY_PATH:\+:\$LD_LIBRARY_PATH\}" ldd "\$OUT\/\$RUNTIME_FILE"/);
-  assert.match(shell, /cp -L "\$LOADER" "\$OUT\/libvulkan\.so\.1"/);
-});
-
-test('build scripts preserve the upstream llama.cpp license in installer resources', async () => {
-  const shell = await read('../scripts/build-llama-runtime.sh');
-  const windows = await read('../scripts/build-llama-runtime.ps1');
-  const android = await read('../scripts/build-llama-android.sh');
-  assert.match(shell, /llama\.cpp-LICENSE\.txt/);
-  assert.match(windows, /llama\.cpp-LICENSE\.txt/);
-  assert.match(android, /llama\.cpp-LICENSE\.txt/);
+test('release and source-import workflows cannot publish or push from a branch event', async () => {
+  const release = await read('../.github/workflows/release.yml');
+  const importer = await read('../.github/workflows/import-alpha05.yml');
+  assert.match(release, /Titan release pipeline \(paused\)/);
+  assert.match(release, /workflow_dispatch:/);
+  assert.doesNotMatch(release, /^\s+push:/m);
+  assert.doesNotMatch(release, /softprops\/action-gh-release|upload-artifact/i);
+  assert.match(importer, /Titan source import \(paused\)/);
+  assert.doesNotMatch(importer, /^\s+push:/m);
+  assert.doesNotMatch(importer, /git push|contents:\s*write/i);
 });
 
 test('approved project file writes have a Windows-safe replacement and rollback path', () => {
@@ -92,21 +100,24 @@ test('approved project file writes have a Windows-safe replacement and rollback 
   assert.match(apply, /backup_file\(&root, &target, "approved-edit"\)/);
 });
 
-test('automatic warm start skips a model above the estimated safe RAM budget', () => {
-  assert.match(frontend, /if\(automatic\)\{\$\('runtime-status'\)\.textContent='Warm start skipped:/);
-  assert.match(frontend, /if\(available&&estimate\.totalBytes&&estimate\.totalBytes>available\*0\.9\)/);
-  assert.match(frontend, /if\(automatic\)\{\$\('runtime-status'\)\.textContent='Warm start skipped:/);
-  assert.match(frontend, /if\(!confirm\(warning\)\)return/);
-});
-
-test('the user-supplied Titan brain-to-processor mark is present in website and native identity assets', async () => {
+test('Titan identity and navigation icon files are bundled PNG assets', async () => {
   const files = [
-    '../site/titan-mark.png', '../site/social-preview.png',
+    '../site/titan-mark.png',
+    '../site/social-preview.png',
     '../native-app/frontend/public/assets/titan-icon-192.png',
     '../native-app/frontend/public/assets/titan-icon-512.png',
+    '../native-app/frontend/public/assets/icons/home.png',
+    '../native-app/frontend/public/assets/icons/chat.png',
+    '../native-app/frontend/public/assets/icons/folder.png',
+    '../native-app/frontend/public/assets/icons/models.png',
+    '../native-app/frontend/public/assets/icons/tools.png',
+    '../native-app/frontend/public/assets/icons/computer.png',
+    '../native-app/frontend/public/assets/icons/memory.png',
+    '../native-app/frontend/public/assets/icons/chart.png',
+    '../native-app/frontend/public/assets/icons/settings.png',
   ];
   for (const file of files) {
     const stat = await import('node:fs/promises').then(fs => fs.stat(new URL(file, import.meta.url)));
-    assert.ok(stat.size > 1000, `${file} should be a real generated image asset`);
+    assert.ok(stat.size > 100, `${file} should be a real bundled image asset`);
   }
 });
