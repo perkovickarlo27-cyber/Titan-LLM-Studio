@@ -852,7 +852,9 @@ fn get_hardware_profile() -> Result<HardwareProfile, String> {
     let physical_cpu_cores = system.physical_core_count();
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
-    // Hardware inventory is independent of inference. Finding a GPU does not imply that Titan can execute model kernels.\n    let gpu_devices = detect_gpu_devices();\n    Ok(HardwareProfile {
+    // Hardware inventory is independent of inference. Finding a GPU does not imply that Titan can execute model kernels.
+    let gpu_devices = detect_gpu_devices();
+    Ok(HardwareProfile {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpu_name,
