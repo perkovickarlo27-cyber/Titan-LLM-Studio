@@ -815,7 +815,7 @@ async function refreshComputerBrowser(){
 }
 async function startComputerBrowser(){
   const readiness=getComputerUseReadiness(state.preferences,state.computerUseCapabilities);
-  if(!readiness.browserReady){toast('Enable Computer Use and Browser scope in Settings first.');return;}
+  if(!readiness.browserReady){toast('Enable Computer Use and Browser scope in the Computer Use workspace first.');return;}
   if(!confirm('Start Titan’s isolated browser? It uses a fresh profile without your normal browser cookies, extensions or signed-in sessions. Downloads go to Downloads/Titan LLM Studio Browser.'))return;
   try{
     const result=await invoke('browser_start');
@@ -1772,7 +1772,7 @@ async function stageAndReviewProjectWrite(path,content,createOnly=false){
 async function executeBrowserTool(name,args){
   const readiness=getComputerUseReadiness(state.preferences,state.computerUseCapabilities);
   if(!state.preferences.computerUse.allowWhenAvailable||!state.preferences.computerUse.browserScope||!readiness.browserAvailable){
-    throw new Error('Browser Use is blocked. Enable the Computer Use master permission and Browser scope in Settings first.');
+    throw new Error('Browser Use is blocked. Enable the Computer Use master permission and Browser scope in the Computer Use workspace first.');
   }
   if(state.computerUsePlanDeclined)return {status:'cancelled',message:'The user declined the Computer Use plan.'};
   if(!state.computerUsePlanApproved){
@@ -1808,7 +1808,7 @@ async function executeBrowserTool(name,args){
     case 'browser_navigate':{
       const checked=validateBrowserNavigationUrl(args.url);
       if(!checked.ok)throw new Error(checked.reason);
-      if(!isBrowserHostAllowed(checked.url,state.preferences.computerUse.allowedDomains))throw new Error('This browser destination is not on the configured domain allowlist. Add the domain in Settings → Computer Use.');
+      if(!isBrowserHostAllowed(checked.url,state.preferences.computerUse.allowedDomains))throw new Error('This browser destination is not on the configured domain allowlist. Add the domain in the Computer Use workspace permissions.');
       result=await invoke('browser_navigate',{url:checked.url});
       if(result.url&&!isBrowserHostAllowed(result.url,state.preferences.computerUse.allowedDomains)){
         await invoke('browser_stop');
