@@ -29,6 +29,8 @@ test('embedded runtime loads the selected GGUF directly through Tauri plugin IPC
   assert.equal(calls[0].args.payload.path, 'C:\\Titan\\models\\qwen.gguf');
   assert.equal(calls[0].args.payload.nCtx, 8192);
   assert.equal(calls[0].args.payload.nThreads, 6);
+  assert.equal(calls[0].args.payload.nThreadsBatch, 6);
+  assert.equal(calls[0].args.payload.nGpuLayers, 0);
   assert.equal(runtime.activeModel, 'titan-local');
   assert.match(result.backend, /embedded engine/);
 });
@@ -73,6 +75,8 @@ test('streamed text and fragmented function calls are reassembled into the agent
   assert.equal(result.choices[0].message.tool_calls[0].function.name, 'project_read_file');
   assert.equal(result.choices[0].message.tool_calls[0].function.arguments, '{"path":"README.md"}');
   assert.equal(result.usage.total_tokens, 29);
+  assert.ok(calls.some(call => call.command.endsWith('|stream_chat_completion') && call.args.payload.max_tokens === 512));
+  assert.ok(calls.some(call => call.command.endsWith('|stream_chat_completion') && call.args.payload.tool_choice === 'auto'));
 });
 
 test('aborting a generation sends the plugin cancellation request ID', async () => {
