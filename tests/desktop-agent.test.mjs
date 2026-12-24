@@ -390,3 +390,10 @@ test('GPU full offload is selected through a VRAM safety estimator, never a UI m
   assert.match(frontend, /updateGpuBackendNote\(\)/);
   assert.doesNotMatch(frontend, /return \(available\?999:0\)/);
 });
+
+
+test('startup never binds the removed Settings theme control and uses the top-bar theme toggle', () => {
+  assert.doesNotMatch(frontend, /id="settings-theme-toggle"/);
+  assert.doesNotMatch(frontend, /\$\(['"]settings-theme-toggle['"]\)\.addEventListener/);
+  assert.match(frontend, /\$\('theme-toggle'\)\.addEventListener\('click',toggleTheme\)/);
+});
