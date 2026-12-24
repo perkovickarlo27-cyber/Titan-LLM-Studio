@@ -1,0 +1,58 @@
+name: Titan preview verification (no publishing)
+
+on:
+  push:
+    branches:
+      - preview/titan-server-engine-desktop-2026-12-24
+  pull_request:
+    branches:
+      - preview/titan-server-engine-desktop-2026-12-24
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: titan-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-frontend:
+    name: Source tests and desktop frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run project syntax checks and regression tests
+        run: npm run check
+      - name: Install native frontend dependencies
+        working-directory: native-app
+        run: npm install --no-audit --no-fund
+      - name: Build native desktop frontend
+        working-directory: native-app
+        run: npm run build
+
+  native-engine:
+    name: Titan Engine Rust checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file libxdo-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify Rust formatting
+        run: cargo fmt --all -- --check
+        working-directory: native-app/src-tauri
+      - name: Check native application
+        run: cargo check
+        working-directory: native-app/src-tauri
+      - name: Run native unit tests including GGUF parser fixtures
+        run: cargo test --lib
+        working-directory: native-app/src-tauri
