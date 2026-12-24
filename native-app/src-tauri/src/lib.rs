@@ -168,6 +168,7 @@ struct RuntimeInfo {
     inference_ready: bool,
     architecture: Option<String>,
     tensor_count: u64,
+    inspection: engine::GgufInspection,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
