@@ -1,0 +1,89 @@
+name: Titan Alpha.9 — Publish Existing PR #10 Artifacts
+on:
+  push:
+    branches:
+      - publish/alpha9-from-pr10-artifacts
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish-existing-artifacts:
+    name: Publish verified PR #10 artifacts (no rebuild)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out merged Alpha.9 source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download the already successful PR #10 build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ github.repository }}
+          run-id: 51559503293
+          pattern: titan-studio-*
+          path: release-assets
+          merge-multiple: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify all seven platform installers and their SHA-256 sidecars
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find release-assets -type f -not -name '*.sha256' -print)
+          test "${#files[@]}" -ge 9 || { echo "Expected Windows x3, Linux AppImage+DEB x4 and macOS x2; found ${#files[@]} primary files."; find release-assets -type f -print; exit 1; }
+          required=(
+            '_x86-setup\.exe$'
+            '_x64-setup\.exe$'
+            '_arm64-setup\.exe$'
+            '_(amd64|x86_64)\.AppImage$'
+            '_(arm64|aarch64)\.AppImage$'
+            '_(amd64|x86_64)\.deb$'
+            '_(arm64|aarch64)\.deb$'
+            '_x64\.dmg$'
+            '_(arm64|aarch64)\.dmg$'
+          )
+          for pattern in "${required[@]}"; do
+            found=0
+            while IFS= read -r file; do
+              if [[ "${file##*/}" =~ $pattern ]]; then found=1; break; fi
+            done < <(printf '%s\n' "${files[@]}")
+            if [[ "$found" -ne 1 ]]; then echo "Missing installer pattern: $pattern"; find release-assets -type f -print; exit 1; fi
+          done
+          for file in "${files[@]}"; do
+            [[ -s "$file" ]] || { echo "Empty installer: $file"; exit 1; }
+            sidecar="$file.sha256"
+            [[ -s "$sidecar" ]] || { echo "Missing SHA-256 sidecar: $sidecar"; exit 1; }
+            expected="$(awk 'NR==1 {print tolower($1)}' "$sidecar")"
+            actual="$(sha256sum "$file" | awk '{print tolower($1)}')"
+            [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || { echo "Malformed SHA-256 sidecar: $sidecar"; exit 1; }
+            [[ "$expected" == "$actual" ]] || { echo "Checksum mismatch: $file"; exit 1; }
+          done
+          echo "Verified ${#files[@]} primary installers from successful PR #10 run 51559503293."
+          find release-assets -type f -printf '%P %s bytes\n' | sort
+      - name: Create Alpha.9 GitHub Release from existing artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0-alpha.9
+          target_commitish: 7b5f7dc7bef475d1d4ec45cadfb1a776013cc4a4
+          name: Titan LLM Studio v3.0.0-alpha.9
+          files: release-assets/**/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sync checksum-verified website download manifest on main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: v3.0.0-alpha.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          node scripts/sync-release-manifest.mjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/release-manifest.json
+          git commit -m "Publish Titan LLM Studio Alpha.9 downloads"
+          git push origin main
