@@ -10,6 +10,7 @@ import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPrefere
 import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
 import './style.css';
 import './design-system.css';
+import './brand-refresh.css';
 
 const $ = (id) => document.getElementById(id);
 const embeddedRuntime = createEmbeddedRuntime({ invoke, Channel });
@@ -1157,7 +1158,7 @@ async function loadModel(automatic=false){
     const modelPath=await invoke('resolve_model_path',{fileName:state.selectedModel});
     $('runtime-status').textContent='Loading GGUF weights directly into the Titan process…';
     const startedAt=performance.now();
-    const result=await embeddedRuntime.load({
+    const modelArgs={
       model:'titan-local',
       path:modelPath,
       nCtx:Math.max(2048,Math.min(131072,context)),
@@ -1166,9 +1167,23 @@ async function loadModel(automatic=false){
       nBatch:512,
       nUbatch:128,
       offloadKqv:true
-    });
+    };
+    let result;
+    let effectiveGpuDecision=gpuDecision;
+    try{
+      result=await embeddedRuntime.load(modelArgs);
+    }catch(gpuError){
+      const autoSelected=$('gpu-offload')?.value==='auto';
+      if(gpuDecision.mode!=='gpu'||!autoSelected)throw gpuError;
+      $('runtime-status').textContent='Embedded GPU allocation failed. Retrying the same model with CPU inference…';
+      effectiveGpuDecision={
+        mode:'cpu',
+        gpuLayers:0,
+        message:`Vulkan/Metal allocation failed (${String(gpuError.message||gpuError)}). Titan loaded the model with CPU fallback.`
+      };
+      result=await embeddedRuntime.load({...modelArgs,nGpuLayers:0});
+    }
     result.startupMs=Math.max(result.startupMs,Math.round(performance.now()-startedAt));
-    const effectiveGpuDecision=gpuDecision;
     state.gpuLayers=effectiveGpuDecision.gpuLayers;
     state.loaded=true;
     renderSettingsRuntimeSummary();
