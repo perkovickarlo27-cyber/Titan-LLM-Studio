@@ -85,10 +85,10 @@ function renderShell(){
     </div>
   </aside>
   <main class="main"><header class="topbar"><div><span class="crumb">TITAN /</span><b id="page-title">Home</b></div><div class="top-actions"><span class="hardware-chip" id="hardware-chip">Scanning hardware…</span><span class="top-model-chip" id="top-model-chip">No model loaded</span><span class="local-badge"><i></i> LOCAL</span><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme">Dark mode</button></div></header><section class="view active" id="view-home">
-    <div class="page-heading dashboard-heading"><span class="eyebrow">TITAN LOCAL AI STUDIO</span><h1>Good to see you.</h1><p>Your models, projects, hardware and agent tools — all running from this computer.</p></div>
+    <div class="page-heading dashboard-heading"><span class="eyebrow">TITAN LOCAL AI STUDIO</span><h1>Good to see you.</h1><p>Your model files, workspace, hardware and local tools stay on this computer.</p></div>
     <div class="dashboard-grid">
       <article class="dashboard-card dashboard-primary">
-        <span class="eyebrow">LOCAL AGENT</span><h2>Make something real.</h2><p>Let Titan inspect a project, plan changes, use approved native tools and verify the work.</p>
+        <span class="eyebrow">TITAN ENGINE PREVIEW</span><h2>Built around your device.</h2><p>Discover GGUF models, inspect their metadata and organize your local workspace. Native AI generation is in development.</p>
         <div class="dashboard-actions"><button class="button primary" type="button" data-dashboard-action="chat">Open Agent Chat</button><button class="button secondary" type="button" data-dashboard-action="project">Open a project</button></div>
       </article>
       <article class="dashboard-card dashboard-models">
@@ -102,7 +102,7 @@ function renderShell(){
         <div class="dashboard-stats">
           <div><span>CPU</span><b id="dashboard-cpu">Detecting…</b></div>
           <div><span>Memory</span><b id="dashboard-memory">Detecting…</b></div>
-          <div><span>GPU inference</span><b id="dashboard-gpu">Checking…</b></div>
+          <div><span>Graphics devices</span><b id="dashboard-gpu">Checking…</b></div>
           <div><span>Local runtime</span><b id="dashboard-runtime">Stopped</b></div>
         </div>
         <button class="button secondary" type="button" data-dashboard-action="settings">Hardware details</button>
@@ -116,7 +116,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Make ideas work.<br><em>Locally.</em></h2><p>Build software, inspect real project files, reason through changes and run approved tools — with your models staying on your device.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><img class="icon-png" src="/assets/icons/folder.png" alt="" aria-hidden="true" loading="eager"><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><img class="icon-png" src="/assets/icons/tools.png" alt="" aria-hidden="true" loading="eager"><span>Tools</span><span class="tool-count">30</span></button><button class="mini-tool computer-use-quick" id="computer-use-quick" type="button" aria-pressed="false" aria-label="Enable Computer Use" title="Turn isolated Browser Use on or off"><img class="icon-png" src="/assets/icons/computer.png" alt="" aria-hidden="true" loading="eager"><span data-cu-label>Computer Use OFF</span><i class="cu-state-dot" aria-hidden="true"></i></button><label class="effort-control" for="agent-effort" title="Choose the amount of work and number of local model passes."><span>Effort</span><select id="agent-effort" aria-label="Agent effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option></select></label><label class="effort-control mode-control" for="agent-mode" title="Choose Standard or the dedicated UltraCode coding-agent workflow."><span>Mode</span><select id="agent-mode" aria-label="Agent mode"><option value="normal">STANDARD</option><option value="ultra-code">ULTRACODE</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><span class="send-arrow" aria-hidden="true">↗</span></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><img class="icon-png" src="/assets/icons/stop.png" alt="" aria-hidden="true" loading="eager"></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">TITAN ENGINE PREVIEW</span><h1>Private by design.</h1><p id="chat-subtitle">Titan can inspect local GGUF files. Native text generation and agent execution are still in development.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your workspace.<br><em>Your machine.</em></h2><p>Browse public models, validate GGUF metadata, open project files and review available local tools. Native text generation is not active in this preview.</p><div class="suggestions"><button type="button" data-dashboard-action="models">Browse models</button><button type="button" data-dashboard-action="project">Open project files</button><button type="button" data-dashboard-action="tools">Explore agent tools</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><img class="icon-png" src="/assets/icons/folder.png" alt="" aria-hidden="true" loading="eager"><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><img class="icon-png" src="/assets/icons/tools.png" alt="" aria-hidden="true" loading="eager"><span>Tools</span><span class="tool-count">30</span></button><button class="mini-tool computer-use-quick" id="computer-use-quick" type="button" aria-pressed="false" aria-label="Enable Computer Use" title="Turn isolated Browser Use on or off"><img class="icon-png" src="/assets/icons/computer.png" alt="" aria-hidden="true" loading="eager"><span data-cu-label>Computer Use OFF</span><i class="cu-state-dot" aria-hidden="true"></i></button><label class="effort-control" for="agent-effort" title="Choose the amount of work and number of local model passes."><span>Effort</span><select id="agent-effort" aria-label="Agent effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option></select></label><label class="effort-control mode-control" for="agent-mode" title="Choose Standard or the dedicated UltraCode coding-agent workflow."><span>Mode</span><select id="agent-mode" aria-label="Agent mode"><option value="normal">STANDARD</option><option value="ultra-code">ULTRACODE</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><span class="send-arrow" aria-hidden="true">↗</span></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><img class="icon-png" src="/assets/icons/stop.png" alt="" aria-hidden="true" loading="eager"></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -251,7 +251,7 @@ function renderShell(){
     <div class="page-heading"><span class="eyebrow">MEASURED ON THIS DEVICE</span><h1>Benchmarks.</h1><p>Benchmark controls will activate only when Titan's own transformer kernels can generate tokens. The current build does not display simulated latency or throughput.</p></div>
     <div class="panel benchmark-panel">
       <div class="benchmark-head"><div><h2>Native inference test</h2><p>Unavailable until Titan's token-generation kernels are implemented and validated.</p></div><button class="button primary" id="run-benchmark" type="button" disabled>Benchmark unavailable</button></div>
-      <div id="benchmark-status" class="runtime-status">No benchmark has been run in this session.</div>
+      <div id="benchmark-status" class="runtime-status">Benchmarks are paused until native token generation is ready. No placeholder speed figures are shown.</div>
       <div class="benchmark-results" id="benchmark-results"></div>
     </div>
   </section>
@@ -437,7 +437,7 @@ function setModelDiscoveryStatus(message,error=false){
 }
 function fitLabel(file){
   const available=Number(state.hardware?.availableMemoryBytes)||null;
-  const result=classifyModelFit(file.sizeBytes,available,Number($('ctx-size')?.value||8192));
+  const result=classifyModelFit(file.sizeBytes,available,state.context);
   return ({'likely-fit':'Likely to fit · estimate','may-fit-with-limits':'Tight memory budget · estimate','likely-too-large':'Likely too large · estimate','unknown':'Compatibility unknown'})[result];
 }
 function formatCount(value){
@@ -967,7 +967,7 @@ async function loadHardware(){
       $('open-project').disabled=true;
       $('open-project-quick').textContent='＋ New Titan project';
     }
-    updateGpuBackendNote();
+    updateEngineStatusNote();
     renderDashboard();
   }catch(error){
     $('hardware-chip').textContent='Hardware scan unavailable';
@@ -975,7 +975,7 @@ async function loadHardware(){
     toast(String(error));
   }
 }
-async function refreshModels(){state.models=await invoke('list_models');renderModels();renderDashboard();updateGpuBackendNote();}
+async function refreshModels(){state.models=await invoke('list_models');renderModels();renderDashboard();updateEngineStatusNote();}
 function renderModels(){
   const list=$('model-list');
   if(!list)return;
@@ -993,7 +993,7 @@ function renderModels(){
   list.querySelectorAll('[data-model]').forEach(button=>button.addEventListener('click',()=>{
     state.selectedModel=button.dataset.model;
     renderModels();
-    updateGpuBackendNote();
+    updateEngineStatusNote();
   }));
   list.querySelectorAll('[data-delete-model]').forEach(button=>button.addEventListener('click',async()=>{
     const filename=button.dataset.deleteModel;
@@ -1033,7 +1033,7 @@ async function importModel(){
     if(!String(e).toLowerCase().includes('cancel'))toast(String(e));
   }finally{if(handle){try{await handle.close();}catch{}}$('runtime-status').textContent=state.loaded?'GGUF indexed · token generation pending':'No model inspected.';}
 }
-function updateGpuBackendNote(){
+function updateEngineStatusNote(){
   const note=$('runtime-backend-note');
   if(note)note.textContent='In-process Titan GGUF inspection is ready. CPU and GPU transformer kernels are still in development; no external model server is launched.';
 }
