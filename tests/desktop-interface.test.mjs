@@ -19,7 +19,7 @@ test('Computer Use exposes a real consent-gated browser adapter while Desktop an
   assert.match(frontend, /id="computer-status-title"/);
   assert.match(frontend, /Start isolated browser[\s\S]*?disabled/);
   assert.match(frontend, /Desktop adapter unavailable[\s\S]*?disabled/);
-  assert.match(frontend, /computerUseCapabilities: \{ browserAdapter: false, desktopAdapter: false \}/);
+  assert.match(frontend, /computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }/);
   assert.match(frontend, /getComputerUseReadiness\(state\.preferences,state\.computerUseCapabilities\)/);
 });
 
