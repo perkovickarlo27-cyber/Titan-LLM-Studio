@@ -240,13 +240,17 @@ function renderShell(){
 <section class="view" id="view-tools">
     <div class="page-heading"><span class="eyebrow">PERMISSIONED LOCAL ACTIONS</span><h1>Agent tools.</h1><p>These are real local tools, not demo buttons. Agent-driven execution stays paused until Titan Engine can generate responses; permissions and file-change approvals remain enforced.</p></div>
     <div class="tool-catalog" id="tool-catalog">
-      <article class="tool-row"><div><b>Project tree & file reading</b><p>List folders, inspect text and search symbols in the selected workspace.</p></div><span class="tool-state">AVAILABLE</span></article>
-      <article class="tool-row"><div><b>Create, edit, rename and archive files</b><p>Review proposed contents side by side, approve the exact hash-bound change and retain backups.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
-      <article class="tool-row"><div><b>Local hardware inventory</b><p>Read CPU, memory, GPU names, VRAM and driver information. Detection does not imply that inference kernels are active.</p></div><span class="tool-state">AVAILABLE</span></article>
-      <article class="tool-row"><div><b>Hugging Face model discovery</b><p>Search public GGUF repositories and inspect their real model files without an API key.</p></div><span class="tool-state">PUBLIC HUB</span></article>
-      <article class="tool-row"><div><b>Local memory</b><p>Save and retrieve facts in Titan's local application profile.</p></div><span class="tool-state">AVAILABLE</span></article>
-      <article class="tool-row"><div><b>Fixed project checks</b><p>Run only approved Node tests, Cargo check or Cargo tests in the selected project. No arbitrary shell command is exposed.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
-      <article class="tool-row"><div><b>Isolated browser automation</b><p>Inspect and operate an isolated Chromium or Edge profile with domain allowlists and confirmation for high-impact actions. Full desktop mouse and keyboard control is not implemented.</p></div><span class="tool-state">CONSENT-GATED</span></article>
+      <article class="tool-row"><div><b>Workspace tree & file search</b><p>List folders, read text files, search source symbols and inspect the currently selected project.</p></div><span class="tool-state">LOCAL TOOL</span></article>
+      <article class="tool-row"><div><b>Staged file editing</b><p>Prepare a proposed change, show the exact diff, bind approval to a content hash and keep a recoverable backup.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
+      <article class="tool-row"><div><b>File and folder operations</b><p>Create folders, rename or delete selected project files, list backups and restore earlier versions.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
+      <article class="tool-row"><div><b>Project verification</b><p>Run only the approved project task presets such as Node tests, Cargo checks or Cargo tests. No unrestricted shell is exposed.</p></div><span class="tool-state">APPROVAL REQUIRED</span></article>
+      <article class="tool-row"><div><b>Hardware inventory</b><p>Read processor model, logical and physical cores, memory, graphics devices, VRAM and driver information.</p></div><span class="tool-state">LOCAL TOOL</span></article>
+      <article class="tool-row"><div><b>Local model folders</b><p>Scan chosen model folders, discover local GGUF files, import models into Titan storage and remove local copies.</p></div><span class="tool-state">LOCAL TOOL</span></article>
+      <article class="tool-row"><div><b>Hugging Face discovery</b><p>Search public GGUF repositories, inspect model cards and list actual model files without requiring an API key.</p></div><span class="tool-state">PUBLIC CATALOG</span></article>
+      <article class="tool-row"><div><b>Download manager</b><p>Track transfer progress and speed, pause, resume or cancel downloads, and verify model integrity with SHA-256.</p></div><span class="tool-state">LOCAL TOOL</span></article>
+      <article class="tool-row"><div><b>Titan Memory</b><p>Save and retrieve local project preferences and notes from Titan's application profile.</p></div><span class="tool-state">LOCAL TOOL</span></article>
+      <article class="tool-row"><div><b>Isolated browser automation</b><p>Observe pages, navigate, click, fill fields and manage tabs in a separate Chromium or Edge profile with permission checks. This is not full Windows desktop control.</p></div><span class="tool-state">CONSENT-GATED</span></article>
+      <article class="tool-row"><div><b>Native token generation</b><p>Transformer, attention, KV cache, tokenizer execution and sampling are not available yet. The agent will not run fake or remote inference.</p></div><span class="tool-state">IN DEVELOPMENT</span></article>
     </div>
   </section>
   <section class="view" id="view-benchmarks">
