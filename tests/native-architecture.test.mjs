@@ -13,6 +13,11 @@ test('Tauri app has a mobile library entry point and is not main.rs-only', async
   assert.match(cargo, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
 });
 
+test('Titan no longer depends on an external Ollama server or its model cache', () => {
+  assert.doesNotMatch(rust, /ollama|11434/i);
+  assert.doesNotMatch(frontend, /ollama|11434/i);
+});
+
 test('native inference server binds only to loopback and uses a random token and free port', () => {
   assert.match(rust, /Uuid::new_v4\(\)\.to_string\(\)/);
   assert.match(rust, /TcpListener::bind\(\("127\.0\.0\.1", 0\)\)/);
