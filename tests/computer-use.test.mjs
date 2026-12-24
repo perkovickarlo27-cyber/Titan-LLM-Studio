@@ -22,6 +22,8 @@ test('browser domain allowlist accepts exact hosts and subdomains, and rejects u
   assert.equal(isBrowserHostAllowed('https://www.blender.org/download', 'blender.org,github.com'), true);
   assert.equal(isBrowserHostAllowed('https://blender.org', 'blender.org'), true);
   assert.equal(isBrowserHostAllowed('https://notblender.org', 'blender.org'), false);
+  assert.equal(isBrowserHostAllowed('https://app.blender.org', '*.blender.org'), true);
+  assert.equal(isBrowserHostAllowed('https://blender.org', '*.blender.org'), false);
   assert.equal(isBrowserHostAllowed('https://example.com', 'blender.org,github.com'), false);
   assert.equal(isBrowserHostAllowed('https://example.com', '*'), true);
   assert.equal(isBrowserHostAllowed('file:///C:/Windows/win.ini', '*'), false);
