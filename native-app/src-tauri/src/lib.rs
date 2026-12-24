@@ -2229,12 +2229,8 @@ fn start_runtime(
     app: AppHandle,
     state: State<'_, AppState>,
     model_file: String,
-    context_size: u32,
-    gpu_layers: u32,
-    threads: u32,
 ) -> Result<RuntimeInfo, String> {
     let started = Instant::now();
-    let _ = (context_size, gpu_layers, threads);
     let model_name = Path::new(&model_file).file_name()
         .ok_or("Invalid model filename")?.to_string_lossy().to_string();
     if model_name != model_file || !model_name.to_lowercase().ends_with(".gguf") {
@@ -2282,13 +2278,14 @@ fn get_loaded_model_inspection(state: State<'_, AppState>) -> Result<Option<engi
 
 #[tauri::command]
 fn native_chat(
-    _app: AppHandle,
+    app: AppHandle,
     state: State<'_, AppState>,
-    _messages: Vec<Value>,
-    _tools: Vec<Value>,
-    _max_tokens: u32,
-    _generation_id: Option<String>,
+    messages: Vec<Value>,
+    tools: Vec<Value>,
+    max_tokens: u32,
+    generation_id: Option<String>,
 ) -> Result<Value, String> {
+    let _ = (app, messages, tools, max_tokens, generation_id);
     let lock = state.runtime.lock().map_err(|_| "Titan Engine state lock failed".to_string())?;
     let model = lock.as_ref().ok_or("Load and inspect a local GGUF model first.")?;
     Err(format!(
@@ -2298,7 +2295,8 @@ fn native_chat(
 }
 
 #[tauri::command]
-fn cancel_native_chat(_generation_id: String) -> bool {
+fn cancel_native_chat(generation_id: String) -> bool {
+    let _ = generation_id;
     false
 }
 
@@ -2338,7 +2336,7 @@ pub fn run() {
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
             project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder, project_run_task,
-            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, native_chat, cancel_native_chat
+            list_models, hf_search_models, hf_model_files, hf_model_card, download_hf_model_file, list_hf_downloads, pause_hf_download, resume_hf_download, cancel_hf_download, delete_local_model, begin_model_import, append_model_import_chunk, finish_model_import, abort_model_import, start_runtime, stop_runtime, get_loaded_model_inspection, native_chat, cancel_native_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Titan LLM Studio");
