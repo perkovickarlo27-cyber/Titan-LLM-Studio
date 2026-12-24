@@ -94,48 +94,34 @@ test('Hugging Face downloads require a real file size, verify disk headroom and 
   assert.match(frontend, /cannot be downloaded safely/);
 });
 
-test('hardware inventory distinguishes detected GPUs from actual inference support', () => {
+test('hardware inventory reports physical devices without inventing GPU inference support', () => {
   assert.match(rust, /fn detect_gpu_devices/);
   assert.match(rust, /physical_cpu_cores/);
   assert.match(rust, /logical_cpu_threads/);
   assert.match(rust, /used_memory_bytes/);
-  assert.match(rust, /gpu_backend_status/);
-  assert.match(rust, /inference_supported: false/);
-  assert.match(rust, /fn runtime_binary_named/);
-  assert.match(rust, /fn gpu_runtime_binary/);
-  assert.match(rust, /fn list_runtime_devices/);
-  assert.match(rust, /fn runtime_matches_gpu/);
-  assert.match(rust, /if requested_gpu_layers > 0/);
-  assert.match(frontend, /id="gpu-offload"/);
-  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
-  assert.match(frontend, /chooseGpuOffload/);
-  assert.match(frontend, /gpuBackendStatus/);
-  assert.match(frontend, /gpuLayers:/);
-  assert.match(frontend, /supportedGpus/);
+  assert.doesNotMatch(rust, /gpu_backend_status|inference_supported|gpu_runtime_binary|runtime_matches_gpu|list_runtime_devices/);
+  assert.match(frontend, /const graphicsDevices=hardware\?\.gpuDevices\|\|\[\]/);
+  assert.match(frontend, /No GPU detected/);
+  assert.match(frontend, /GPU \$\{index\+1\} compute/);
 });
 
-
-test('local inference streams tokens live and still reconstructs native tool calls', () => {
-  assert.match(rust, /fn process_chat_sse_line/);
-  assert.match(rust, /"stream":true/);
-  assert.match(rust, /response\.bytes_stream\(\)/);
-  assert.match(rust, /app\.emit\("titan-generation-chunk"/);
-  assert.match(rust, /delta\.get\("tool_calls"\)/);
-  assert.match(rust, /record\["function"\]\["arguments"\]/);
-  assert.match(rust, /tool_calls\.into_iter\(\)/);
-  assert.match(frontend, /import \{ listen \} from '@tauri-apps\/api\/event'/);
-  assert.match(frontend, /listen\('titan-generation-chunk'/);
-  assert.match(frontend, /streamingText\+=payload\.content/);
-  assert.match(frontend, /streaming-cursor/);
+test('native chat remains disabled until the first-party transformer can generate tokens', () => {
+  assert.match(rust, /fn native_chat/);
+  assert.match(rust, /inference_ready:\s*false/);
+  assert.match(rust, /native transformer inference and token-generation kernels are not implemented yet/);
+  assert.doesNotMatch(rust, /process_chat_sse_line|bytes_stream\(\)|TcpListener/);
+  assert.match(frontend, /!state\.inferenceReady/);
+  assert.match(frontend, /Titan will not send this prompt to a different runtime/);
+  assert.match(frontend, /Native token-generation kernels are not active yet/);
 });
 
-test('the local inference request can be cancelled by a dedicated native command', () => {
-  assert.match(rust, /async fn native_chat\([\s\S]*generation_id: Option<String>/);
-  assert.match(rust, /tokio::select!/);
-  assert.match(rust, /fn cancel_native_chat/);
+test('generation cancellation never claims to stop a process that does not exist', () => {
+  assert.match(rust, /fn cancel_native_chat\(generation_id: String\)/);
+  assert.match(rust, /let _ = generation_id;\s*false/);
   assert.match(frontend, /id="stop-generation"/);
   assert.match(frontend, /invoke\('cancel_native_chat'/);
   assert.match(frontend, /generationId:state\.currentGenerationId/);
+  assert.match(frontend, /state\.inferenceReady/);
 });
 
 test('the model library exposes Discover, Installed and Downloads with real native commands', () => {
@@ -229,25 +215,17 @@ test('desktop uses persistent light/dark themes and the Titan OS intro sequence'
 });
 
 
-test('Titan desktop presents its managed local inference engine without external server controls', () => {
+test('Titan owns an in-process GGUF inspection stage with no external inference server controls', () => {
   assert.match(rust, /fn start_runtime/);
-  assert.match(rust, /\.arg\("--host"\)\.arg\("127\.0\.0\.1"\)/);
-  assert.match(rust, /\.arg\("--api-key"\)\.arg\(&token\)/);
-  assert.match(rust, /base_url: format!\("http:\/\/127\.0\.0\.1:\{port\}"\)/);
-  assert.match(frontend, /TITAN LOCAL ENGINE/);
-  assert.doesNotMatch(frontend, /Existing local runtimes/);
-  assert.doesNotMatch(frontend, /connectExternalRuntime\(/);
-  assert.doesNotMatch(frontend, /discoverLocalRuntimes\(/);
-});
-
-test('Titan starts a bundled local GGUF runtime and exposes only a loopback API', () => {
-  assert.match(rust, /fn runtime_binary\(/);
-  assert.match(rust, /async fn start_runtime\(/);
-  assert.match(rust, /Uuid::new_v4\(\)\.to_string\(\)/);
-  assert.match(rust, /format!\("http:\/\/127\.0\.0\.1:\{port\}"\)/);
-  assert.doesNotMatch(rust, /11434|1234|external_runtime_spec|start_external_runtime/);
+  assert.match(rust, /engine::gguf::inspect_file/);
+  assert.match(rust, /inference_ready:\s*false/);
+  assert.doesNotMatch(rust, /127\.0\.0\.1:\{port\}|--api-key|--host|llama-server|llama\.cpp/);
+  assert.match(frontend, /TITAN LOCAL ENGINE|TITAN ENGINE PREVIEW/);
+  assert.match(frontend, /GGUF metadata reader/);
+  assert.match(frontend, /External inference server/);
   assert.doesNotMatch(frontend, /connectExternalRuntime\(|discoverLocalRuntimes\(/);
 });
+
 test('Windows GPU inventory supplements 32-bit WMI AdapterRAM with DxDiag dedicated and shared memory', () => {
   assert.match(rust, /fn read_dxdiag_gpu_memory/);
   assert.match(rust, /fn parse_dxdiag_memory_report/);
@@ -347,17 +325,12 @@ test('desktop final visual system removes remote stock photography and uses a co
 });
 
 
-test('benchmark reports the actual runtime backend and uses streamed token timing', () => {
-  assert.match(frontend, /listen\('titan-generation-chunk'/);
-  assert.match(frontend, /payload\.generationId===generationId/);
-  assert.match(frontend, /ttftMs:firstTokenAt===null\?null:firstTokenAt-started/);
-  assert.match(frontend, /usage\.prompt_tokens/);
-  assert.match(frontend, /usage\.completion_tokens/);
-  assert.match(frontend, /state\.hardware\?\.gpuBackendStatus/);
-  assert.doesNotMatch(frontend, /gpu_backend_status/);
-  assert.match(frontend, /1 warm-up \+ 3 measured local requests/);
+test('benchmark is visibly unavailable instead of showing fabricated token throughput', () => {
+  assert.match(frontend, /if\(!state\.inferenceReady\)/);
+  assert.match(frontend, /native token-generation kernels are not ready/i);
+  assert.match(frontend, /Benchmarks are paused until native token generation is ready/);
+  assert.doesNotMatch(frontend, /state\.hardware\?\.gpuBackendStatus|gpu_backend_status/);
 });
-
 
 test('chat uses safe block Markdown and streams only the active message without repainting history', () => {
   assert.match(frontend, /import \{ renderMarkdown \} from '\.\/markdown\.js'/);
@@ -371,24 +344,19 @@ test('chat uses safe block Markdown and streams only the active message without 
 });
 
 
-test('hardware profile access follows the native camelCase serialization contract', () => {
+test('hardware profile uses camelCase device and memory fields without implying compute support', () => {
   assert.match(frontend, /hardware\?\.cpuName/);
   assert.match(frontend, /hardware\?\.availableMemoryBytes/);
   assert.match(frontend, /hardware\?\.gpuDevices/);
-  assert.match(frontend, /gpu\.inferenceSupported/);
-  assert.doesNotMatch(frontend, /gpu\.inference_supported/);
-  assert.match(frontend, /gpuBackendStatus/);
-  assert.doesNotMatch(frontend, /hardware\?\.cpu_name|hardware\?\.available_memory_bytes|hardware\?\.gpu_devices/);
+  assert.match(frontend, /graphicsDevices\.map\(device=>device\.name\)/);
+  assert.doesNotMatch(frontend, /gpu\.inferenceSupported|gpuBackendStatus|hardware\?\.cpu_name|hardware\?\.available_memory_bytes|hardware\?\.gpu_devices/);
 });
 
-test('GPU full offload is selected through a VRAM safety estimator, never a UI magic number', () => {
-  assert.ok(frontend.includes("import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';"));
-  assert.match(frontend, /function getGpuOffloadDecision\(\)/);
-  assert.match(frontend, /gpuLayers:gpuDecision\.gpuLayers/);
-  assert.match(frontend, /updateGpuBackendNote\(\)/);
-  assert.doesNotMatch(frontend, /return \(available\?999:0\)/);
+test('GPU offload controls stay hidden until Titan implements native execution kernels', () => {
+  assert.doesNotMatch(frontend, /id="gpu-offload"|getGpuOffloadDecision|chooseGpuOffload|gpuLayers:/);
+  assert.match(frontend, /CPU \/ GPU generation kernels/);
+  assert.match(frontend, /IN DEVELOPMENT/);
 });
-
 
 test('startup never binds the removed Settings theme control and uses the top-bar theme toggle', () => {
   assert.doesNotMatch(frontend, /id="settings-theme-toggle"/);
