@@ -1617,9 +1617,21 @@ function agentToolLabel(name,args){
     hf_download_model_file:'Download public model',
     system_get_hardware:'Inspect device hardware',
     memory_save:'Save Titan memory',
-    memory_list:'Read Titan memory'
+    memory_list:'Read Titan memory',
+    browser_start:'Start isolated browser',
+    browser_observe:'Observe browser page',
+    browser_navigate:'Navigate browser page',
+    browser_click:'Click browser control',
+    browser_fill:'Fill browser field',
+    browser_scroll:'Scroll browser page',
+    browser_go_back:'Navigate browser history',
+    browser_list_tabs:'List browser tabs',
+    browser_open_tab:'Open browser tab',
+    browser_switch_tab:'Switch browser tab',
+    browser_close_tab:'Close browser tab',
+    browser_downloads:'Check browser downloads'
   };
-  const target=args.path||args.query||args.repo_id||args.filename||args.model_id||'';
+  const target=args.path||args.query||args.url||args.element_id||args.repo_id||args.filename||args.model_id||'';
   return {label:labels[name]||`Run ${name}`,detail:String(target).slice(0,100)};
 }
 async function runAgentLoop(userText){
