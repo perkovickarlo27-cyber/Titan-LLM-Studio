@@ -79,7 +79,7 @@ function renderShell(){
     <button class="nav" data-view="memory"><img class="icon-png" src="/assets/icons/memory.png" alt="" aria-hidden="true" loading="eager"><span>Titan Memory</span></button>
     <button class="nav" data-view="benchmarks"><img class="icon-png" src="/assets/icons/chart.png" alt="" aria-hidden="true" loading="eager"><span>Benchmarks</span></button>
     <div class="side-bottom">
-      <div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Runtime stopped</span></div>
+      <div class="runtime-indicator"><i id="side-dot"></i><span id="side-runtime">Engine idle</span></div>
       <button class="nav" data-view="settings"><img class="icon-png" src="/assets/icons/settings.png" alt="" aria-hidden="true" loading="eager"><span>Settings</span></button>
       <div class="sidebar-note">LOCAL-FIRST WORKSPACE<br><b>YOUR MODEL. YOUR MACHINE.</b></div>
     </div>
@@ -103,7 +103,7 @@ function renderShell(){
           <div><span>CPU</span><b id="dashboard-cpu">Detecting…</b></div>
           <div><span>Memory</span><b id="dashboard-memory">Detecting…</b></div>
           <div><span>Graphics devices</span><b id="dashboard-gpu">Checking…</b></div>
-          <div><span>Local runtime</span><b id="dashboard-runtime">Stopped</b></div>
+          <div><span>Titan Engine</span><b id="dashboard-runtime">Engine idle</b></div>
         </div>
         <button class="button secondary" type="button" data-dashboard-action="settings">Hardware details</button>
       </article>
@@ -143,7 +143,7 @@ function renderShell(){
       <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Choose Scan local AI to look in known model directories. Titan never scans the whole disk.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
 <div class="installed-model-layout">
         <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
-        <div class="panel model-settings"><span class="eyebrow">TITAN LOCAL ENGINE</span><h2>Runtime settings</h2>
+        <div class="panel model-settings"><span class="eyebrow">TITAN ENGINE</span><h2>Model inspection</h2>
           <div class="engine-capabilities" aria-label="Titan Engine capability status">
             <div><span>GGUF metadata reader</span><b class="capability-ready">READY</b></div>
             <div><span>Tensor layout validation</span><b class="capability-ready">READY</b></div>
@@ -173,7 +173,7 @@ function renderShell(){
         <button class="settings-nav-item active" type="button" data-settings-tab="appearance">Appearance <small>Theme, scale, density</small></button>
         <button class="settings-nav-item" type="button" data-settings-tab="workspace">Workspace <small>Startup and layout</small></button>
         <button class="settings-nav-item" type="button" data-settings-tab="agent">Agent behaviour <small>Effort and responses</small></button>
-        <button class="settings-nav-item" type="button" data-settings-tab="runtime">Runtime &amp; device <small>Hardware and engine</small></button>
+        <button class="settings-nav-item" type="button" data-settings-tab="runtime">Engine &amp; device <small>Hardware and engine</small></button>
       </nav>
       <div class="settings-content">
         <section class="settings-section" data-settings-panel="appearance">
@@ -208,8 +208,8 @@ function renderShell(){
           </div>
         </section>
         <section class="settings-section" data-settings-panel="runtime" hidden>
-          <div class="settings-section-heading"><span class="eyebrow">05 / RUNTIME &amp; DEVICE</span><h2>What is running locally.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
-          <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>LOCAL RUNTIME</span><b id="settings-runtime-state">Stopped</b></div><div class="runtime-summary-card"><span>ACTIVE MODEL</span><b id="settings-runtime-model">No model loaded</b></div></div>
+          <div class="settings-section-heading"><span class="eyebrow">05 / ENGINE &amp; DEVICE</span><h2>What Titan can do on this device.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
+          <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>ENGINE STATUS</span><b id="settings-runtime-state">Idle</b></div><div class="runtime-summary-card"><span>INSPECTED MODEL</span><b id="settings-runtime-model">None</b></div></div>
           <div id="hardware-details" class="hardware-details"></div>
           <p class="settings-footnote">Titan owns local model storage and a first-party GGUF metadata reader. The external inference process and loopback server have been removed. Transformer execution and token-generation kernels are still in development, so chat and benchmarks remain unavailable until they pass real tests.</p>
         </section>
@@ -637,7 +637,7 @@ async function runBenchmark(){
   if(!state.inferenceReady){toast('Titan Engine text-generation kernels are not ready; a real inference benchmark cannot run yet.');showView('models');showModelTab('installed');return;}
   const button=$('run-benchmark');
   button.disabled=true;
-  $('benchmark-status').textContent='Warming up the local runtime, then measuring TTFT and token throughput…';
+  $('benchmark-status').textContent='Native inference kernels are unavailable; no TTFT or token-throughput sample can be measured.';
   $('benchmark-results').innerHTML='';
   const prompt='Reply with one short sentence confirming that the local model is running.';
   try{
