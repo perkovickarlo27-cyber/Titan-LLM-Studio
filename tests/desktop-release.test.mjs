@@ -101,14 +101,14 @@ test('website and release manifest do not publish mobile builds yet', async () =
 });
 
 
-test('Cargo, Tauri and the download manifest stay version-aligned before Alpha.9 publication', async () => {
+test('Desktop 10.0 source packages stay version-aligned while the public manifest remains unchanged', async () => {
   const cargo = await read('../native-app/src-tauri/Cargo.toml');
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   const appPkg = JSON.parse(await read('../native-app/package.json'));
   const sitePkg = JSON.parse(await read('../package.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
-  assert.match(cargo, /version = "3.0.0-alpha.9"/);
-  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '3.0.0-alpha.9');
+  assert.match(cargo, /version = "10.0.0"/);
+  for (const version of [conf.version, appPkg.version, sitePkg.version]) assert.equal(version, '10.0.0');
   assert.equal(manifest.version, '3.0.0-alpha.8', 'the public manifest remains on the last published Alpha.8 until Alpha.9 installers are published');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v' + manifest.version);
   assert.equal(conf.bundle.targets, undefined, 'per-platform workflow selects installer formats');
@@ -295,10 +295,10 @@ test('all seven platform builds run after native-check on pull requests, without
 });
 
 
-test('main-branch manual dispatch defaults to Alpha.9 and still requires explicit approval', async () => {
+test('manual dispatch defaults to v10.0.0 and still requires explicit publish approval', async () => {
   const workflow = await read('../.github/workflows/release.yml');
   const publish = workflow.slice(workflow.indexOf('  publish:'));
-  assert.match(workflow, /default: v3.0.0-alpha.9/);
+  assert.match(workflow, /default: v10.0.0/);
   assert.match(publish, /github\.event_name == 'workflow_dispatch' && inputs\.publish_release == true && github\.ref == 'refs\/heads\/main'/);
   assert.doesNotMatch(publish, /github\.event_name == 'pull_request'/);
 });
