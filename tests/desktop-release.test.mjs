@@ -103,7 +103,7 @@ test('release waits for every platform, replaces the old incorrect v11.0.0 relea
   assert.match(workflow, /overwrite_files: true/);
   assert.match(workflow, /node scripts\/sync-release-manifest\.mjs/);
   assert.match(workflow, /RELEASE_TAG: v11\.0\.0/);
-  assert.match(workflow, /sha256 --check/);
+  assert.match(workflow, /sha256sum --check/);
 });
 
 test('GPU inference is compiled in-process per desktop architecture with CPU fallback', async () => {
