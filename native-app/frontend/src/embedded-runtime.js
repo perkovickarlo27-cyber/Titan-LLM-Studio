@@ -115,16 +115,16 @@ export function createEmbeddedRuntime({ invoke, Channel }) {
             model: activeModel,
             messages,
             stream: true,
-            maxTokens: Math.max(128, Math.min(8192, Number(maxTokens) || 2048)),
+            max_tokens: Math.max(128, Math.min(8192, Number(maxTokens) || 2048)),
             temperature: 0.25,
             tools,
-            toolChoice: tools.length ? 'auto' : undefined,
+            tool_choice: tools.length ? 'auto' : undefined,
           },
           onChunk: channel,
         });
         if (abortRequested || signal?.aborted) throw abortError();
 
-        const message = { role: 'assistant', content: content || null };
+        const message = { role: 'assistant', content };
         if (toolCalls.size) {
           message.tool_calls = [...toolCalls.entries()]
             .sort(([a], [b]) => a - b)
