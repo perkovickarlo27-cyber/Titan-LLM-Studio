@@ -47,10 +47,7 @@ jobs:
           test "$SOURCE_RELEASE_TAG" = "v10.0.0"
           test "$RELEASE_TAG" = "v11.0.0"
           gh release view "$SOURCE_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite it."
-            exit 1
-          fi
+          echo "Destination release: $RELEASE_TAG (create or refresh existing release)."
 
       - name: Download the exact published 10.0.0 release assets
         env:
@@ -112,7 +109,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$RELEASE_TAG" release-assets/*             --repo "$GITHUB_REPOSITORY"             --target main             --title "Titan LLM Studio 11.0.0"             --notes "Repackaged download release. Installer files are renamed copies of the previously published v10.0.0 binaries; no application rebuild was performed. SHA-256 sidecars were regenerated for the renamed files."
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --target main --title "Titan LLM Studio 11.0.0" --notes "Repackaged download release. Installer files are renamed copies of the previously published v10.0.0 binaries; no application rebuild was performed. SHA-256 sidecars were regenerated for the renamed files."
+          fi
 
       - name: Synchronize website download manifest from the new release
         env:
