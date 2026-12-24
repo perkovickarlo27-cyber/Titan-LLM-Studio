@@ -116,7 +116,7 @@ function renderShell(){
         <button class="button secondary" type="button" data-dashboard-action="discover">Discover models</button>
       </article>
     </div>
-  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Your ideas.<br><em>Your machine.</em></h2><p>Ask questions, build code, explore a project or let Titan work through a task with native tools.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h7l2 2h9v11H3zM3 10h18"/></svg><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg><span>Tools</span><span class="tool-count">30</span></button><button class="mini-tool computer-use-quick" id="computer-use-quick" type="button" data-open-computer aria-label="Open Computer Use workspace"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h10"/></svg><span>Computer Use</span></button><label class="effort-control" for="agent-effort" title="Choose the amount of work and number of local model passes."><span>Effort</span><select id="agent-effort" aria-label="Agent effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option></select></label><label class="effort-control mode-control" for="agent-mode" title="Choose Standard or the dedicated UltraCode coding-agent workflow."><span>Mode</span><select id="agent-mode" aria-label="Agent mode"><option value="normal">STANDARD</option><option value="ultra-code">ULTRACODE</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12 20 4l-5 16-3-7-8-1zM12 13l8-9"/></svg></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h12v12H6z"/></svg></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
+  </section><section class="view" id="view-chat"><div class="chat-shell"><div class="chat-heading"><div><span class="eyebrow">LOCAL AI WORKSPACE</span><h1>Make something real.</h1><p id="chat-subtitle">Load a GGUF model to start your private local AI session.</p></div><div class="chat-heading-actions"><button class="button secondary" id="conversation-history-toggle" type="button" aria-expanded="false">History</button><button class="button primary" id="clear-chat" type="button">New chat +</button></div></div><div class="conversation-history" id="conversation-history" hidden><div class="conversation-history-head"><div><b>Recent conversations</b><small>Stored locally on this device.</small></div><button class="button secondary" id="close-conversation-history" type="button">Close</button></div><div id="conversation-history-list" class="conversation-history-list"><div class="empty-line">No saved conversations yet.</div></div></div><section class="agent-activity" id="agent-activity" hidden aria-live="polite"><div class="agent-activity-head"><div><b>Titan Agent</b><small>Live task activity · local tools</small></div><strong id="agent-activity-state">READY</strong></div><div class="agent-activity-list" id="agent-activity-list"></div></section><div class="chat-log" id="chat-log"><div class="welcome-card"><div class="welcome-mark"><img src="/assets/titan-icon-512.png" alt=""></div><h2>Make ideas work.<br><em>Locally.</em></h2><p>Build software, inspect real project files, reason through changes and run approved tools — with your models staying on your device.</p><div class="suggestions"><button data-prompt="Look at my open project and explain its structure.">Review my project</button><button data-prompt="Create a small responsive HTML game in my open project.">Build a small game</button><button data-prompt="Help me choose a model for my hardware.">Choose a model</button></div></div></div><div class="composer-wrap"><div class="composer-tools"><button class="mini-tool" id="open-project-quick"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h7l2 2h9v11H3zM3 10h18"/></svg><span>Open project</span></button><button class="mini-tool" id="tools-toggle"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg><span>Tools</span><span class="tool-count">30</span></button><button class="mini-tool computer-use-quick" id="computer-use-quick" type="button" aria-pressed="false" aria-label="Enable Computer Use" title="Turn isolated Browser Use on or off"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h10"/></svg><span data-cu-label>Computer Use OFF</span><i class="cu-state-dot" aria-hidden="true"></i></button><label class="effort-control" for="agent-effort" title="Choose the amount of work and number of local model passes."><span>Effort</span><select id="agent-effort" aria-label="Agent effort"><option value="low">LOW</option><option value="medium" selected>MEDIUM</option><option value="high">HIGH</option><option value="extreme">EXTREME</option><option value="rampage">RAMPAGE</option><option value="ultra">ULTRA</option></select></label><label class="effort-control mode-control" for="agent-mode" title="Choose Standard or the dedicated UltraCode coding-agent workflow."><span>Mode</span><select id="agent-mode" aria-label="Agent mode"><option value="normal">STANDARD</option><option value="ultra-code">ULTRACODE</option></select></label><span class="composer-model" id="composer-model">No model loaded</span></div><form id="chat-form" class="composer"><textarea id="prompt" rows="1" placeholder="Message Titan…" aria-label="Message Titan"></textarea><button class="send" id="send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12 20 4l-5 16-3-7-8-1zM12 13l8-9"/></svg></button><button class="send stop-generation" id="stop-generation" type="button" aria-label="Stop generation" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h12v12H6z"/></svg></button></form><div class="composer-foot">Titan can read and change only the folders you open. File changes require your approval.</div></div></div></section>
   <section class="view" id="view-models">
     <div class="page-heading"><span class="eyebrow">LOCAL AI MODEL LIBRARY</span><h1>Find your next model.</h1><p>Discover real public GGUF models from Hugging Face without an API key. Installations stay on this device; gated repositories remain protected by their owners.</p></div>
     <div class="model-tabs" role="tablist" aria-label="Model library sections">
@@ -212,13 +212,13 @@ function renderShell(){
     </div>
   </section>
 <section class="view" id="view-computer">
-    <div class="page-heading"><span class="eyebrow">LOCAL, CONSENT-GATED AUTOMATION</span><h1>Computer Use</h1><p>Browser Use runs in a separate Chromium or Edge profile. Desktop automation and image-based vision stay disabled until their native adapters are implemented and tested.</p></div>
+    <div class="page-heading"><span class="eyebrow">LOCAL, CONSENT-GATED AUTOMATION</span><h1>Computer Use</h1><p>Computer Use currently supports a consent-gated, isolated Chromium or Edge browser. Full desktop mouse/keyboard control and visual screen understanding are not yet implemented, so Titan will never claim to control them.</p></div>
     <div class="computer-workspace">
       <section class="computer-overview panel">
         <div class="computer-overview-top"><div><span class="eyebrow">CONTROL STATUS</span><h2 id="computer-status-title">Checking browser support</h2><p id="computer-status-message">Checking for a supported local browser adapter.</p></div><div class="computer-master-control"><span>Enable Computer Use</span><label class="switch"><input type="checkbox" id="cu-enable-panel" data-pref="computerUse.allowWhenAvailable"><span></span></label><span class="status-pill status-unavailable" id="computer-status-pill">CHECKING</span></div></div>
         <div class="computer-permission-strip"><span class="status-dot status-muted"></span><span>Off by default. Titan uses a new browser profile without your normal browser cookies, extensions or signed-in sessions.</span></div>
         <div class="computer-scope-grid">
-          <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg></div><span class="eyebrow">SCOPE 01</span><h3>Browser Use</h3><p>Navigate, inspect DOM content, interact with safe fields, manage tabs and verify local downloads.</p><div class="scope-bottom"><label class="scope-toggle">Allow this scope <input type="checkbox" data-pref="computerUse.browserScope"></label><span class="status-pill" id="computer-browser-scope-status">CHECKING</span><button class="button secondary" type="button" id="computer-browser-start" disabled>Start isolated browser</button></div></article>
+          <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H4zM9 20h6M12 16v4M7 8h10"/></svg></div><span class="eyebrow">SCOPE 01</span><h3>Browser Use</h3><p>Open an isolated browser, inspect visible page structure, fill safe fields, navigate tabs and verify downloads. Sensitive controls and risky actions stay blocked or approval-gated.</p><div class="scope-bottom"><label class="scope-toggle">Allow this scope <input type="checkbox" data-pref="computerUse.browserScope"></label><span class="status-pill" id="computer-browser-scope-status">CHECKING</span><button class="button secondary" type="button" id="computer-browser-start" disabled>Start isolated browser</button></div></article>
           <article class="computer-scope-card"><div class="computer-scope-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-3 3-3-3zM16 4l4 4"/></svg></div><span class="eyebrow">SCOPE 02</span><h3>Desktop Use</h3><p>Windows, macOS and Linux native mouse, keyboard, window and accessibility automation.</p><div class="scope-bottom"><span class="status-pill">NOT IMPLEMENTED</span><label class="scope-toggle" aria-label="Desktop control scope unavailable">Desktop scope <input type="checkbox" data-pref="computerUse.desktopScope" disabled></label><button class="button secondary" type="button" disabled>Desktop adapter unavailable</button></div></article>
         </div>
       </section>
@@ -671,6 +671,7 @@ function showView(view){
     button.classList.toggle('active',active);
   });
   $('page-title').textContent=({home:'Overview',chat:'Agent Chat',models:'Model Library',project:'Projects & Files',tools:'Agent Tools',computer:'Computer Use',memory:'Titan Memory',benchmarks:'Benchmarks',settings:'Settings'})[view]||'Overview';
+  document.body.dataset.activeView=view;
 }
 function persistDesktopPreferences(){
   const result=saveDesktopPreferences(state.preferences);
@@ -687,6 +688,7 @@ function setDesktopPreference(path,value){
   if(group==='appearance')applyDesktopPreferences();
   if(group==='computerUse'){
     renderComputerUseStatus();
+    renderQuickComputerUseToggle();
     if((key==='allowWhenAvailable'||key==='browserScope')&&!value&&state.computerUseSession.active){
       stopComputerBrowser().catch(error=>toast('Could not stop browser after permission was revoked: '+String(error)));
     }
@@ -728,7 +730,8 @@ function bindDesktopControls(){
       if(control.id==='setting-scale'&&$('setting-scale-value'))$('setting-scale-value').textContent=normalized+'%';
     });
   });
-  document.querySelector('[data-open-computer]')?.addEventListener('click',()=>showView('computer'));
+  $('computer-use-quick')?.addEventListener('click',toggleQuickComputerUse);
+  renderQuickComputerUseToggle();
   $('computer-browser-start')?.addEventListener('click',startComputerBrowser);
   $('computer-browser-go')?.addEventListener('click',navigateComputerBrowser);
   $('computer-browser-url')?.addEventListener('keydown',event=>{if(event.key==='Enter')navigateComputerBrowser();});
@@ -751,7 +754,7 @@ function renderComputerUseStatus(){
   const title=$('computer-status-title');
   if(title)title.textContent=readiness.browserAvailable?(readiness.browserReady?'Browser Use ready':'Browser adapter detected — permission off'):'No supported Chromium browser found';
   const message=$('computer-status-message');
-  if(message)message.textContent=readiness.browserAvailable?'Titan can use a separate Chromium or Edge profile. Browser actions use DOM metadata; page text is untrusted and sensitive pages are blocked. Desktop control and model vision are not implemented in this release.':readiness.message;
+  if(message)message.textContent=readiness.browserAvailable?'Browser Use runs in a separate Chromium or Edge profile with no personal cookies or extensions. Page contents are treated as untrusted data; sensitive controls and high-impact actions remain guarded. Full Windows/macOS/Linux desktop control and visual screen understanding are not implemented yet.':readiness.message;
   const pill=$('computer-status-pill');
   if(pill){pill.textContent=readiness.browserReady?'BROWSER READY':readiness.browserAvailable?'PERMISSION OFF':'BROWSER MISSING';pill.classList.toggle('status-unavailable',!readiness.browserAvailable);}
   const settingsStatus=$('computer-settings-status');
@@ -761,7 +764,7 @@ function renderComputerUseStatus(){
     if(detail)detail.textContent=readiness.browserAvailable?'Browser Use is consent-gated and uses an isolated profile. Desktop control and model vision remain unavailable.':readiness.message;
   }
   const navState=document.querySelector('[data-view="computer"] .nav-state');
-  if(navState)navState.textContent=readiness.browserReady?'BROWSER':'OFF';
+  if(navState)navState.textContent=readiness.browserReady?'ON':'OFF';
   const start=$('computer-browser-start');
   if(start){start.disabled=!readiness.browserReady||state.computerUseSession.active;start.textContent=state.computerUseSession.active?'Browser running':'Start isolated browser';}
   const scope=$('computer-browser-scope-status');
@@ -772,6 +775,38 @@ function renderComputerUseStatus(){
   if($('computer-browser-stop'))$('computer-browser-stop').disabled=!active;
   if($('computer-browser-go'))$('computer-browser-go').disabled=!active||paused;
   if($('computer-browser-refresh'))$('computer-browser-refresh').disabled=!active||paused;
+  renderQuickComputerUseToggle();
+}
+function renderQuickComputerUseToggle(){
+  const button=$('computer-use-quick');
+  if(!button)return;
+  const enabled=state.preferences.computerUse.allowWhenAvailable&&state.preferences.computerUse.browserScope;
+  button.setAttribute('aria-pressed',String(enabled));
+  button.setAttribute('aria-label',enabled?'Disable Computer Use':'Enable Computer Use');
+  button.classList.toggle('is-enabled',enabled);
+  const label=button.querySelector('[data-cu-label]');
+  if(label)label.textContent=enabled?'Computer Use ON':'Computer Use OFF';
+  button.title=enabled?'Computer Use is ON for Titan’s isolated browser profile. Click to turn it off.':'Computer Use is OFF. Click to enable Titan’s isolated browser profile.';
+}
+async function toggleQuickComputerUse(){
+  const enabled=state.preferences.computerUse.allowWhenAvailable&&state.preferences.computerUse.browserScope;
+  if(enabled){
+    setDesktopPreference('computerUse.allowWhenAvailable',false);
+    setDesktopPreference('computerUse.browserScope',false);
+    if(state.computerUseSession.active){
+      try{await stopComputerBrowser();}catch(error){toast('Computer Use permission is off, but the browser could not be stopped: '+String(error));return;}
+    }
+    toast('Computer Use OFF · browser session stopped.');
+    return;
+  }
+  if(!state.computerUseCapabilities.browserAdapter){
+    showView('computer');
+    toast('No supported Chromium or Edge browser is available on this device.');
+    return;
+  }
+  setDesktopPreference('computerUse.browserScope',true);
+  setDesktopPreference('computerUse.allowWhenAvailable',true);
+  toast('Computer Use ON · isolated browser permission enabled. Desktop-wide control is not available yet.');
 }
 function renderComputerUseSession(){
   const session=state.computerUseSession;
