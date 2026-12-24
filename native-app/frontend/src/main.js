@@ -1776,8 +1776,8 @@ async function executeBrowserTool(name,args){
   if(state.computerUsePlanDeclined)return {status:'cancelled',message:'The user declined the Computer Use plan.'};
   if(!state.computerUsePlanApproved){
     const plan=String(state.currentAssistantPlan||'').trim();
-    const preview=plan||'1. Start Titan’s isolated Chromium or Edge profile.\\n2. Navigate only to the allowed destination.\\n3. Observe page content and visible controls.\\n4. Perform only safe, verified actions; request separate approval for high-impact actions.';
-    const approved=confirm('REVIEW COMPUTER USE PLAN\\n\\n'+preview+'\\n\\nThis approves the Browser Use task to begin. Sending, publishing, purchasing, deleting, installing and account-changing actions still require separate confirmation. Continue?');
+    const preview=plan||'1. Start Titan’s isolated Chromium or Edge profile.\n2. Navigate only to the allowed destination.\n3. Observe page content and visible controls.\n4. Perform only safe, verified actions; request separate approval for high-impact actions.';
+    const approved=confirm('REVIEW COMPUTER USE PLAN\n\n'+preview+'\n\nThis approves the Browser Use task to begin. Sending, publishing, purchasing, deleting, installing and account-changing actions still require separate confirmation. Continue?');
     if(!approved){
       state.computerUsePlanDeclined=true;
       recordComputerAction('User declined Computer Use plan',{status:'cancelled'});
@@ -1794,7 +1794,7 @@ async function executeBrowserTool(name,args){
   switch(name){
     case 'browser_start':{
       if(state.computerUseSession.active)return await invoke('browser_status');
-      if(!confirm('Titan wants to start a separate Chromium or Edge profile without your normal browser cookies, extensions or signed-in sessions. Continue?'))return {status:'cancelled',message:'The user declined to start the isolated browser.'};
+      if(!confirm('Titan wants to start a separate Chromium or Edge profile without your normal browser cookies, extensions or signed-in sessions. Continue?')){state.computerUsePlanDeclined=true;recordComputerAction('User declined isolated browser start',{status:'cancelled'});return {status:'cancelled',message:'The user declined to start the isolated browser. No Browser Use actions were performed.'};}
       const started=await invoke('browser_start');
       state.computerUseSession={...state.computerUseSession,active:true,paused:false,browserName:started.browserName,url:started.currentUrl,downloadDirectory:started.downloadDirectory,actionsUsed:started.actionsUsed,maxActions:started.maxActions};
       recordComputerAction('Started isolated '+started.browserName+' browser',{success:true});
