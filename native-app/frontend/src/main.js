@@ -7,7 +7,7 @@ import { calculateBenchmarkSample, summarizeBenchmarkSamples } from './benchmark
 import { chooseGpuOffload, isGpuRuntimeStartupError } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
-import { validateBrowserNavigationUrl, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
+import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
 import './style.css';
 import './design-system.css';
 
@@ -209,6 +209,7 @@ function renderShell(){
           <div class="settings-card">
             <div class="setting-row"><div><b>Allow Computer Use when supported</b><p>Master consent. Off by default; a real adapter and explicit scope are still required.</p></div><label class="switch"><input type="checkbox" id="cu-allow-when-available" data-pref="computerUse.allowWhenAvailable"><span></span></label></div>
             <div class="setting-row"><div><b>Browser scope</b><p>Consent for browser navigation, reading and page interaction only.</p></div><label class="switch"><input type="checkbox" id="cu-browser-scope" data-pref="computerUse.browserScope"><span></span></label></div>
+            <div class="setting-row setting-row-stack"><div><b>Allowed browser domains</b><p>Use * to allow any public website, or enter comma-separated domains such as blender.org, github.com. Subdomains are included; file and script URLs are always blocked.</p></div><textarea id="cu-browser-allowed-domains" data-pref="computerUse.allowedDomains" maxlength="1000" rows="2" placeholder="* or blender.org, github.com"></textarea></div>
             <div class="setting-row"><div><b>Desktop scope</b><p>Consent for visible desktop interaction only. This does not grant administrator access.</p></div><label class="switch"><input type="checkbox" id="cu-desktop-scope" data-pref="computerUse.desktopScope"><span></span></label></div>
             <div class="setting-row"><div><b>Show observation preview</b><p>When an adapter exists, show what Titan is acting on.</p></div><label class="switch"><input type="checkbox" id="cu-show-preview" data-pref="computerUse.showPreview"><span></span></label></div>
             <div class="setting-row"><div><b>Keep session history</b><p>Save a local action summary only with your consent.</p></div><label class="switch"><input type="checkbox" id="cu-retain-history" data-pref="computerUse.retainSessionHistory"><span></span></label></div>
@@ -1769,7 +1770,13 @@ async function executeBrowserTool(name,args){
     case 'browser_navigate':{
       const checked=validateBrowserNavigationUrl(args.url);
       if(!checked.ok)throw new Error(checked.reason);
+      if(!isBrowserHostAllowed(checked.url,state.preferences.computerUse.allowedDomains))throw new Error('This browser destination is not on the configured domain allowlist. Add the domain in Settings → Computer Use.');
       result=await invoke('browser_navigate',{url:checked.url});
+      if(result.url&&!isBrowserHostAllowed(result.url,state.preferences.computerUse.allowedDomains)){
+        await invoke('browser_stop');
+        state.computerUseSession={active:false,paused:false,browserName:'',url:'',downloadDirectory:'',actionsUsed:0,maxActions:40};
+        throw new Error('The page redirected to a domain outside the allowlist. Titan stopped the isolated browser.');
+      }
       state.computerUseObservation=result;state.computerUseElements=Array.isArray(result.elements)?result.elements:[];
       const status=await invoke('browser_status');
       state.computerUseSession={...state.computerUseSession,active:true,paused:false,url:result.url||checked.url,actionsUsed:status.actionsUsed};
@@ -1778,6 +1785,7 @@ async function executeBrowserTool(name,args){
     case 'browser_click':{
       const element=state.computerUseElements.find(item=>item.id===Number(args.element_id));
       if(!element)throw new Error('That element ID is not in the latest browser observation. Observe the page again.');
+      if(element.href&&!isBrowserHostAllowed(element.href,state.preferences.computerUse.allowedDomains))throw new Error('This link points outside the configured browser domain allowlist.');
       const policy=classifyBrowserAction({label:element.label,type:element.type,href:element.href});
       if(policy.blocked)throw new Error(policy.reason);
       result=await invoke('browser_click',{elementId:Number(args.element_id),approved:false});
@@ -1810,10 +1818,14 @@ async function executeBrowserTool(name,args){
       recordComputerAction('Navigated back in browser', {success:true});return result;
     case 'browser_list_tabs':
       return await invoke('browser_list_tabs');
-    case 'browser_open_tab':
-      result=await invoke('browser_open_tab',{url:args.url||null});
+    case 'browser_open_tab':{
+      const checked=args.url?validateBrowserNavigationUrl(args.url):{ok:true,url:null};
+      if(!checked.ok)throw new Error(checked.reason);
+      if(checked.url&&!isBrowserHostAllowed(checked.url,state.preferences.computerUse.allowedDomains))throw new Error('This tab destination is not on the configured browser domain allowlist.');
+      result=await invoke('browser_open_tab',{url:checked.url});
       if(result.observation){state.computerUseObservation=result.observation;state.computerUseElements=Array.isArray(result.observation.elements)?result.observation.elements:[];}
       recordComputerAction('Opened browser tab',{success:true});return result;
+    }
     case 'browser_switch_tab':
       result=await invoke('browser_switch_tab',{targetId:String(args.target_id||'')});
       state.computerUseObservation=result;state.computerUseElements=Array.isArray(result.elements)?result.elements:[];
