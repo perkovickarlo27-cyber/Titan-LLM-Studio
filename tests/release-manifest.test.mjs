@@ -2,26 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
-test('download portal exposes Windows, Linux and macOS desktop targets built by CI', async () => {
+test('download portal maps every supported desktop architecture to the 11.0.0 build matrix', async () => {
   const keys = Object.keys(manifest.assets).sort();
   assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
   const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /windows-latest/);
-  assert.match(workflow, /windows-11-arm/);
-  assert.match(workflow, /ubuntu-24\.04/);
-  assert.match(workflow, /ubuntu-24\.04-arm/);
-  assert.match(workflow, /macos-15-intel/);
-  assert.match(workflow, /macos-15/);
-  assert.match(workflow, /tauri build --bundles dmg/);
-  assert.match(workflow, /tauri build --bundles nsis/);
-  assert.match(workflow, /tauri build --bundles appimage,deb/);
-  assert.doesNotMatch(workflow, /tauri android build --apk/);
-  assert.match(workflow, /native-app\\/package\\.json/);
-  assert.match(workflow, /Publish v11\\.0\\.0 after all seven installers pass/);
-  assert.match(workflow, /RELEASE_TAG: v11\\.0\\.0/);
-  assert.match(workflow, /gh release delete/);
+  for (const platform of ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64']) {
+    assert.ok(workflow.includes('platform: ' + platform), 'missing build target ' + platform);
+  }
+  assert.ok(workflow.includes('bundle: nsis'));
+  assert.ok(workflow.includes('bundle: appimage,deb'));
+  assert.ok(workflow.includes('bundle: dmg'));
+  assert.ok(workflow.includes('npx tauri build --bundles'));
+  assert.ok(workflow.includes('scripts/package-platform-release.mjs'));
+  assert.ok(workflow.includes('scripts/sync-release-manifest.mjs'));
+  assert.ok(workflow.includes('native-app/package.json'));
+  assert.ok(workflow.includes('Publish v11.0.0 after all seven installers pass'));
+  assert.ok(workflow.includes('RELEASE_TAG: v11.0.0'));
+  assert.ok(workflow.includes('gh release delete'));
+  assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
 });
+
 test('download manifest exposes verified assets and publishes both macOS architectures', () => {
   for (const [key, asset] of Object.entries(manifest.assets)) {
     if (asset.status === 'published') {
@@ -70,12 +71,12 @@ test('11.0.0 app packages and public manifest stay aligned with the genuine rele
   assert.equal(pkg.version, '11.0.0');
   assert.equal(appPkg.version, pkg.version);
   assert.equal(tauri.version, pkg.version);
-  assert.match(cargo, /version = "11\\.0\\.0"/);
+  assert.ok(cargo.includes('version = "11.0.0"'));
   assert.equal(manifest.version, '11.0.0');
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v11.0.0');
   for (const asset of [...Object.values(manifest.assets), ...Object.values(manifest.alternates).flat()]) {
     if (asset.status === 'published') {
-      assert.match(asset.url, /\\/download\\/v11\\.0\\.0\\//);
+      assert.ok(asset.url.includes('/download/v11.0.0/'));
       assert.match(asset.sha256, /^[a-f0-9]{64}$/);
     }
   }
