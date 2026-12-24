@@ -7,7 +7,7 @@ const rust = await read('../native-app/src-tauri/src/lib.rs');
 const frontend = await read('../native-app/frontend/src/main.js');
 const cargo = await read('../native-app/src-tauri/Cargo.toml');
 const capability = await read('../native-app/src-tauri/capabilities/default.json');
-const packageJson = JSON.parse(await read('../native-app/package.json'));
+const embedded = await read('../native-app/frontend/src/embedded-runtime.js');
 
 test('Tauri app has a mobile library entry point and is not main.rs-only', async () => {
   assert.match(rust, /#\[cfg_attr\(mobile, tauri::mobile_entry_point\)\]/);
@@ -19,20 +19,25 @@ test('inference is embedded in the Tauri process, with no llama-server executabl
   assert.match(cargo, /tauri-plugin-llama-crab\s*=\s*["=0-9.]+/);
   assert.match(rust, /\.plugin\(tauri_plugin_llama_crab::init\(\)\)/);
   assert.match(capability, /llama-crab:default/);
-  assert.match(frontend, /LlamaCrabTauri/);
-  assert.match(frontend, /\.models\.load\(/);
-  assert.match(frontend, /\.models\.unload\(/);
-  assert.match(frontend, /\.chat\.completions\.create\(/);
+  assert.match(frontend, /createEmbeddedRuntime/);
+  assert.match(frontend, /embeddedRuntime\.load\(/);
+  assert.match(frontend, /embeddedRuntime\.unload\(/);
+  assert.match(frontend, /embeddedRuntime\.chat\(/);
+  assert.match(embedded, /plugin:llama-crab\\|load_model/);
+  assert.match(embedded, /plugin:llama-crab\\|unload_model/);
+  assert.match(embedded, /plugin:llama-crab\\|stream_chat_completion/);
+  assert.match(embedded, /plugin:llama-crab\\|cancel/);
   assert.doesNotMatch(rust, /llama-server|TcpListener::bind|process_chat_sse_line/);
   assert.doesNotMatch(rust, /async fn native_chat|async fn start_runtime|fn stop_runtime|fn cancel_native_chat/);
   assert.doesNotMatch(frontend, /invoke\(['"](?:start_runtime|stop_runtime|native_chat|cancel_native_chat)['"]/);
-  assert.equal(packageJson.dependencies['@llama-crab/tauri'], '0.1.8');
 });
 
 test('model cancellation is wired to an AbortController for the in-process streaming request', () => {
   assert.match(frontend, /new AbortController\(/);
   assert.match(frontend, /\.abort\(\)/);
-  assert.match(frontend, /for await \(const chunk of stream\)/);
+  assert.match(embedded, /new Channel\(/);
+  assert.match(embedded, /signal\?\.addEventListener\('abort'/);
+  assert.match(embedded, /requestId/);
 });
 
 test('project tool commands validate relative paths and keep a project-root boundary', () => {
