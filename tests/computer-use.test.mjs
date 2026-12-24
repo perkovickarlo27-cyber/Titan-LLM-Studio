@@ -82,7 +82,7 @@ test('Computer Use has real browser tools, consent gates and a visible action ti
   assert.match(rust, /fingerprint/);
   assert.doesNotMatch(rust, /data-titan-element-id/);
 
-  assert.match(workflow, /native-app\/frontend\/src\/computer-use\.js/);
+  assert.match(workflow, /node --check native-app\/frontend\/src\/computer-use\.js/);
 });
 
 test('the startup crash regression keeps the removed Settings theme control out of event bindings', async () => {
