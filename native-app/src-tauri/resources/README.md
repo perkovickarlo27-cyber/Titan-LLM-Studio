@@ -1,4 +1,5 @@
-# Bundled inference runtime
+# Titan Engine resources
 
-Release workflows place the platform-specific `llama-server` executable here before `tauri build`.
-Do not commit model weights. The executable is built from the upstream llama.cpp source by the scripts in `/scripts`.
+Titan's GGUF metadata reader is compiled into the native application. The desktop app no longer bundles or launches an external inference server.
+
+Model files are selected and stored locally in Titan's application data directory. Never commit user model weights or credentials here.
