@@ -859,11 +859,26 @@ fn get_hardware_profile(_app: AppHandle) -> Result<HardwareProfile, String> {
     let total_memory_bytes = system.total_memory();
     let available_memory_bytes = system.available_memory();
     let mut gpu_devices = detect_gpu_devices();
+    let embedded_gpu_backend = cfg!(any(target_os = "windows", target_os = "linux", target_os = "macos"));
     for device in gpu_devices.iter_mut() {
-        device.inference_supported = false;
+        device.inference_supported = embedded_gpu_backend;
     }
-    let gpu_backend_status = "Embedded llama.cpp CPU inference is active. This build does not include a separate GPU backend.".to_string();
-    let inference_devices = "In-process llama.cpp CPU backend".to_string();
+    let (gpu_backend_status, inference_devices) = if cfg!(any(target_os = "windows", target_os = "linux")) {
+        (
+            "Embedded llama.cpp Vulkan backend is compiled. Titan validates device allocation when a model loads and falls back to CPU in Auto mode.".to_string(),
+            "In-process llama.cpp Vulkan + CPU backends".to_string(),
+        )
+    } else if cfg!(target_os = "macos") {
+        (
+            "Embedded llama.cpp Metal backend is available on supported Apple hardware. Titan validates model allocation when loading.".to_string(),
+            "In-process llama.cpp Metal + CPU backends".to_string(),
+        )
+    } else {
+        (
+            "Embedded llama.cpp CPU inference is active on this platform.".to_string(),
+            "In-process llama.cpp CPU backend".to_string(),
+        )
+    };
     Ok(HardwareProfile {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
