@@ -170,24 +170,6 @@ struct HuggingFaceModelCard {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct LocalRuntimeModel {
-    model_id: String,
-    size_bytes: Option<u64>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LocalRuntimeStatus {
-    provider: String,
-    display_name: String,
-    base_url: String,
-    available: bool,
-    status: String,
-    models: Vec<LocalRuntimeModel>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct ModelInfo {
     file_name: String,
     display_name: String,
@@ -2139,75 +2121,6 @@ fn scan_gguf_directory(
     }
 }
 
-fn scan_ollama_manifests(
-    manifests: &Path,
-    folder: &Path,
-    blobs: &Path,
-    depth: usize,
-    visited: &mut usize,
-    seen: &mut HashSet<PathBuf>,
-    output: &mut Vec<LocalModelDiscovery>,
-) {
-    if depth > 8 || *visited >= 2000 || output.len() >= 300 { return; }
-    let entries = match fs::read_dir(folder) { Ok(value) => value, Err(_) => return };
-    for entry in entries.flatten() {
-        *visited += 1;
-        if *visited >= 2000 || output.len() >= 300 { break; }
-        let path = entry.path();
-        let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
-        if file_type.is_symlink() { continue; }
-        if file_type.is_dir() {
-            scan_ollama_manifests(manifests, &path, blobs, depth + 1, visited, seen, output);
-            continue;
-        }
-        if !file_type.is_file() { continue; }
-        let manifest_value: Value = match fs::metadata(&path) {
-            Ok(metadata) if metadata.len() <= 2 * 1024 * 1024 => match fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
-                Some(value) => value,
-                None => continue,
-            },
-            _ => continue,
-        };
-        let layers = match manifest_value.get("layers").and_then(Value::as_array) {
-            Some(value) => value,
-            None => continue,
-        };
-        let has_adapter = layers.iter().any(|layer| {
-            layer.get("mediaType").and_then(Value::as_str)
-                .map(|value| value.contains("image.adapter")).unwrap_or(false)
-        });
-        for layer in layers.iter().filter(|layer| {
-            layer.get("mediaType").and_then(Value::as_str)
-                .map(|value| value.starts_with("application/vnd.ollama.image.model"))
-                .unwrap_or(false)
-        }) {
-            let digest = match layer.get("digest").and_then(Value::as_str).and_then(|value| value.strip_prefix("sha256:")) {
-                Some(value) if value.len() == 64 && value.chars().all(|character| character.is_ascii_hexdigit()) => value,
-                _ => continue,
-            };
-            let blob = blobs.join(format!("sha256-{digest}"));
-            if !blob.is_file() { continue; }
-            let manifest_name = path.strip_prefix(manifests).unwrap_or(&path).to_string_lossy().to_string();
-            let label = manifest_name.strip_prefix("registry.ollama.ai/").unwrap_or(&manifest_name)
-                .replace("/latest", ":latest").replace('/', "-");
-            let previous_len = output.len();
-            add_local_model_result(
-                &blob,
-                &format!("Ollama · {label}"),
-                !has_adapter,
-                if has_adapter { Some("This Ollama model includes a separate adapter layer. Titan can only import the base GGUF weights, not the complete adapter configuration.".into()) } else { None },
-                seen,
-                output,
-            );
-            if output.len() > previous_len {
-                if let Some(model) = output.last_mut() {
-                    model.display_name = label.clone();
-                }
-            }
-        }
-    }
-}
-
 #[tauri::command]
 fn list_model_search_folders(app: AppHandle) -> Result<Vec<String>, String> {
     Ok(load_model_search_folders(&app)?.iter().map(|folder| folder.to_string_lossy().to_string()).collect())
@@ -2261,10 +2174,6 @@ fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<L
             let path = home.join(relative);
             if path.is_dir() { roots.push((path, label.to_string())); }
         }
-        let ollama_manifests = home.join(".ollama/models/manifests");
-        if ollama_manifests.is_dir() {
-            roots.push((ollama_manifests, "Ollama".into()));
-        }
     }
     for folder in load_model_search_folders(&app)? {
         roots.push((folder, "Selected folder".into()));
@@ -2273,15 +2182,7 @@ fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<L
     let mut discovered = Vec::new();
     let mut seen = HashSet::new();
     for (root, source) in roots.iter().filter(|(root, _)| root.is_dir()) {
-        if source == "Ollama" {
-            if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
-                let blobs = home.join(".ollama/models/blobs");
-                if blobs.is_dir() {
-                    let mut visited = 0;
-                    scan_ollama_manifests(root, root, &blobs, 0, &mut visited, &mut seen, &mut discovered);
-                }
-            }
-        } else if let Ok(canonical) = root.canonicalize() {
+        if let Ok(canonical) = root.canonicalize() {
             let mut visited = 0;
             scan_gguf_directory(&canonical, &canonical, source, 0, &mut visited, &mut seen, &mut discovered);
         }
@@ -2425,153 +2326,6 @@ fn abort_model_import(transfer_id: String, state: State<'_, AppState>) -> Result
     Ok(())
 }
 
-
-fn external_runtime_spec(provider: &str) -> Result<(&'static str, &'static str, &'static str), String> {
-    match provider {
-        "ollama" => Ok(("Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags")),
-        "lm-studio" => Ok(("LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models")),
-        _ => Err("Unsupported local runtime. Choose Ollama or LM Studio.".into()),
-    }
-}
-
-fn parse_external_runtime_models(provider: &str, payload: &Value) -> Vec<LocalRuntimeModel> {
-    let rows = if provider == "ollama" {
-        payload.get("models").and_then(Value::as_array)
-    } else if provider == "lm-studio" {
-        payload.get("data").and_then(Value::as_array)
-    } else {
-        None
-    };
-    let mut seen = HashSet::new();
-    rows.into_iter().flatten().filter_map(|row| {
-        let raw_id = if provider == "ollama" {
-            row.get("model").or_else(|| row.get("name"))
-        } else {
-            row.get("id")
-        };
-        let model_id = raw_id.and_then(Value::as_str)?.trim().to_string();
-        if model_id.is_empty() || model_id.len() > 512 || !seen.insert(model_id.clone()) {
-            return None;
-        }
-        let size_bytes = if provider == "ollama" {
-            row.get("size").and_then(Value::as_u64)
-        } else {
-            None
-        };
-        Some(LocalRuntimeModel { model_id, size_bytes })
-    }).collect()
-}
-
-#[tauri::command]
-async fn discover_local_runtimes() -> Result<Vec<LocalRuntimeStatus>, String> {
-    let client = Client::builder().timeout(Duration::from_millis(1400))
-        .build().map_err(|error| format!("Could not prepare local runtime discovery: {error}"))?;
-    let specs = [
-        ("ollama", "Ollama", "http://127.0.0.1:11434", "http://127.0.0.1:11434/api/tags"),
-        ("lm-studio", "LM Studio", "http://127.0.0.1:1234", "http://127.0.0.1:1234/v1/models"),
-    ];
-    let mut discovered = Vec::with_capacity(specs.len());
-    for (provider, display_name, base_url, models_url) in specs {
-        let status = match client.get(models_url).send().await {
-            Ok(response) if response.status().is_success() => {
-                match response.json::<Value>().await {
-                    Ok(payload) => {
-                        let models = parse_external_runtime_models(provider, &payload);
-                        let description = if models.is_empty() {
-                            "Server is reachable, but it did not return any model entries.".to_string()
-                        } else {
-                            format!("Connected · {} model(s) reported by the local server.", models.len())
-                        };
-                        LocalRuntimeStatus {
-                            provider: provider.into(),
-                            display_name: display_name.into(),
-                            base_url: base_url.into(),
-                            available: true,
-                            status: description,
-                            models,
-                        }
-                    }
-                    Err(error) => LocalRuntimeStatus {
-                        provider: provider.into(),
-                        display_name: display_name.into(),
-                        base_url: base_url.into(),
-                        available: false,
-                        status: format!("Server responded with unreadable model metadata: {error}"),
-                        models: Vec::new(),
-                    }
-                }
-            }
-            Ok(response) => LocalRuntimeStatus {
-                provider: provider.into(),
-                display_name: display_name.into(),
-                base_url: base_url.into(),
-                available: false,
-                status: format!("Local server returned HTTP {}.", response.status()),
-                models: Vec::new(),
-            },
-            Err(_) => LocalRuntimeStatus {
-                provider: provider.into(),
-                display_name: display_name.into(),
-                base_url: base_url.into(),
-                available: false,
-                status: "Not running or not reachable on this device. Start its local API server and retry.".into(),
-                models: Vec::new(),
-            }
-        };
-        discovered.push(status);
-    }
-    Ok(discovered)
-}
-
-#[tauri::command]
-async fn start_external_runtime(
-    provider: String,
-    model_id: String,
-    state: State<'_, AppState>,
-) -> Result<RuntimeInfo, String> {
-    let started = Instant::now();
-    let model_id = model_id.trim();
-    if model_id.is_empty() || model_id.len() > 512 {
-        return Err("A valid local model identifier is required.".into());
-    }
-    let (display_name, base_url, models_url) = external_runtime_spec(provider.trim())?;
-    let client = Client::builder().timeout(Duration::from_secs(4))
-        .build().map_err(|error| error.to_string())?;
-    let response = client.get(models_url).send().await
-        .map_err(|error| format!("{display_name} is not reachable at {base_url}: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!("{display_name} returned HTTP {} while listing local models.", response.status()));
-    }
-    let payload = response.json::<Value>().await.map_err(|error| format!("{display_name} returned invalid model metadata: {error}"))?;
-    let models = parse_external_runtime_models(provider.trim(), &payload);
-    if !models.iter().any(|model| model.model_id == model_id) {
-        return Err(format!("Model '{model_id}' was not listed by the {display_name} local server. Refresh the runtime list and try again."));
-    }
-
-    let mut current = state.runtime.lock().map_err(|_| "Runtime state lock failed".to_string())?;
-    if let Some(runtime) = current.as_mut() {
-        let still_running = match runtime.child.as_mut() {
-            Some(child) => child.try_wait().map_err(|error| error.to_string())?.is_none(),
-            None => true,
-        };
-        if still_running {
-            return Err("A model is already connected. Disconnect or unload it before switching models.".into());
-        }
-        *current = None;
-    }
-    *current = Some(RuntimeProcess {
-        child: None,
-        token: None,
-        base_url: base_url.into(),
-        model_id: model_id.to_string(),
-        backend: display_name.into(),
-    });
-    Ok(RuntimeInfo {
-        model_name: model_id.to_string(),
-        backend: format!("{display_name} · existing local server"),
-        startup_ms: started.elapsed().as_millis(),
-    })
-}
 
 fn available_loopback_port() -> Result<u16, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("Could not reserve a local inference port: {e}"))?;
@@ -2948,45 +2702,6 @@ Shared Memory: 8,136 MB
         assert_eq!(devices[0].shared_memory_bytes, Some(7 * 1024 * 1024 * 1024));
     }
 
-
-    #[test]
-    fn ollama_model_list_parsing_uses_real_model_ids_and_sizes() {
-        let payload = serde_json::json!({
-            "models": [
-                {"name":"qwen3:8b", "model":"qwen3:8b", "size": 5_100_000_000u64},
-                {"name":"llama3.2:latest", "size": 2_000_000_000},
-                {"name":"qwen3:8b", "size": 5_100_000_000u64}
-            ]
-        });
-        let models = parse_external_runtime_models("ollama", &payload);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].model_id, "qwen3:8b");
-        assert_eq!(models[0].size_bytes, Some(5_100_000_000u64));
-        assert_eq!(models[1].model_id, "llama3.2:latest");
-    }
-
-    #[test]
-    fn lm_studio_model_list_parsing_uses_openai_model_ids() {
-        let payload = serde_json::json!({
-            "data": [
-                {"id":"qwen/qwen3-8b-instruct", "object":"model"},
-                {"id":"mistral/ministral-8b", "object":"model"}
-            ]
-        });
-        let models = parse_external_runtime_models("lm-studio", &payload);
-        assert_eq!(models.len(), 2);
-        assert_eq!(models[0].model_id, "qwen/qwen3-8b-instruct");
-        assert_eq!(models[0].size_bytes, None);
-    }
-
-    #[test]
-    fn external_runtime_endpoints_are_loopback_only() {
-        let (_, ollama_url, _) = external_runtime_spec("ollama").unwrap();
-        let (_, lm_studio_url, _) = external_runtime_spec("lm-studio").unwrap();
-        assert!(ollama_url.starts_with("http://127.0.0.1:"));
-        assert!(lm_studio_url.starts_with("http://127.0.0.1:"));
-        assert!(external_runtime_spec("remote").is_err());
-    }
 
     #[test]
     fn gguf_header_validation_accepts_only_the_real_magic_prefix() {
