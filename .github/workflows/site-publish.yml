@@ -1,0 +1,72 @@
+name: Titan website publish — Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/site-publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: titan-pages-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish website (mandatory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout production source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify website JavaScript and regression tests
+        run: |
+          node --check site/site.js
+          node --check site/motion.js
+          node --check site/platform-detect.js
+          node --check site/download-safety.js
+          node --test site/tests/*.test.mjs
+
+      - name: Prepare canonical links, sitemap and release metadata
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SITE_URL: https://titan-llm-studio.pages.dev
+        run: node site/prepare-site.mjs
+
+      - name: Verify publish directory is complete
+        run: |
+          test -s site/index.html
+          test -s site/site.css
+          test -s site/site.js
+          test -s site/release-manifest.json
+          test -s site/site-config.json
+          test -s site/sitemap.xml
+          test -s site/robots.txt
+
+      - name: Publish to Cloudflare Pages (this job is not conditionally skipped)
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          command: pages deploy site --project-name=titan-llm-studio --branch=main
+
+      - name: Record production URL
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: |
+          echo "### Titan website published" >> "$GITHUB_STEP_SUMMARY"
+          echo "$DEPLOYMENT_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Production: https://titan-llm-studio.pages.dev/" >> "$GITHUB_STEP_SUMMARY"
