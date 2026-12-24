@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::{
     collections::BTreeSet,
     fs::File,
-    io::{BufReader, Read, Seek, SeekFrom},
+    io::{BufReader, Read, Seek},
     path::Path,
 };
 
