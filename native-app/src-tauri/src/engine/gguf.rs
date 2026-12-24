@@ -188,7 +188,7 @@ fn tensor_layout(data_type: u32) -> Option<(&'static str, u64, u64)> {
         6 => ("Q5_0", 32, 22),
         7 => ("Q5_1", 32, 24),
         8 => ("Q8_0", 32, 34),
-        9 => ("Q8_1", 32, 36),
+        9 => ("Q8_1", 32, 40),
         10 => ("Q2_K", 256, 84),
         11 => ("Q3_K", 256, 110),
         12 => ("Q4_K", 256, 144),
@@ -292,6 +292,9 @@ pub fn inspect_file(path: &Path) -> Result<GgufInspection, String> {
         }
         let data_type_code = read_u32(&mut reader)?;
         let offset = read_u64(&mut reader)?;
+        if offset % u64::from(alignment) != 0 {
+            return Err(format!("Tensor '{name}' offset {offset} is not aligned to the declared {alignment}-byte boundary."));
+        }
         let (data_type, byte_length) = if let Some((type_name, block_elements, block_bytes)) = tensor_layout(data_type_code) {
             if elements % block_elements != 0 {
                 return Err(format!("Tensor '{name}' has {elements} elements, which is not divisible by the {block_elements}-element {type_name} block."));
