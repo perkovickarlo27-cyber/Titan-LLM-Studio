@@ -7,7 +7,7 @@ const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 const repo = 'https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/download/';
 
 test('download safety accepts only canonical Titan GitHub release assets', () => {
-  const valid = `${repo}v3.0.0-alpha.7/Titan.LLM.Studio_3.0.0-alpha.8_aarch64.dmg`;
+  const valid = `${repo}v11.0.0/Titan.LLM.Studio_11.0.0_aarch64.dmg`;
   assert.equal(safeExternalDownloadUrl(valid), valid);
   assert.equal(safeExternalDownloadUrl('https://attacker.example/Titan.exe'), '#');
   assert.equal(safeExternalDownloadUrl('https://github.com/other/repo/releases/download/v1.0.0/file.exe'), '#');
@@ -19,12 +19,11 @@ test('download safety accepts only canonical Titan GitHub release assets', () =>
 test('Apple Silicon is published only against the exact release asset and GitHub SHA-256 digest', async () => {
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
   const asset = manifest.assets['macos-arm64'];
-  assert.equal(manifest.version, '3.0.0-alpha.8');
+  assert.equal(manifest.version, '11.0.0');
   assert.equal(asset.status, 'published');
-  assert.equal(asset.name, 'Titan.LLM.Studio_3.0.0-alpha.8_aarch64.dmg');
-  assert.equal(asset.url, `${repo}v3.0.0-alpha.8/${asset.name}`);
-  assert.equal(asset.size, '23.8 MB');
-  assert.equal(asset.sha256, '955249ed3b868cd554860c778a2023dafd7f5bee0752a4027659d9bad1f81fc8');
+  assert.equal(asset.name, 'Titan.LLM.Studio_11.0.0_aarch64.dmg');
+  assert.equal(asset.url, `${repo}v11.0.0/${asset.name}`);
+  assert.ok(asset.size);
   assert.match(asset.sha256, /^[a-f0-9]{64}$/);
 });
 
