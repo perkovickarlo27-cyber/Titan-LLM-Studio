@@ -152,6 +152,12 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /Get-Command link\.exe/);
   assert.match(workflow, /VCToolsInstallDir/);
   assert.match(workflow, /CMAKE_GENERATOR=Ninja Multi-Config/);
+  assert.ok(workflow.includes("CARGO_TARGET_DIR: ${{ runner.os == 'Windows'"));
+  assert.ok(workflow.includes('vulkan-shaders-gen-prefix/src/vulkan-shaders-gen-build'));
+  assert.ok(workflow.includes('project(TitanNestedProbe C CXX)'));
+  assert.ok(workflow.includes('Deep ExternalProject build path length'));
+  assert.ok(packaged.includes('process.env.CARGO_TARGET_DIR'));
+  assert.ok(packaged.includes('path.resolve(process.env.CARGO_TARGET_DIR)'));
   assert.match(workflow, /CMAKE_MAKE_PROGRAM/);
   assert.match(workflow, /windows-x64-vulkan\.cmake/);
   assert.match(workflow, /Prove nested CMake can execute Ninja and MSVC/);
@@ -159,6 +165,8 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /install\(TARGETS titan_nested_probe ARCHIVE DESTINATION lib\)/);
   assert.match(workflow, /windows-nested-cmake\.log/);
   assert.match(workflow, /No CMake cache exists; the platform failed before native compilation\./);
+  assert.ok(workflow.includes('target_dir="${CARGO_TARGET_DIR:-native-app/src-tauri/target}"'));
+  assert.ok(workflow.includes('find "$target_dir" -name CMakeCache.txt'));
   const legacyWorkflow = await read('../.github/workflows/release.yml');
   assert.match(legacyWorkflow, /Legacy Titan release workflow/);
   assert.doesNotMatch(legacyWorkflow, /branches: \[main/);
@@ -189,4 +197,14 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   const macToolchain = await readFile(new URL('../native-app/src-tauri/ci/macos-deployment.cmake', import.meta.url), 'utf8');
   assert.match(macToolchain, /CMAKE_OSX_DEPLOYMENT_TARGET.*11\.0/);
   assert.match(armToolchain, /arm64-pc-windows-msvc/);
+});
+
+
+test('release packaging reads the short Cargo target directory used by every platform build', async () => {
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
+  const packaged = await read('../scripts/package-platform-release.mjs');
+  assert.ok(workflow.includes("CARGO_TARGET_DIR: ${{ runner.os == 'Windows'"));
+  assert.ok(workflow.includes('target_dir="${CARGO_TARGET_DIR:-native-app/src-tauri/target}"'));
+  assert.ok(packaged.includes('const cargoTargetDir = process.env.CARGO_TARGET_DIR'));
+  assert.ok(packaged.includes("path.join(cargoTargetDir, config.target, 'release/bundle')"));
 });
