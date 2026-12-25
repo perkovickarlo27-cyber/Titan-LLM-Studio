@@ -674,3 +674,26 @@ body[data-theme="dark"] .local-badge,body[data-theme="dark"] .dashboard-card:not
   background:var(--surface-muted) !important; border-color:var(--line) !important; color:var(--ink-soft) !important;
 }
 body[data-theme="dark"] .local-badge i { background:var(--ink) !important; }
+
+/* Neutral dashboard instrumentation — remove the last blue-grey grids/orbits and green status marks. */
+.dashboard-heading-status { background:var(--surface-muted) !important; color:var(--ink-soft) !important; border-color:var(--line) !important; }
+.dashboard-heading-status i,.dashboard-proof i { background:var(--ink) !important; box-shadow:none !important; }
+.workspace-capabilities i { background:transparent !important; color:var(--muted) !important; }
+.dashboard-visual-grid {
+  background-image:linear-gradient(rgba(0,0,0,.065) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.065) 1px,transparent 1px) !important;
+}
+.dashboard-orbit,.dashboard-orbit-one,.dashboard-orbit-two,.dashboard-orbit-three { border-color:rgba(25,25,25,.15) !important; }
+.dashboard-visual-core { background:var(--surface-muted) !important; border-color:var(--line) !important; box-shadow:none !important; }
+.dashboard-visual-tag { background:var(--surface) !important; color:var(--ink-soft) !important; border-color:var(--line) !important; box-shadow:none !important; }
+.dashboard-model-list span,.dashboard-stats span { color:var(--muted) !important; }
+.dashboard-model-list b,.dashboard-stats b,.message-body>b { color:var(--ink) !important; }
+body[data-theme="dark"] .dashboard-visual-grid {
+  background-image:linear-gradient(rgba(255,255,255,.065) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.065) 1px,transparent 1px) !important;
+}
+body[data-theme="dark"] .dashboard-orbit,body[data-theme="dark"] .dashboard-orbit-one,
+body[data-theme="dark"] .dashboard-orbit-two,body[data-theme="dark"] .dashboard-orbit-three {
+  border-color:rgba(255,255,255,.15) !important;
+}
+body[data-theme="dark"] .workspace-capabilities i { color:var(--muted) !important; background:transparent !important; }
+body[data-theme="dark"] .dashboard-proof i,body[data-theme="dark"] .dashboard-heading-status i { background:var(--ink) !important; }
+

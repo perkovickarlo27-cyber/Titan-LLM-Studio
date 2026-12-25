@@ -113,3 +113,10 @@ test('GGUF discovery covers system Desktop/Documents and OneDrive folders with a
   assert.match(rust, /recursive_scan_finds_a_valid_gguf_below_a_downloads_subfolder/);
 });
 
+test('dashboard visual grid, orbit rings and status indicators use neutral surfaces in both themes', () => {
+  assert.match(desktopTokens, /\.dashboard-visual-grid\s*\{[\s\S]*rgba\(0,0,0/);
+  assert.match(desktopTokens, /body\[data-theme="dark"\] \.dashboard-visual-grid\s*\{[\s\S]*rgba\(255,255,255/);
+  assert.match(desktopTokens, /\.dashboard-heading-status i,\.dashboard-proof i\s*\{[^}]*background:var\(--ink\)/);
+  assert.match(desktopTokens, /\.workspace-capabilities i\s*\{[^}]*background:transparent/);
+});
+

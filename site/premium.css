@@ -388,3 +388,11 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   }
 }
 
+/* Let the photographic scan adapt to any responsive hero height. */
+.hero-photo-scan { top:0; }
+@keyframes titan-site-scan {
+  0%,10% { opacity:0; top:0; }
+  18%,78% { opacity:.68; }
+  100% { opacity:0; top:100%; }
+}
+
