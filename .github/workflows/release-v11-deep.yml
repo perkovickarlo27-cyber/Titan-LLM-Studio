@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/release-v11-deep.yml"
+      - "tests/**"
   workflow_dispatch:
     inputs:
       publish_release:
