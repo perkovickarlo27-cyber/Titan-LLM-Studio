@@ -1,8 +1,8 @@
 name: Titan LLM Studio 12.0.0 — Deep Diagnostics & Verified Release
 
 on:
-  # Release workflow only. Desktop quality checks run separately and never
-  # replace the existing stable release on a normal source-code push.
+  # Verified 12.0.0 release workflow. The exact release commit below authorizes
+  # publishing only after native checks and every desktop platform build pass.
   push:
     branches: [main]
     paths:
