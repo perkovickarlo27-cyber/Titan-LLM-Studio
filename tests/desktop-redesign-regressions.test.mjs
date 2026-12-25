@@ -103,3 +103,13 @@ test('dark desktop theme overrides legacy navy panels, nav, badges and secondary
   assert.match(desktopTokens, /body\[data-theme="dark"\] \.button\.secondary,body\[data-theme="dark"\] \.mini-tool/);
   assert.match(desktopTokens, /body\[data-theme="dark"\] \.dashboard-visual-tag/);
 });
+
+test('GGUF discovery covers system Desktop/Documents and OneDrive folders with a larger bounded recursive scan', () => {
+  assert.match(rust, /app\.path\(\)\.desktop_dir\(\)/);
+  assert.match(rust, /add_model_search_root\(&mut roots, documents\.clone\(\), "Documents"\)/);
+  assert.match(rust, /"OneDrive \/ Documents"/);
+  assert.match(rust, /"OneDrive \/ Desktop"/);
+  assert.match(rust, /MAX_GGUF_SCAN_ENTRIES_PER_ROOT:\s*usize\s*=\s*20_000/);
+  assert.match(rust, /recursive_scan_finds_a_valid_gguf_below_a_downloads_subfolder/);
+});
+

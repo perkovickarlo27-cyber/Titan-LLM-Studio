@@ -1900,6 +1900,10 @@ fn save_model_search_folders(app: &AppHandle, folders: &[PathBuf]) -> Result<(),
     }
 }
 
+const MAX_GGUF_SCAN_DEPTH: usize = 10;
+const MAX_GGUF_SCAN_ENTRIES_PER_ROOT: usize = 20_000;
+const MAX_GGUF_DISCOVERED_RESULTS: usize = 500;
+
 fn add_local_model_result(
     path: &Path,
     source: &str,
@@ -1908,7 +1912,7 @@ fn add_local_model_result(
     seen: &mut HashSet<PathBuf>,
     output: &mut Vec<LocalModelDiscovery>,
 ) {
-    if output.len() >= 300 { return; }
+    if output.len() >= MAX_GGUF_DISCOVERED_RESULTS { return; }
     let canonical = match path.canonicalize() { Ok(value) => value, Err(_) => return };
     if !seen.insert(canonical.clone()) { return; }
     let metadata = match fs::metadata(&canonical) { Ok(value) => value, Err(_) => return };
@@ -1936,11 +1940,11 @@ fn scan_gguf_directory(
     seen: &mut HashSet<PathBuf>,
     output: &mut Vec<LocalModelDiscovery>,
 ) {
-    if depth > 8 || *visited >= 5000 || output.len() >= 300 { return; }
+    if depth > MAX_GGUF_SCAN_DEPTH || *visited >= MAX_GGUF_SCAN_ENTRIES_PER_ROOT || output.len() >= MAX_GGUF_DISCOVERED_RESULTS { return; }
     let entries = match fs::read_dir(folder) { Ok(value) => value, Err(_) => return };
     for entry in entries.flatten() {
         *visited += 1;
-        if *visited >= 5000 || output.len() >= 300 { break; }
+        if *visited >= MAX_GGUF_SCAN_ENTRIES_PER_ROOT || output.len() >= MAX_GGUF_DISCOVERED_RESULTS { break; }
         let path = entry.path();
         let file_type = match entry.file_type() { Ok(value) => value, Err(_) => continue };
         if file_type.is_symlink() {
@@ -2151,13 +2155,20 @@ fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<L
             add_model_search_root(&mut roots, downloads, "Downloads");
         }
         if let Ok(documents) = app.path().document_dir() {
+            add_model_search_root(&mut roots, documents.clone(), "Documents");
             add_model_search_root(&mut roots, documents.join("Models"), "Documents / Models");
+        }
+        if let Ok(desktop) = app.path().desktop_dir() {
+            add_model_search_root(&mut roots, desktop, "Desktop");
         }
     }
     #[cfg(windows)]
     for variable in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
         if let Some(root) = std::env::var_os(variable) {
-            add_model_search_root(&mut roots, PathBuf::from(root).join("Downloads"), "OneDrive / Downloads");
+            let root = PathBuf::from(root);
+            for (folder, label) in [("Downloads", "OneDrive / Downloads"), ("Documents", "OneDrive / Documents"), ("Desktop", "OneDrive / Desktop")] {
+                add_model_search_root(&mut roots, root.join(folder), label);
+            }
         }
     }
     for folder in load_model_search_folders(&app)? {
@@ -2619,6 +2630,48 @@ mod known_download_root_tests {
         assert_eq!(roots[0].0, downloads);
         assert_eq!(roots[0].1, "Downloads");
         let _ = fs::remove_dir_all(base);
+    }
+}
+
+#[cfg(test)]
+mod recursive_model_search_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn recursive_scan_finds_a_valid_gguf_below_a_downloads_subfolder() {
+        let base = std::env::temp_dir().join(format!(
+            "titan-gguf-search-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let downloads = base.join("Downloads");
+        let models = downloads.join("Archive").join("AI").join("Models");
+        fs::create_dir_all(&models).unwrap();
+        let model = models.join("local-test-model.gguf");
+        let mut bytes = vec![0u8; 1024 * 1024];
+        bytes[..4].copy_from_slice(b"GGUF");
+        fs::write(&model, bytes).unwrap();
+
+        let mut visited = 0;
+        let mut seen = HashSet::new();
+        let mut discovered = Vec::new();
+        scan_gguf_directory(
+            &downloads, &downloads, "Downloads", 0,
+            &mut visited, &mut seen, &mut discovered
+        );
+        assert_eq!(discovered.len(), 1);
+        assert_eq!(discovered[0].display_name, "local-test-model");
+        assert_eq!(discovered[0].source, "Downloads");
+        assert!(discovered[0].importable);
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn gguf_scan_limits_are_large_enough_for_real_download_folders_but_bounded() {
+        assert_eq!(MAX_GGUF_SCAN_ENTRIES_PER_ROOT, 20_000);
+        assert_eq!(MAX_GGUF_SCAN_DEPTH, 10);
+        assert_eq!(MAX_GGUF_DISCOVERED_RESULTS, 500);
     }
 }
 

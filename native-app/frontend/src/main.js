@@ -161,7 +161,7 @@ function renderShell(){
     </section>
     <section class="model-tab-panel" id="model-tab-installed" hidden>
       <div class="installed-toolbar"><div><h2>Installed models</h2><p>Titan models already installed, plus GGUF models found in folders you choose.</p></div><div class="installed-actions"><button class="button secondary" id="scan-local-models" type="button">Search GGUF files</button><button class="button secondary" id="add-model-folder" type="button">Add folder</button><button class="button secondary" id="import-model" type="button">Import GGUF</button></div></div>
-      <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Titan searches the system Downloads folder, common AI model locations and any folders you add. It never scans an entire drive or your whole home directory.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
+      <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Titan searches the system Downloads, Documents and Desktop folders, OneDrive locations, common AI caches and any folders you add. It does not scan an entire drive or your whole home directory.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
 <div class="installed-model-layout">
         <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
         <div class="panel model-settings"><span class="eyebrow">TITAN LOCAL ENGINE</span><h2>Runtime settings</h2>
@@ -422,7 +422,7 @@ function renderLocalModelDiscovery(){
   if(!root)return;
   $('local-discovery-count').textContent=`${state.localModels.length} found`;
   if(!state.localModels.length){
-    root.innerHTML='<div class="empty-line">No valid GGUF models found. Titan searched Downloads, Models, AI Models, Documents/Models and common local AI caches. Add another folder or choose a GGUF file to import directly.</div>';
+    root.innerHTML='<div class="empty-line">No valid GGUF models found. Titan searched Downloads, Documents, Desktop, OneDrive, Models, AI Models and common local AI caches. Add another folder or choose a GGUF file to import directly.</div>';
   }else{
     root.innerHTML=state.localModels.map(model=>{
       const source=esc(model.source||'Local folder');
@@ -446,13 +446,13 @@ function renderLocalModelDiscovery(){
 async function scanLocalModels(){
   const button=$('scan-local-models');
   if(button)button.disabled=true;
-  if($('local-discovery-status'))$('local-discovery-status').textContent='Searching the system Downloads folder, Models, AI Models, Documents/Models, LM Studio, Hugging Face cache, Ollama and selected folders…';
+  if($('local-discovery-status'))$('local-discovery-status').textContent='Searching Downloads, Documents, Desktop, OneDrive, AI model folders and local model caches…';
   try{
     state.localModels=await invoke('scan_local_models');
     state.localScanned=true;
     state.modelFolders=await invoke('list_model_search_folders');
     renderLocalModelDiscovery();
-    $('local-discovery-status').textContent=`Search complete · ${state.localModels.length} verified GGUF file(s) found across system Downloads, common AI folders and selected folders.`;
+    $('local-discovery-status').textContent=`Search complete · ${state.localModels.length} verified GGUF file(s) found across Downloads, Documents, Desktop, OneDrive, AI folders and selected folders.`;
   }catch(error){
     $('local-discovery-status').textContent=String(error.message||error);
     toast(String(error));
