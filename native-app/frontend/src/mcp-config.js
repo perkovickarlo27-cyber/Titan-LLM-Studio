@@ -30,7 +30,9 @@ function normalizeServer(value, name) {
     throw new TypeError(`MCP server "${name}" cannot set shell. Titan starts the configured executable without a shell.`);
   }
   const command = assertText(value.command, `mcpServers.${name}.command`, 1024);
-  if (/\\s/.test(command) && !/[\\\\/]/.test(command)) {
+  const hasWhitespace = [...command].some(character => character.trim() === '');
+  const isExplicitPath = command.includes('/') || command.includes(String.fromCharCode(92));
+  if (hasWhitespace && !isExplicitPath) {
     throw new TypeError(`mcpServers.${name}.command must be only the executable. Put arguments in the args array; shell command strings are not supported.`);
   }
   if (value.args !== undefined && (!Array.isArray(value.args) || value.args.length > MAX_ARGS)) {
