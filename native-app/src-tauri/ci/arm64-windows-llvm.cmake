@@ -24,3 +24,7 @@ set(_titan_warn_flags "-Wno-format -Wno-unused-variable -Wno-unused-function -Wn
 
 set(CMAKE_C_FLAGS_INIT   "${_titan_arch_flags} ${_titan_warn_flags}")
 set(CMAKE_CXX_FLAGS_INIT "${_titan_arch_flags} ${_titan_warn_flags}")
+
+# llama.cpp uses C++ exceptions in GGUF parsing. clang-cl disables them unless
+# the MSVC-compatible exception model is explicitly enabled.
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /EHsc" CACHE STRING "Titan ARM64 C++ flags" FORCE)
