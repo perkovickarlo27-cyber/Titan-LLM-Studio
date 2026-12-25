@@ -222,6 +222,11 @@ jobs:
         shell: pwsh
         run: |
           choco install ninja -y --no-progress
+          $ninja = (Get-Command ninja.exe -ErrorAction Stop).Source
+          if (!(Test-Path $ninja)) { throw "Ninja executable does not exist: $ninja" }
+          Write-Host "Using Ninja executable: $ninja"
+          $env:CMAKE_MAKE_PROGRAM = $ninja
+          Add-Content $env:GITHUB_ENV "CMAKE_MAKE_PROGRAM=$ninja"
           ninja --version
           if ('${{ matrix.platform }}' -eq 'windows-arm64') {
             choco install llvm --version=22.1.8 -y --no-progress
@@ -285,6 +290,8 @@ jobs:
             $env:CMAKE_GENERATOR = 'Ninja Multi-Config'
             $env:CC = 'cl'
             $env:CXX = 'cl'
+            # Pass the exact installed Ninja path into nested CMake projects.
+            $env:CMAKE_MAKE_PROGRAM = (Get-Command ninja.exe -ErrorAction Stop).Source
           }
           elseif ('${{ matrix.platform }}' -eq 'windows-arm64') {
             # llama.cpp ARM64 CPU backend requires LLVM/Clang with this toolchain.
@@ -302,10 +309,16 @@ jobs:
             macos-x64)
               # std::filesystem APIs used by ggml require macOS 10.15 or newer.
               export MACOSX_DEPLOYMENT_TARGET="10.15"
+              export CMAKE_OSX_DEPLOYMENT_TARGET="10.15"
+              export CFLAGS="-mmacosx-version-min=10.15 ${CFLAGS:-}"
+              export CXXFLAGS="-mmacosx-version-min=10.15 ${CXXFLAGS:-}"
               ;;
             macos-arm64)
               # Apple Silicon support starts with macOS 11.
               export MACOSX_DEPLOYMENT_TARGET="11.0"
+              export CMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+              export CFLAGS="-mmacosx-version-min=11.0 ${CFLAGS:-}"
+              export CXXFLAGS="-mmacosx-version-min=11.0 ${CXXFLAGS:-}"
               ;;
           esac
           npx tauri build --bundles ${{ matrix.bundle }} --target ${{ matrix.target }}
