@@ -20,6 +20,16 @@ Deploy the contents of this directory as the site root. Keep the relative paths 
 - titan-mark.png, titan-mark.svg and social-preview.png — Titan identity and social preview
 - IMAGE-CREDITS.md — sources and licences for contextual workstation and hardware photographs
 
+CLOUDFLARE PAGES — GIT BUILD SETTINGS
+For a Git-connected Pages project:
+- Repository: perkovickarlo27-cyber/Titan-LLM-Studio
+- Production branch: main
+- Root directory: /
+- Build command: node site/prepare-site.mjs
+- Output directory: site
+- Environment: GITHUB_REPOSITORY=perkovickarlo27-cyber/Titan-LLM-Studio
+- Environment: SITE_URL=https://titan-llm-studio.pages.dev
+
 CLOUDFLARE PAGES — DIRECT UPLOAD
 The production project is deployed through Cloudflare Pages Direct Upload. Upload all public static files under site/ as one deployment. Include _headers and all referenced images, stylesheets and scripts; do not upload prepare-site.mjs or the site tests as public assets.
 
