@@ -1,20 +1,22 @@
 # Desktop release checklist — Titan LLM Studio
 
-## Current published release
+## Target release: v12.0.0
 
-GitHub Release `v3.0.0-alpha.7` contains installers and SHA-256 sidecars for all seven desktop targets:
+The 12.0.0 desktop release is built from the current `main` source. It is not considered published until the GitHub release contains all installers and SHA-256 sidecars and the website manifest points to those exact assets.
 
-| Target | Published package |
+## Platform matrix
+
+| Target | Package |
 |---|---|
-| Windows x86 | NSIS EXE · 9.2 MB |
-| Windows x64 | NSIS EXE · 18.4 MB |
-| Windows ARM64 | NSIS EXE · 9.0 MB |
-| Linux x64 | AppImage · 104.6 MB; DEB · 30.6 MB |
-| Linux ARM64 | AppImage · 88.8 MB; DEB · 15.3 MB |
-| macOS Intel x64 | DMG · 25.0 MB |
-| macOS Apple Silicon ARM64 | DMG · 23.7 MB |
+| Windows x86 | NSIS EXE |
+| Windows x64 | NSIS EXE |
+| Windows ARM64 | NSIS EXE |
+| Linux x64 | AppImage and DEB |
+| Linux ARM64 | AppImage and DEB |
+| macOS Intel x64 | DMG |
+| macOS Apple Silicon ARM64 | DMG |
 
-These are published artifacts, not proof that each package has been smoke-tested on every physical device. Signing and notarization are not configured.
+The CI workflow runs source regression tests, compiles and tests the embedded native runtime, builds the seven independent platform targets, collects diagnostics even when a platform fails, verifies package names and sizes, checks SHA-256 sidecars and publishes only after all required jobs pass.
 
 ## Runtime backend matrix
 
@@ -23,56 +25,32 @@ These are published artifacts, not proof that each package has been smoke-tested
 - Windows ARM64: CPU.
 - Linux x64: CPU fallback plus Vulkan runtime.
 - Linux ARM64: CPU.
-- macOS Intel x64: CPU fallback plus Metal runtime.
-- macOS Apple Silicon ARM64: CPU fallback plus Metal runtime.
+- macOS Intel x64 and Apple Silicon ARM64: CPU fallback plus Metal runtime.
 
-Titan must use a GPU runtime only when it enumerates a compatible usable device. A detected display adapter alone is not proof that inference is running on that GPU. CPU fallback must remain available where configured.
+A detected graphics adapter alone is not proof of active GPU inference. Titan must enumerate and successfully use a compatible device; CPU fallback remains available where configured.
 
-## Checklist for the next release
+## Release publication checks
 
-1. Confirm the application version is identical in `native-app/package.json`, Cargo and `tauri.conf.json`.
-2. Push a matching `v<version>` tag only after source tests pass.
-3. Run all seven platform jobs: Windows x86 / x64 / ARM64, Linux x64 / ARM64, macOS Intel / Apple Silicon.
-4. Verify each application binary and bundled llama.cpp runtime has the exact target architecture.
-5. Verify AppImage and DEB packages for both Linux architectures.
-6. Verify each DMG with `hdiutil verify`; verify application and runtime architectures match the runner.
-7. Verify every installer has a SHA-256 sidecar; compare it with the GitHub API asset digest when available.
-8. Verify release tag, application version and website manifest version match exactly.
-9. Confirm the manifest maps the exact OS/CPU package and never substitutes a different architecture.
-10. Run `npm test`, `npm run check`, frontend build, `cargo check` and `cargo test --lib`.
-11. Smoke-test packages on matching OS/CPU devices: app launch, model import, CPU inference, optional GPU enumeration/fallback, project browsing and guarded file actions.
-12. Verify production download links, checksum display, canonical URL, sitemap, robots, social preview and mobile layout.
+1. Confirm version 12.0.0 is identical in the root package, native package, Cargo manifest and Tauri config.
+2. Run source regression checks and native runtime compilation/tests.
+3. Build all seven OS/CPU targets independently.
+4. Verify expected executable/package architecture and installer filenames.
+5. Verify Linux AppImage and DEB packages for both supported architectures.
+6. Verify each macOS DMG with `hdiutil verify`.
+7. Create and validate a SHA-256 sidecar for every installer.
+8. Publish tag `v12.0.0` only after all platform jobs and diagnostics succeed.
+9. Synchronize the download website manifest from the real release assets and compare GitHub release digests.
+10. Deploy the complete `site/` directory to the existing Cloudflare Pages project `titan-llm-studio`.
+11. Check the production page, platform matching, download URLs and checksum display.
 
 ## Project change approval
 
-The current source includes side-by-side review and hash-bound native approval. Before merging this implementation, verify:
-- the UI shows the current and proposed contents before any write;
-- reject and Escape discard the staged proposal;
-- apply uses the exact reviewed SHA-256;
-- the native backend rechecks the original file hash and active project root;
-- a changed original file causes a refusal rather than an overwrite;
-- approvals are one-time and backups are preserved;
-- backup history verifies SHA-256, prevents path escape/symlink restore and backs up the current version before restore;
-- binary files and symlink paths cannot be edited as text;
-- GPU offload checks a safe VRAM/shared-memory budget and falls back to CPU when memory is insufficient or unknown;
-- benchmark separates TTFT, prompt processing and generation timing.
-
-Rename, delete and folder creation still require explicit confirmation. Do not describe every operation as a diff review if it is not.
+The current source includes side-by-side review and hash-bound native approval. Applying a proposed change is bound to the reviewed SHA-256, rechecks the original file and retains a backup. Backup restore verifies the selected backup and backs up the current file first. Rename, delete and folder creation require explicit confirmation.
 
 ## Signing and security
 
-Do not claim Windows Authenticode signing or Apple code signing/notarization unless the packaged binaries carry valid signatures. The current macOS DMGs are not notarized.
+Windows Authenticode signing and Apple code signing/notarization are not configured. Do not claim that an installer is signed or notarized unless its actual signature has been verified.
 
-## Computer Use roadmap
+## Computer-use limits
 
-Computer Use is not part of published alpha.7. Planned sequence:
-1. Browser Use MVP with a local isolated browser, narrow permission scopes, visible action log and working pause/stop.
-2. Windows Desktop Use scoped to a user-selected window/monitor, explicit OS permissions and confirmation for risky actions.
-3. macOS/Linux adapters after platform-specific tests.
-4. Local vision-model support only for models that actually expose image input.
-
-Website prompt injection must never expand permissions, access secrets or bypass confirmation. Screenshots and logs stay local and must not be retained without explicit consent.
-
-## Release signing
-
-Plan Windows Authenticode signing, Apple Developer signing and notarization before polished public distribution. Do not claim a signature unless it is attached and verified in the published binary.
+Browser Use is DOM-based through a dedicated local browser profile. It is not native desktop mouse/keyboard control or screenshot vision. Titan does not expose a general-purpose terminal or arbitrary shell; fixed project tasks require explicit approval and execute under the user's OS account rather than an OS sandbox.
