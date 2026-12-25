@@ -164,6 +164,8 @@ jobs:
     env:
       CARGO_BUILD_JOBS: "2"
       CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      # Keep deep Vulkan ExternalProject compiler probes below Windows MAX_PATH.
+      CARGO_TARGET_DIR: ${{ runner.os == 'Windows' && 'C:/t' || format('{0}/titan-target', runner.temp) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -281,18 +283,20 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path (Join-Path $env:GITHUB_WORKSPACE 'native-app/release-diagnostics') | Out-Null
           $preflightLog = Join-Path $env:GITHUB_WORKSPACE 'native-app/release-diagnostics/windows-nested-cmake.log'
-          $root = Join-Path $env:RUNNER_TEMP 'titan-nested-cmake-probe'
-          $source = Join-Path $root 'outer'
+          if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) { throw 'CARGO_TARGET_DIR must point to the short CI build directory.' }
+          $root = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc\release\build\llama-crab-sys\preflight\out\build'
+          $source = Join-Path $env:RUNNER_TEMP 'titan-nested-cmake-probe\outer'
           $child = Join-Path $source 'child'
-          $build = Join-Path $root 'build'
+          $build = $root
+          $childBuild = Join-Path $build 'ggml\src\ggml-vulkan\vulkan-shaders-gen-prefix\src\vulkan-shaders-gen-build'
           New-Item -ItemType Directory -Force -Path $child | Out-Null
           @'
           cmake_minimum_required(VERSION 3.20)
-          project(TitanNestedProbe C)
+          project(TitanNestedProbe C CXX)
           include(ExternalProject)
           ExternalProject_Add(child_probe
             SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/child"
-            BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/child-build"
+            BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/ggml/src/ggml-vulkan/vulkan-shaders-gen-prefix/src/vulkan-shaders-gen-build"
             CMAKE_GENERATOR "${CMAKE_GENERATOR}"
             # Do not force CMAKE_MAKE_PROGRAM into the child project:
             # reproduce the Vulkan ExternalProject behavior and prove that
@@ -303,12 +307,15 @@ jobs:
           '@ | Set-Content -Encoding UTF8 (Join-Path $source 'CMakeLists.txt')
           @'
           cmake_minimum_required(VERSION 3.20)
-          project(TitanNestedChild C)
+          project(TitanNestedChild C CXX)
           add_library(titan_nested_probe STATIC probe.c)
           install(TARGETS titan_nested_probe ARCHIVE DESTINATION lib)
           '@ | Set-Content -Encoding UTF8 (Join-Path $child 'CMakeLists.txt')
           'int titan_nested_probe(void) { return 11; }' | Set-Content -Encoding UTF8 (Join-Path $child 'probe.c')
-          "=== Outer CMake configure ===" | Set-Content $preflightLog
+          "=== Deep nested CMake configure ===" | Set-Content $preflightLog
+          "CARGO_TARGET_DIR=$env:CARGO_TARGET_DIR" | Add-Content $preflightLog
+          "Deep ExternalProject build path length=$($childBuild.Length)" | Add-Content $preflightLog
+          if ($childBuild.Length -gt 190) { throw "Preflight path is not short enough: $($childBuild.Length) characters." }
           $env:PATH = "C:\titan-tools;$env:PATH"
           cmake -S $source -B $build -G 'Ninja Multi-Config' "-DCMAKE_MAKE_PROGRAM=$env:TITAN_NINJA_EXECUTABLE" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE" *>> $preflightLog
           $configureCode = $LASTEXITCODE
@@ -412,10 +419,13 @@ jobs:
             echo "cmake_make_program=${CMAKE_MAKE_PROGRAM:-not-set}"
             echo "cmake_toolchain=${CMAKE_TOOLCHAIN_FILE:-not-set}"
             echo "macos_deployment=${MACOSX_DEPLOYMENT_TARGET:-not-set}"
+            echo "cargo_target_dir=${CARGO_TARGET_DIR:-native-app/src-tauri/target}"
             echo
             echo "=== CMake cache values ==="
-            if [ -d native-app/src-tauri/target ]; then
-              find native-app/src-tauri/target -name CMakeCache.txt -type f -print 2>/dev/null | while read -r cache; do
+            target_dir="${CARGO_TARGET_DIR:-native-app/src-tauri/target}"
+            if command -v cygpath >/dev/null 2>&1; then target_dir="$(cygpath -u "$target_dir")"; fi
+            if [ -d "$target_dir" ]; then
+              find "$target_dir" -name CMakeCache.txt -type f -print 2>/dev/null | while read -r cache; do
                 echo "--- $cache"
                 grep -E '^(CMAKE_(MAKE_PROGRAM|GENERATOR|C_COMPILER|CXX_COMPILER|OSX_DEPLOYMENT_TARGET)|GGML_VULKAN):' "$cache" || true
               done
@@ -437,7 +447,8 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          files=(native-app/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          target_dir="${CARGO_TARGET_DIR:-native-app/src-tauri/target}"
+          files=("$target_dir/${{ matrix.target }}/release/bundle/dmg/"*.dmg)
           test ${#files[@]} -gt 0 || { echo "No macOS DMG was produced"; exit 1; }
           for file in "${files[@]}"; do hdiutil verify "$file"; done
 
