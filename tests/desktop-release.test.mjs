@@ -97,7 +97,7 @@ test('seven platform installer builds compile the embedded runtime and do not bu
 });
 
 test('release waits for every platform, replaces the old incorrect v11.0.0 release and updates the website manifest', async () => {
-  const workflow = await read('../.github/workflows/release.yml');
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
   assert.match(workflow, /needs: \[quality, native-check, build, diagnostics\]/);
   assert.match(workflow, /gh release delete "\$tag" --yes --cleanup-tag/);
   assert.match(workflow, /git push origin "\$tag"/);
