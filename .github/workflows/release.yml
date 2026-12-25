@@ -230,8 +230,8 @@ jobs:
           $ninja = $ninjaBinary.FullName
           $env:PATH = "$($ninjaBinary.DirectoryName);$env:PATH"
           Write-Host "Using Ninja executable: $ninja"
-          $env:CMAKE_MAKE_PROGRAM = $ninja
-          Add-Content $env:GITHUB_ENV "CMAKE_MAKE_PROGRAM=$ninja"
+          $env:TITAN_NINJA_EXECUTABLE = $ninja
+          Add-Content $env:GITHUB_ENV "TITAN_NINJA_EXECUTABLE=$ninja"
           ninja --version
           if ('${{ matrix.platform }}' -eq 'windows-arm64') {
             choco install llvm --version=22.1.8 -y --no-progress
@@ -296,12 +296,16 @@ jobs:
             $env:CC = 'cl'
             $env:CXX = 'cl'
             # Pass the exact installed Ninja path into nested CMake projects.
-            $env:CMAKE_MAKE_PROGRAM = (Get-ChildItem (Join-Path $env:ChocolateyInstall 'lib\ninja') -Filter ninja.exe -File -Recurse | Select-Object -First 1).FullName
+            $env:TITAN_NINJA_EXECUTABLE = (Get-ChildItem (Join-Path $env:ChocolateyInstall 'lib\ninja') -Filter ninja.exe -File -Recurse | Select-Object -First 1).FullName
+            $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:GITHUB_WORKSPACE 'native-app/src-tauri/ci/windows-x64-vulkan.cmake'
+            Add-Content $env:GITHUB_ENV "TITAN_NINJA_EXECUTABLE=$env:TITAN_NINJA_EXECUTABLE"
+            Add-Content $env:GITHUB_ENV "CMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE"
           }
           elseif ('${{ matrix.platform }}' -eq 'windows-arm64') {
             # llama.cpp ARM64 CPU backend requires LLVM/Clang with this toolchain.
             $env:CMAKE_GENERATOR = 'Ninja Multi-Config'
             $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:GITHUB_WORKSPACE 'native-app/src-tauri/ci/arm64-windows-llvm.cmake'
+            Add-Content $env:GITHUB_ENV "CMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE"
           }
           npx tauri build --bundles '${{ matrix.bundle }}' --target '${{ matrix.target }}'
 
@@ -312,16 +316,18 @@ jobs:
         run: |
           case "${{ matrix.platform }}" in
             macos-x64)
-              # std::filesystem APIs used by ggml require macOS 10.15 or newer.
-              export MACOSX_DEPLOYMENT_TARGET="10.15"
-              export CMAKE_OSX_DEPLOYMENT_TARGET="10.15"
-              export CFLAGS="-mmacosx-version-min=10.15 ${CFLAGS:-}"
-              export CXXFLAGS="-mmacosx-version-min=10.15 ${CXXFLAGS:-}"
-              ;;
-            macos-arm64)
-              # Apple Silicon support starts with macOS 11.
+              # Use one explicit deployment baseline for both Intel and Apple Silicon.
               export MACOSX_DEPLOYMENT_TARGET="11.0"
               export CMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+              export CMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/native-app/src-tauri/ci/macos-deployment.cmake"
+              export CFLAGS="-mmacosx-version-min=11.0 ${CFLAGS:-}"
+              export CXXFLAGS="-mmacosx-version-min=11.0 ${CXXFLAGS:-}"
+              ;;
+            macos-arm64)
+              # Apple Silicon and Intel use the same macOS 11 baseline.
+              export MACOSX_DEPLOYMENT_TARGET="11.0"
+              export CMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+              export CMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/native-app/src-tauri/ci/macos-deployment.cmake"
               export CFLAGS="-mmacosx-version-min=11.0 ${CFLAGS:-}"
               export CXXFLAGS="-mmacosx-version-min=11.0 ${CXXFLAGS:-}"
               ;;
