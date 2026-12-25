@@ -286,7 +286,7 @@ test('Titan Agent exposes real task progress and records native tool execution o
 
 test('the agent task loop uses embedded Titan inference and the existing native tool system', () => {
   assert.match(frontend, /async function runAgentLoop/);
-  assert.match(frontend, /runNativeChat\(messages,TOOL_DEFS,effortProfile\.maxTokens\)/);
+  assert.match(frontend, /runNativeChat\\(messages,buildAgentToolDefinitions\\(\\),effortProfile\\.maxTokens\\)/);
   assert.match(frontend, /executeTool\(name,args\)/);
   assert.match(frontend, /embeddedRuntime\.chat\(/);
   assert.doesNotMatch(frontend, /local_runtime_discover/);
@@ -334,7 +334,7 @@ test('LOW through ULTRA and ULTRA CODE change the actual local-agent budgets and
   for (const mode of ['low','medium','high','extreme','rampage','ultra']) assert.match(frontend, new RegExp(mode+':\\{passes:'));
   assert.match(frontend, /'ultra-code':\{passes:32,maxTokens:8192/);
   assert.match(frontend, /ULTRA CODE CODING-AGENT MODE/);
-  assert.match(frontend, /runNativeChat\(messages,TOOL_DEFS,effortProfile\.maxTokens\)/);
+  assert.match(frontend, /runNativeChat\\(messages,buildAgentToolDefinitions\\(\\),effortProfile\\.maxTokens\\)/);
   assert.match(frontend, /Never claim to execute a shell, terminal, build or test command/);
 });
 
@@ -357,7 +357,7 @@ test('desktop final visual system removes remote stock photography and uses a co
 
 test('benchmark reports embedded inference usage and first-token timing from the in-process stream', () => {
   assert.match(frontend, /async function runBenchmarkRequest/);
-  assert.match(frontend, /runNativeChat\(messages,TOOL_DEFS,effortProfile\.maxTokens\)/);
+  assert.match(frontend, /runNativeChat\\(messages,buildAgentToolDefinitions\\(\\),effortProfile\\.maxTokens\\)/);
   assert.match(frontend, /onFirstToken:\(\)=>\{firstTokenAt=performance\.now\(\);\}/);
   assert.match(frontend, /ttftMs:firstTokenAt===null\?null:firstTokenAt-started/);
   assert.match(frontend, /usage\.prompt_tokens/);

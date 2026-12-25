@@ -73,7 +73,7 @@ function desktopIntroContents(){
         <span class="os-intro-node os-intro-node-three"></span>
         <img src="/assets/titan-icon-512.png" alt="">
       </div>
-      <div class="os-intro-wordmark"><strong>TITAN</strong><span>LLM STUDIO</span></div>
+      <div class="os-intro-wordmark" aria-label="TITAN LLM STUDIO"><strong>TITAN</strong><span>LLM STUDIO</span></div>
       <p class="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</p>
       <div class="os-intro-progress" role="progressbar" aria-label="Starting Titan" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     </div>

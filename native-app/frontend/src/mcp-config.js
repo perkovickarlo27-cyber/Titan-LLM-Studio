@@ -30,6 +30,9 @@ function normalizeServer(value, name) {
     throw new TypeError(`MCP server "${name}" cannot set shell. Titan starts the configured executable without a shell.`);
   }
   const command = assertText(value.command, `mcpServers.${name}.command`, 1024);
+  if (/\\s/.test(command) && !/[\\\\/]/.test(command)) {
+    throw new TypeError(`mcpServers.${name}.command must be only the executable. Put arguments in the args array; shell command strings are not supported.`);
+  }
   if (value.args !== undefined && (!Array.isArray(value.args) || value.args.length > MAX_ARGS)) {
     throw new TypeError(`mcpServers.${name}.args must be an array of at most ${MAX_ARGS} strings.`);
   }
@@ -77,6 +80,8 @@ export function parseMcpConfig(input = '{}') {
     throw new TypeError(`Invalid MCP JSON: ${error.message}`);
   }
   if (!isRecord(parsed)) throw new TypeError('MCP configuration must be a JSON object.');
+  const unexpectedRootKeys = Object.keys(parsed).filter(key => key !== 'mcpServers');
+  if (unexpectedRootKeys.length) throw new TypeError(`Unsupported MCP root properties: ${unexpectedRootKeys.join(', ')}. Expected a standard mcpServers object.`);
   if (parsed.mcpServers === undefined) return { mcpServers: {} };
   if (!isRecord(parsed.mcpServers)) throw new TypeError('MCP configuration requires an object named mcpServers.');
   const entries = Object.entries(parsed.mcpServers);
@@ -128,9 +133,10 @@ export function buildMcpToolRegistry(serverStatuses = []) {
   const definitions = [];
   const lookup = {};
   const servers = Array.isArray(serverStatuses) ? serverStatuses : [];
-  for (const server of [...servers].filter(item => item?.connected && typeof item.name === 'string').sort((a, b) => a.name.localeCompare(b.name))) {
+  const lexical = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  for (const server of [...servers].filter(item => item?.connected && typeof item.name === 'string').sort((a, b) => lexical(a.name,b.name))) {
     const tools = Array.isArray(server.tools) ? server.tools : [];
-    for (const tool of [...tools].filter(item => typeof item?.name === 'string' && item.name.trim()).slice(0, MAX_TOOLS_PER_SERVER).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const tool of [...tools].filter(item => typeof item?.name === 'string' && item.name.trim()).slice(0, MAX_TOOLS_PER_SERVER).sort((a, b) => lexical(a.name,b.name))) {
       const name = mcpToolDefinitionName(server.name, tool.name);
       if (Object.hasOwn(lookup, name)) continue;
       lookup[name] = { serverName: server.name, toolName: tool.name };
