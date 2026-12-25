@@ -85,6 +85,11 @@ test('seven platform installer builds compile the embedded runtime and do not bu
   assert.match(workflow, /npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/);
   assert.match(workflow, /ilammy\/msvc-dev-cmd@v1/);
   assert.match(workflow, /Install verified Vulkan SDK for Windows x64/);
+  assert.match(workflow, /Join-Path \$sdk 'Lib'/);
+  assert.match(workflow, /vulkan-1\.lib/);
+  assert.match(workflow, /Add-Content \$env:GITHUB_ENV "LIB=\$env:LIB"/);
+  assert.match(workflow, /Verify Vulkan MSVC import library can link \(Windows x64\)/);
+  assert.match(workflow, /PFN_vkEnumerateInstanceVersion/);
   assert.match(workflow, /glslc/);
   assert.ok(cargo.includes('vendor/tauri-plugin-llama-crab'));
   assert.ok(cargo.includes('version = "=0.1.8"'));

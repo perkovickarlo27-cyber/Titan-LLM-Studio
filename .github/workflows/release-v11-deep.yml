@@ -206,9 +206,34 @@ jobs:
           & $installer --accept-licenses --default-answer --confirm-command install
           if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
           $sdk = "C:\VulkanSDK\$version"
-          if (!(Test-Path "$sdk\Include\vulkan\vulkan.hpp")) { throw 'Vulkan headers are missing.' }
+          $include = Join-Path $sdk 'Include'
+          $lib = Join-Path $sdk 'Lib'
+          $vulkanLibrary = Join-Path $lib 'vulkan-1.lib'
+          if (!(Test-Path (Join-Path $include 'vulkan\vulkan.hpp'))) { throw 'Vulkan headers are missing.' }
+          if (!(Test-Path $vulkanLibrary)) { throw "Vulkan MSVC import library is missing: $vulkanLibrary" }
+          $existingLib = [Environment]::GetEnvironmentVariable('LIB', 'Process')
+          $env:LIB = if ($existingLib) { "$lib;$existingLib" } else { $lib }
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_ENV "LIB=$env:LIB"
           Add-Content $env:GITHUB_PATH "$sdk\Bin"
+
+      - name: Verify Vulkan MSVC import library can link (Windows x64)
+        if: matrix.platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          $probeSource = Join-Path $env:RUNNER_TEMP 'titan-vulkan-link-probe.c'
+          $probeExe = Join-Path $env:RUNNER_TEMP 'titan-vulkan-link-probe.exe'
+          @'
+          #include <vulkan/vulkan.h>
+          int main(void) {
+              PFN_vkEnumerateInstanceVersion enumerateVersion = &vkEnumerateInstanceVersion;
+              return enumerateVersion == 0;
+          }
+          '@ | Set-Content -LiteralPath $probeSource -Encoding ascii
+          & cl.exe /nologo "/I$env:VULKAN_SDK\Include" $probeSource /link 'vulkan-1.lib' "/OUT:$probeExe"
+          if ($LASTEXITCODE -ne 0) { throw 'MSVC could not link the Vulkan SDK import library through LIB.' }
+          if (!(Test-Path $probeExe)) { throw 'Vulkan linker probe did not create its executable.' }
+          Write-Host "Verified MSVC can link $env:VULKAN_SDK\Lib\vulkan-1.lib"
 
       - name: Install Linux native and Vulkan dependencies
         if: matrix.os == 'linux'
