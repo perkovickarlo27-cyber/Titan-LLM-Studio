@@ -166,6 +166,8 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /titan-diagnostics-/);
   assert.match(workflow, /Aggregate all platform errors/);
   assert.match(workflow, /needs\.diagnostics\.result == 'success'/);
+  assert.match(workflow, /  build:[\s\S]*?needs: \[quality\]/);
+  assert.match(workflow, /  publish:[\s\S]*?needs: \[quality, native-check, build, diagnostics\]/);
   assert.match(workflow, /Build embedded Titan installer \(Linux and macOS\)[\s\S]*?shell: bash/);
   assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="11\.0"/);
   assert.match(workflow, /CMAKE_OSX_DEPLOYMENT_TARGET="11\.0"/);
