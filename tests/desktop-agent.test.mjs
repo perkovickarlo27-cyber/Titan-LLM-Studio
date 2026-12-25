@@ -199,7 +199,7 @@ test('startup intro reveals the real local dashboard instead of an empty chat pa
 
 
 test('native CI generates the official icons and compiles the embedded model runtime', async () => {
-  const workflow = await read('../.github/workflows/release.yml');
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
   const nativeCheck = workflow.slice(workflow.indexOf('  native-check:'), workflow.indexOf('  build:'));
   assert.match(nativeCheck, /npm run build/);
   assert.match(nativeCheck, /npx tauri icon frontend\/public\/assets\/titan-icon-512\.png/);
