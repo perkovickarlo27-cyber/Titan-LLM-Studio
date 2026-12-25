@@ -152,7 +152,8 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /Get-Command link\.exe/);
   assert.match(workflow, /VCToolsInstallDir/);
   assert.match(workflow, /CMAKE_GENERATOR=Ninja Multi-Config/);
-  assert.ok(workflow.includes("CARGO_TARGET_DIR: ${{ runner.os == 'Windows'"));
+  assert.match(workflow, /Configure short Cargo target directory \\(Windows\\)[\\s\\S]*?CARGO_TARGET_DIR=\\$target/);
+  assert.doesNotMatch(workflow, /CARGO_TARGET_DIR:\\s*\\$\\{\\{\\s*runner\\.os/);
   assert.ok(workflow.includes('vulkan-shaders-gen-prefix/src/vulkan-shaders-gen-build'));
   assert.ok(workflow.includes('project(TitanNestedProbe C CXX)'));
   assert.ok(workflow.includes('Deep ExternalProject build path length'));
