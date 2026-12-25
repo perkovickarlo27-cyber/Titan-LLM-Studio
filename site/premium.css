@@ -360,3 +360,31 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   .platform-section,.workflow-section { padding-block:54px; }
 }
 
+/* Visible, restrained monochrome motion: the product photograph and intro emblem stay alive. */
+.hero-photo-scan {
+  display:block !important; position:absolute; z-index:2; top:0; left:0; right:0;
+  height:1px; pointer-events:none; opacity:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.9),transparent);
+  box-shadow:0 0 16px rgba(255,255,255,.14);
+  animation:titan-site-scan 7.2s cubic-bezier(.45,0,.55,1) infinite;
+}
+.hero-photo-live i { animation:titan-site-pulse 2.4s ease-in-out infinite; }
+.intro-orbit-one { animation:titan-site-orbit 10s linear infinite; }
+.intro-orbit-two { animation:titan-site-orbit-reverse 14s linear infinite; }
+@keyframes titan-site-scan {
+  0%,10% { opacity:0; transform:translateY(0); }
+  18%,78% { opacity:.68; }
+  100% { opacity:0; transform:translateY(430px); }
+}
+@keyframes titan-site-pulse {
+  0%,100% { opacity:.4; transform:scale(.8); }
+  50% { opacity:1; transform:scale(1.2); }
+}
+@keyframes titan-site-orbit { to { rotate:360deg; } }
+@keyframes titan-site-orbit-reverse { to { rotate:-360deg; } }
+@media(prefers-reduced-motion:reduce) {
+  .hero-photo-scan,.hero-photo-live i,.intro-orbit-one,.intro-orbit-two {
+    animation:none !important; opacity:.45;
+  }
+}
+

@@ -597,3 +597,26 @@ body[data-theme="dark"] .toast { background:#f0f0ec !important; color:#111 !impo
   .os-intro-emblem,.os-intro-orbit,.os-intro-node,.os-intro-scan,.os-intro-progress i { animation:none !important; }
 }
 
+/* Hard-coded legacy controls are intentionally remapped here; no blue/teal/red states leak through. */
+html { color-scheme:light; }
+html:has(body[data-theme="dark"]) { color-scheme:dark; }
+body[data-theme="dark"] { --bg:#050505; --surface:#101010; --surface-muted:#181818; --surface-hover:#222; --line:#2b2b2b; --line-strong:#444; }
+.nav:hover,.nav.active { background:var(--surface-muted) !important; color:var(--ink) !important; border-color:var(--line) !important; }
+.local-badge { background:var(--surface-muted) !important; color:var(--ink-soft) !important; border:1px solid var(--line) !important; }
+.local-badge i,.runtime-indicator i,.runtime-indicator i.live { background:var(--ink) !important; box-shadow:none !important; }
+.suggestions button,.mini-tool { background:var(--surface) !important; color:var(--ink-soft) !important; border-color:var(--line) !important; }
+.suggestions button:hover,.mini-tool:hover { background:var(--surface-muted) !important; color:var(--ink) !important; border-color:var(--line-strong) !important; }
+.mini-tool span { color:var(--ink) !important; }
+.message-avatar,.message.user .message-avatar { background:var(--surface-muted) !important; border:1px solid var(--line) !important; color:var(--ink) !important; }
+.message-text pre { background:#111 !important; color:#f0f0ec !important; border:1px solid #353535 !important; }
+body[data-theme="dark"] .message-text pre { background:#080808 !important; color:#f0f0ec !important; }
+.message-text code { background:var(--surface-muted) !important; color:var(--ink) !important; border:1px solid var(--line) !important; }
+.tree-file:hover { background:var(--surface-muted) !important; color:var(--ink) !important; }
+.memory-item button { background:var(--surface-muted) !important; color:var(--ink) !important; border:1px solid var(--line) !important; }
+.composer-wrap { background:linear-gradient(180deg,transparent,var(--bg) 24%) !important; }
+.hardware-details .hw-row { background:var(--surface-muted) !important; border-color:var(--line) !important; }
+.project-tree,.project-preview { background:var(--surface) !important; border-color:var(--line) !important; }
+.field input:focus,.field select:focus,.memory-panel input:focus { border-color:var(--ink) !important; }
+.status-live,.status-success,.download-ready,.runtime-ready,.status-warning,.status-danger { color:var(--ink) !important; }
+.model-tag,.tag,.chip { background:var(--surface-muted) !important; color:var(--ink-soft) !important; border-color:var(--line) !important; }
+

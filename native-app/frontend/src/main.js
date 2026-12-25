@@ -1215,6 +1215,7 @@ async function stopComputerBrowser(){
 function applyTheme(theme){
   state.theme=resolveTheme(theme,window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.body.dataset.theme=state.theme;
+  document.documentElement.style.colorScheme=state.theme==='dark'?'dark':'light';
   localStorage.setItem('titan-theme',state.theme);
   const next=state.theme==='dark'?'light':'dark';
   const label=next==='dark'?'Dark mode':'Light mode';

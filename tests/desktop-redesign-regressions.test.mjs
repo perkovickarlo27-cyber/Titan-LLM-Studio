@@ -90,3 +90,10 @@ test('MCP configuration gives immediate validation, practical starter templates 
   assert.match(main, /\['\/c','npx','-y','@modelcontextprotocol\/server-filesystem'/);
 });
 
+test('final desktop layer neutralizes remaining hard-coded legacy accent controls and follows theme color scheme', () => {
+  assert.match(desktopTokens, /\.nav:hover,\.nav\.active\s*\{[^}]*background:var\(--surface-muted\)[^}]*color:var\(--ink\)/);
+  assert.match(desktopTokens, /\.local-badge\s*\{[^}]*background:var\(--surface-muted\)[^}]*color:var\(--ink-soft\)/);
+  assert.match(desktopTokens, /\.message-text pre\s*\{[^}]*background:#111[^}]*color:#f0f0ec/);
+  assert.match(main, /document\.documentElement\.style\.colorScheme=state\.theme==='dark'\?'dark':'light'/);
+});
+
