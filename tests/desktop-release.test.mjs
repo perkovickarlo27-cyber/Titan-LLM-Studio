@@ -108,7 +108,7 @@ test('release waits for every platform, publishes v12.0.0 and updates the websit
   assert.match(workflow, /git push origin "\$tag"/);
   assert.match(workflow, /overwrite_files: true/);
   assert.match(workflow, /node scripts\/sync-release-manifest\.mjs/);
-  assert.match(workflow, /RELEASE_TAG: v11\.0\.0/);
+  assert.match(workflow, /RELEASE_TAG: v12\.0\.0/);
   assert.match(workflow, /sha256sum --check/);
 });
 
