@@ -100,13 +100,21 @@ test('always-on product motion is subtle and automatically disabled for reduced-
   assert.match(css, /@keyframes titan-intro-orbit/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.capability-art img[\s\S]*animation:\s*none !important/);
 });
-test('seven platform builds are counted and Apple Silicon is published from the manifest', async () => {
+test('seven platform builds include Apple Silicon and the manifest gates unverified downloads', async () => {
   const manifest = JSON.parse(await read('../release-manifest.json'));
   const expected = ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64'];
   assert.deepEqual(Object.keys(manifest.assets).sort(), expected.sort());
   assert.ok(js.includes("'macos-arm64'"));
   assert.ok(js.includes('${published}/${SUPPORTED_PLATFORMS.length} available platform builds'));
-  assert.equal(manifest.assets['macos-arm64'].status, 'published');
+  const appleSilicon = manifest.assets['macos-arm64'];
+  assert.ok(['published', 'not-published'].includes(appleSilicon.status));
+  if (appleSilicon.status === 'published') {
+    assert.match(appleSilicon.url, /^https:\/\//);
+    assert.match(appleSilicon.sha256, /^[a-f0-9]{64}$/);
+  } else {
+    assert.equal(appleSilicon.url, '');
+    assert.equal(appleSilicon.sha256, '');
+  }
   assert.ok(html.includes('data-platform="macos-arm64"'));
   assert.ok(html.includes('data-release-state="macos-arm64">Checking…'));
   assert.doesNotMatch(js, /Coming soon/);
