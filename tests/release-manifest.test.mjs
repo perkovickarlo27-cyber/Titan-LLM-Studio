@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
-test('download portal maps every supported desktop architecture to the 11.0.0 build matrix', async () => {
+test('download portal maps every supported desktop architecture to the current desktop build matrix', async () => {
   const keys = Object.keys(manifest.assets).sort();
   assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
@@ -17,8 +17,8 @@ test('download portal maps every supported desktop architecture to the 11.0.0 bu
   assert.ok(workflow.includes('scripts/package-platform-release.mjs'));
   assert.ok(workflow.includes('scripts/sync-release-manifest.mjs'));
   assert.ok(workflow.includes('native-app/package.json'));
-  assert.ok(workflow.includes('Publish v11.0.0 only after every platform passes'));
-  assert.ok(workflow.includes('RELEASE_TAG: v11.0.0'));
+  assert.ok(workflow.includes('Publish v12.0.0 only after every platform passes'));
+  assert.ok(workflow.includes('RELEASE_TAG: v12.0.0'));
   assert.ok(workflow.includes('gh release delete'));
   assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
 });
@@ -62,21 +62,21 @@ test('release sync maps architecture-specific assets and requires checksums for 
   assert.match(script, /Required DEB package missing/);
   assert.doesNotMatch(script, /key === 'macos-arm64'[\s\S]{0,500}status: 'coming_soon'/);
 });
-test('11.0.0 app packages and public manifest stay aligned with the genuine release', async () => {
+test('12.0.0 app packages stay aligned while the public manifest follows the last verified published release', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const appPkg = JSON.parse(await readFile(new URL('../native-app/package.json', import.meta.url), 'utf8'));
   const tauri = JSON.parse(await readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
   const cargo = await readFile(new URL('../native-app/src-tauri/Cargo.toml', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../site/release-manifest.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '11.0.0');
+  assert.equal(pkg.version, '12.0.0');
   assert.equal(appPkg.version, pkg.version);
   assert.equal(tauri.version, pkg.version);
-  assert.ok(cargo.includes('version = "11.0.0"'));
-  assert.equal(manifest.version, '11.0.0');
-  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v11.0.0');
+  assert.ok(cargo.includes('version = "12.0.0"'));
+  assert.ok(['11.0.0', '12.0.0'].includes(manifest.version));
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), `v${manifest.version}`);
   for (const asset of [...Object.values(manifest.assets), ...Object.values(manifest.alternates).flat()]) {
     if (asset.status === 'published') {
-      assert.ok(asset.url.includes('/download/v11.0.0/'));
+      assert.ok(asset.url.includes(`/download/v${manifest.version}/`));
       assert.match(asset.sha256, /^[a-f0-9]{64}$/);
     }
   }
