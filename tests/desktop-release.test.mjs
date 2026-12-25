@@ -73,7 +73,7 @@ test('mobile installers are not advertised in the desktop manifest', async () =>
 });
 
 test('seven platform installer builds compile the embedded runtime and do not bundle llama-server', async () => {
-  const workflow = await read('../.github/workflows/release.yml');
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
   const cargo = await read('../native-app/src-tauri/Cargo.toml');
   const rust = await read('../native-app/src-tauri/src/lib.rs');
   const packaged = await read('../scripts/package-platform-release.mjs');
@@ -98,7 +98,7 @@ test('seven platform installer builds compile the embedded runtime and do not bu
 
 test('release waits for every platform, replaces the old incorrect v11.0.0 release and updates the website manifest', async () => {
   const workflow = await read('../.github/workflows/release.yml');
-  assert.match(workflow, /needs: \[quality, native-check, build\]/);
+  assert.match(workflow, /needs: \[quality, native-check, build, diagnostics\]/);
   assert.match(workflow, /gh release delete "\$tag" --yes --cleanup-tag/);
   assert.match(workflow, /git push origin "\$tag"/);
   assert.match(workflow, /overwrite_files: true/);
