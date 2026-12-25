@@ -248,23 +248,57 @@ jobs:
           npm run build
           npx tauri icon frontend/public/assets/titan-icon-512.png
 
-      - name: Build embedded Titan installer
+      - name: Build embedded Titan installer (Windows)
+        if: matrix.os == 'windows'
+        working-directory: native-app
+        shell: pwsh
+        run: |
+          $targetArch = switch ('${{ matrix.target }}') {
+            'i686-pc-windows-msvc' { 'x86' }
+            'x86_64-pc-windows-msvc' { 'x64' }
+            'aarch64-pc-windows-msvc' { 'ARM64' }
+            default { throw "Unexpected Windows Rust target: ${{ matrix.target }}" }
+          }
+          if ([string]::IsNullOrWhiteSpace($env:VCToolsInstallDir)) {
+            throw 'The MSVC developer environment did not set VCToolsInstallDir.'
+          }
+          $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'HostARM64' } else { 'Hostx64' }
+          $linkerCandidates = @(
+            (Join-Path $env:VCToolsInstallDir "bin\$hostArch\$targetArch"),
+            (Join-Path $env:VCToolsInstallDir "bin\Hostx64\$targetArch"),
+            (Join-Path $env:VCToolsInstallDir "bin\HostARM64\$targetArch")
+          ) | Select-Object -Unique
+          $msvcLinkDir = $linkerCandidates | Where-Object { Test-Path (Join-Path $_ 'link.exe') } | Select-Object -First 1
+          if (-not $msvcLinkDir) {
+            throw "Could not find the MSVC linker for target architecture $targetArch."
+          }
+          # Git for Windows ships a Unix utility also named link.exe. Put the
+          # correct MSVC target linker first so Rust never resolves the wrong one.
+          $env:PATH = "$msvcLinkDir;$env:PATH"
+          $linker = (Get-Command link.exe -ErrorAction Stop).Source
+          Write-Host "Using MSVC linker: $linker"
+          if ($linker -notlike '*\VC\Tools\MSVC\*\bin\Host*\*\link.exe') {
+            throw "A non-MSVC link.exe is first on PATH: $linker"
+          }
+          if ('${{ matrix.platform }}' -eq 'windows-x64') {
+            # Ninja fixes llama.cpp's nested Vulkan shader sub-build.
+            $env:CMAKE_GENERATOR = 'Ninja Multi-Config'
+            $env:CC = 'cl'
+            $env:CXX = 'cl'
+          }
+          elseif ('${{ matrix.platform }}' -eq 'windows-arm64') {
+            # llama.cpp ARM64 CPU backend requires LLVM/Clang with this toolchain.
+            $env:CMAKE_GENERATOR = 'Ninja Multi-Config'
+            $env:CMAKE_TOOLCHAIN_FILE = Join-Path $env:GITHUB_WORKSPACE 'native-app/src-tauri/ci/arm64-windows-llvm.cmake'
+          }
+          npx tauri build --bundles '${{ matrix.bundle }}' --target '${{ matrix.target }}'
+
+      - name: Build embedded Titan installer (Linux and macOS)
+        if: matrix.os != 'windows'
         working-directory: native-app
         shell: bash
         run: |
           case "${{ matrix.platform }}" in
-            windows-x64)
-              # Use Ninja for llama.cpp's nested Vulkan shader build and inherit the
-              # Developer Command Prompt MSVC compiler explicitly.
-              export CMAKE_GENERATOR="Ninja Multi-Config"
-              export CC=cl
-              export CXX=cl
-              ;;
-            windows-arm64)
-              # llama.cpp's ARM64 CPU backend requires LLVM/Clang, not MSVC.
-              export CMAKE_GENERATOR="Ninja Multi-Config"
-              export CMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/native-app/src-tauri/ci/arm64-windows-llvm.cmake"
-              ;;
             macos-x64)
               # std::filesystem APIs used by ggml require macOS 10.15 or newer.
               export MACOSX_DEPLOYMENT_TARGET="10.15"

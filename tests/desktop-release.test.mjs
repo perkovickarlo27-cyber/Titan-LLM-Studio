@@ -140,16 +140,20 @@ test('the website downloads verified assets and explains its real embedded infer
 });
 
 
-test('release matrix uses working native CMake toolchains for Windows and macOS llama.cpp builds', async () => {
+test('release matrix uses native Windows linkers and correct CMake toolchains', async () => {
   const workflow = await read('../.github/workflows/release.yml');
   const armToolchain = await read('../native-app/src-tauri/ci/arm64-windows-llvm.cmake');
   assert.match(workflow, /Install Ninja and ARM64 LLVM toolchain/);
-  assert.match(workflow, /CMAKE_GENERATOR="Ninja Multi-Config"/);
-  assert.match(workflow, /CMAKE_TOOLCHAIN_FILE=.*arm64-windows-llvm\.cmake/);
-  assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="10\.15"/);
-  assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="11\.0"/);
+  assert.match(workflow, /Build embedded Titan installer \\(Windows\\)[\\s\\S]*?shell: pwsh/);
+  assert.match(workflow, /Get-Command link\\.exe/);
+  assert.match(workflow, /VCToolsInstallDir/);
+  assert.match(workflow, /CMAKE_GENERATOR = 'Ninja Multi-Config'/);
+  assert.match(workflow, /CMAKE_TOOLCHAIN_FILE = Join-Path/);
+  assert.match(workflow, /Build embedded Titan installer \\(Linux and macOS\\)[\\s\\S]*?shell: bash/);
+  assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="10\\.15"/);
+  assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="11\\.0"/);
   assert.match(armToolchain, /CMAKE_SYSTEM_PROCESSOR arm64/);
   assert.match(armToolchain, /CMAKE_C_COMPILER clang/);
-  assert.match(armToolchain, /CMAKE_CXX_COMPILER clang\+\+/);
+  assert.match(armToolchain, /CMAKE_CXX_COMPILER clang\\+\\+/);
   assert.match(armToolchain, /arm64-pc-windows-msvc/);
 });
