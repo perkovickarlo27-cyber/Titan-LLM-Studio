@@ -7,8 +7,11 @@ set(CMAKE_SYSTEM_PROCESSOR arm64)
 
 set(_titan_target arm64-pc-windows-msvc)
 
-set(CMAKE_C_COMPILER clang)
-set(CMAKE_CXX_COMPILER clang++)
+# Use clang-cl because the MSVC-target build flags supplied by the Rust
+# cmake/cc crates include MSVC switches such as /nologo (or -nologo).
+# clang.exe uses GNU-style driver parsing and rejects those switches.
+set(CMAKE_C_COMPILER clang-cl)
+set(CMAKE_CXX_COMPILER clang-cl)
 
 set(CMAKE_C_COMPILER_TARGET   ${_titan_target})
 set(CMAKE_CXX_COMPILER_TARGET ${_titan_target})
