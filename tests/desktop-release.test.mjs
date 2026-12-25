@@ -4,18 +4,18 @@ import { readFile } from 'node:fs/promises';
 
 const read = async p => readFile(new URL(p, import.meta.url), 'utf8');
 
-test('all app metadata uses the real 11.0.0 version, not renamed 10.0.0 binaries', async () => {
+test('all app metadata targets 12.0.0 while the website stays on the last verified release until the new installers exist', async () => {
   const root = JSON.parse(await read('../package.json'));
   const app = JSON.parse(await read('../native-app/package.json'));
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
   const cargo = await read('../native-app/src-tauri/Cargo.toml');
-  assert.equal(root.version, '11.0.0');
-  assert.equal(app.version, '11.0.0');
-  assert.equal(conf.version, '11.0.0');
-  assert.match(cargo, /version = "11\.0\.0"/);
-  assert.equal(manifest.version, '11.0.0');
-  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), 'v11.0.0');
+  assert.equal(root.version, '12.0.0');
+  assert.equal(app.version, '12.0.0');
+  assert.equal(conf.version, '12.0.0');
+  assert.match(cargo, /version = "12.0.0"/);
+  assert.ok(['11.0.0', '12.0.0'].includes(manifest.version));
+  assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), `v${manifest.version}`);
 });
 
 test('Tauri JavaScript and Rust plugin versions stay compatible', async () => {
@@ -101,7 +101,7 @@ test('seven platform installer builds compile the embedded runtime and do not bu
   assert.match(packaged, /createHash\('sha256'\)/);
 });
 
-test('release waits for every platform, replaces the old incorrect v11.0.0 release and updates the website manifest', async () => {
+test('release waits for every platform, publishes v12.0.0 and updates the website manifest from verified assets', async () => {
   const workflow = await read('../.github/workflows/release-v11-deep.yml');
   assert.match(workflow, /needs: \[quality, native-check, build, diagnostics\]/);
   assert.match(workflow, /gh release delete "\$tag" --yes --cleanup-tag/);
@@ -138,7 +138,7 @@ test('the website downloads verified assets and explains its real embedded infer
   assert.match(css, /prefers-reduced-motion:reduce/);
   for (const asset of Object.values(manifest.assets)) {
     if (asset.status === 'published') {
-      assert.match(asset.url, /\/download\/v11\.0\.0\//);
+      assert.ok(asset.url.includes(`/download/v${manifest.version}/`));
       assert.match(asset.sha256, /^[a-f0-9]{64}$/);
     }
   }
