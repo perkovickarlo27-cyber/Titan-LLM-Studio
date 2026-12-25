@@ -1,0 +1,555 @@
+name: Titan LLM Studio 11.0.0 — Deep Diagnostics & Verified Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-v11-deep.yml"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish v11.0.0 only after every platform passes
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: titan-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Source tests and security regressions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check frontend and website syntax
+        run: |
+          node --check site/site.js
+          node --check site/motion.js
+          node --check site/platform-detect.js
+          node --check site/download-safety.js
+          node --check native-app/frontend/src/main.js
+          node --check native-app/frontend/src/computer-use.js
+          node --check native-app/frontend/src/embedded-runtime.js
+      - name: Run all regression tests
+        run: |
+          npm test
+          npm run check
+      - name: Confirm release metadata
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const expected='11.0.0'; for (const path of ['package.json','native-app/package.json','native-app/src-tauri/tauri.conf.json']) { const p=JSON.parse(fs.readFileSync(path,'utf8')); if(p.version!==expected) throw new Error(path+' must be '+expected+', got '+p.version); }"
+
+  native-check:
+    name: Compile native embedded inference backend
+    needs: [quality]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native Tauri and Vulkan dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y software-properties-common
+          sudo add-apt-repository -y universe
+          suite="$(. /etc/os-release && printf '%s' "$VERSION_CODENAME")"
+          case "$(dpkg --print-architecture)" in
+            arm64) universe_uri="http://ports.ubuntu.com/ubuntu-ports" ;;
+            *) universe_uri="http://archive.ubuntu.com/ubuntu" ;;
+          esac
+          sudo tee /etc/apt/sources.list.d/titan-universe.sources >/dev/null <<EOF
+          Types: deb
+          URIs: $universe_uri
+          Suites: $suite $suite-updates
+          Components: universe
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libwebkit2gtk-4.1-dev libvulkan-dev glslc spirv-headers
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build desktop frontend and official app icons
+        working-directory: native-app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npx tauri icon frontend/public/assets/titan-icon-512.png
+      - name: Compile embedded Vulkan backend
+        run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
+      - name: Run native Rust tests
+        run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib
+
+  build:
+    if: github.ref == 'refs/heads/main'
+    name: Build ${{ matrix.label }}
+    needs: [quality, native-check]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x86
+            platform: windows-x86
+            os: windows
+            runner: windows-latest
+            target: i686-pc-windows-msvc
+            bundle: nsis
+            artifact: titan-studio-windows-x86
+            vulkan: false
+          - label: Windows x64
+            platform: windows-x64
+            os: windows
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            artifact: titan-studio-windows-x64
+            vulkan: true
+          - label: Windows ARM64
+            platform: windows-arm64
+            os: windows
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            bundle: nsis
+            artifact: titan-studio-windows-arm64
+            vulkan: false
+          - label: Linux x64
+            platform: linux-x64
+            os: linux
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundle: appimage,deb
+            artifact: titan-studio-linux-x64
+            vulkan: true
+          - label: Linux ARM64
+            platform: linux-arm64
+            os: linux
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundle: appimage,deb
+            artifact: titan-studio-linux-arm64
+            vulkan: false
+          - label: macOS Intel
+            platform: macos-x64
+            os: macos
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            bundle: dmg
+            artifact: titan-studio-macos-x64
+            vulkan: false
+          - label: macOS Apple Silicon
+            platform: macos-arm64
+            os: macos
+            runner: macos-15
+            target: aarch64-apple-darwin
+            bundle: dmg
+            artifact: titan-studio-macos-arm64
+            vulkan: false
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Initialize the MSVC compiler environment
+        if: matrix.os == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.platform == 'windows-arm64' && 'arm64' || matrix.platform == 'windows-x86' && 'amd64_x86' || 'x64' }}
+
+      - name: Install verified Vulkan SDK for Windows x64
+        if: matrix.os == 'windows' && matrix.vulkan
+        shell: pwsh
+        run: |
+          $version = '1.4.370.0'
+          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk-installer.exe'
+          Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
+          $expected = '05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102'
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Vulkan SDK checksum mismatch: $actual" }
+          & $installer --accept-licenses --default-answer --confirm-command install
+          if ($LASTEXITCODE -ne 0) { throw 'Vulkan SDK installation failed.' }
+          $sdk = "C:\VulkanSDK\$version"
+          if (!(Test-Path "$sdk\Include\vulkan\vulkan.hpp")) { throw 'Vulkan headers are missing.' }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
+
+      - name: Install Linux native and Vulkan dependencies
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y software-properties-common
+          sudo add-apt-repository -y universe
+          suite="$(. /etc/os-release && printf '%s' "$VERSION_CODENAME")"
+          case "$(dpkg --print-architecture)" in
+            arm64) universe_uri="http://ports.ubuntu.com/ubuntu-ports" ;;
+            *) universe_uri="http://archive.ubuntu.com/ubuntu" ;;
+          esac
+          sudo tee /etc/apt/sources.list.d/titan-universe.sources >/dev/null <<EOF
+          Types: deb
+          URIs: $universe_uri
+          Suites: $suite $suite-updates
+          Components: universe
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libwebkit2gtk-4.1-dev libfuse2 libvulkan-dev glslc spirv-headers
+
+      - name: Resolve and verify the real Windows Ninja executable
+        if: matrix.platform == 'windows-x64' || matrix.platform == 'windows-arm64'
+        shell: pwsh
+        run: |
+          # Prefer Visual Studio's real Ninja binary. The Chocolatey package path
+          # used previously was recorded in CMake but did not exist at execution.
+          $candidates = @(
+            "$env:ProgramFiles\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe",
+            "$env:ProgramFiles\Microsoft Visual Studio\18\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe",
+            "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe",
+            "$env:ProgramFiles\Microsoft Visual Studio\2022\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
+          )
+          $candidates += @(Get-Command ninja.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+          $ninja = $null
+          foreach ($candidate in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+            if (!(Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+            & $candidate --version
+            if ($LASTEXITCODE -eq 0) { $ninja = $candidate; break }
+          }
+          if (!$ninja) {
+            Write-Host "Ninja candidates:"
+            $candidates | ForEach-Object { Write-Host "  $_" }
+            throw "No real, executable ninja.exe found. Native compilation is blocked."
+          }
+          $ninjaDir = Split-Path -Parent $ninja
+          Write-Host "Verified Ninja: $ninja"
+          Add-Content $env:GITHUB_ENV "TITAN_NINJA_EXECUTABLE=$ninja"
+          Add-Content $env:GITHUB_ENV "CMAKE_MAKE_PROGRAM=$ninja"
+          Add-Content $env:GITHUB_PATH $ninjaDir
+          if ('${{ matrix.platform }}' -eq 'windows-x64') {
+            $toolchain = Join-Path $env:GITHUB_WORKSPACE 'native-app/src-tauri/ci/windows-x64-vulkan.cmake'
+            Add-Content $env:GITHUB_ENV "CMAKE_GENERATOR=Ninja Multi-Config"
+            Add-Content $env:GITHUB_ENV "CMAKE_TOOLCHAIN_FILE=$toolchain"
+            Add-Content $env:GITHUB_ENV "CC=cl"
+            Add-Content $env:GITHUB_ENV "CXX=cl"
+          }
+          elseif ('${{ matrix.platform }}' -eq 'windows-arm64') {
+            choco install llvm --version=22.1.8 -y --no-progress
+            Add-Content $env:GITHUB_PATH 'C:\Program Files\LLVM\bin'
+            $toolchain = Join-Path $env:GITHUB_WORKSPACE 'native-app/src-tauri/ci/arm64-windows-llvm.cmake'
+            Add-Content $env:GITHUB_ENV "CMAKE_GENERATOR=Ninja Multi-Config"
+            Add-Content $env:GITHUB_ENV "CMAKE_TOOLCHAIN_FILE=$toolchain"
+            & 'C:\Program Files\LLVM\bin\clang-cl.exe' --version
+            if ($LASTEXITCODE -ne 0) { throw 'clang-cl is unavailable for Windows ARM64.' }
+          }
+
+      - name: Prove nested CMake can execute Ninja and MSVC (Windows x64)
+        if: matrix.platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'titan-nested-cmake-probe'
+          $source = Join-Path $root 'outer'
+          $child = Join-Path $source 'child'
+          $build = Join-Path $root 'build'
+          New-Item -ItemType Directory -Force -Path $child | Out-Null
+          @'
+          cmake_minimum_required(VERSION 3.20)
+          project(TitanNestedProbe C)
+          include(ExternalProject)
+          ExternalProject_Add(child_probe
+            SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/child"
+            BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/child-build"
+            CMAKE_GENERATOR "${CMAKE_GENERATOR}"
+            CMAKE_ARGS
+              "-DCMAKE_MAKE_PROGRAM=$ENV{TITAN_NINJA_EXECUTABLE}"
+              "-DCMAKE_TOOLCHAIN_FILE=$ENV{CMAKE_TOOLCHAIN_FILE}"
+          )
+          '@ | Set-Content -Encoding UTF8 (Join-Path $source 'CMakeLists.txt')
+          @'
+          cmake_minimum_required(VERSION 3.20)
+          project(TitanNestedChild C)
+          add_library(titan_nested_probe STATIC probe.c)
+          '@ | Set-Content -Encoding UTF8 (Join-Path $child 'CMakeLists.txt')
+          'int titan_nested_probe(void) { return 11; }' | Set-Content -Encoding UTF8 (Join-Path $child 'probe.c')
+          cmake -S $source -B $build -G 'Ninja Multi-Config' "-DCMAKE_MAKE_PROGRAM=$env:TITAN_NINJA_EXECUTABLE" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE"
+          if ($LASTEXITCODE -ne 0) { throw 'Outer CMake configure failed.' }
+          cmake --build $build --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'Nested ExternalProject could not invoke Ninja/MSVC.' }
+
+      - name: Verify target runner architecture
+        shell: bash
+        run: |
+          echo "Runner: $(uname -s) $(uname -m)"
+          rustc --version
+          cargo --version
+          cmake --version
+          case "${{ matrix.target }}" in
+            i686-pc-windows-msvc) rustup target add i686-pc-windows-msvc ;;
+          esac
+
+      - name: Install frontend dependencies and build desktop frontend
+        working-directory: native-app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npx tauri icon frontend/public/assets/titan-icon-512.png
+
+      - name: Build embedded Titan installer (Windows)
+        id: windows_build
+        if: matrix.os == 'windows'
+        continue-on-error: true
+        working-directory: native-app
+        shell: pwsh
+        run: |
+          $targetArch = switch ('${{ matrix.target }}') {
+            'i686-pc-windows-msvc' { 'x86' }
+            'x86_64-pc-windows-msvc' { 'x64' }
+            'aarch64-pc-windows-msvc' { 'ARM64' }
+            default { throw "Unexpected Windows Rust target: ${{ matrix.target }}" }
+          }
+          if ([string]::IsNullOrWhiteSpace($env:VCToolsInstallDir)) {
+            throw 'The MSVC developer environment did not set VCToolsInstallDir.'
+          }
+          $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'HostARM64' } else { 'Hostx64' }
+          $linkerCandidates = @(
+            (Join-Path $env:VCToolsInstallDir "bin\$hostArch\$targetArch"),
+            (Join-Path $env:VCToolsInstallDir "bin\Hostx64\$targetArch"),
+            (Join-Path $env:VCToolsInstallDir "bin\HostARM64\$targetArch")
+          ) | Select-Object -Unique
+          $msvcLinkDir = $linkerCandidates | Where-Object { Test-Path (Join-Path $_ 'link.exe') } | Select-Object -First 1
+          if (-not $msvcLinkDir) { throw "Could not find MSVC linker for $targetArch." }
+          $env:PATH = "$msvcLinkDir;$env:PATH"
+          $linker = (Get-Command link.exe -ErrorAction Stop).Source
+          if ($linker -notlike '*\VC\Tools\MSVC\*\bin\Host*\*\link.exe') { throw "Non-MSVC linker selected: $linker" }
+          New-Item -ItemType Directory -Force -Path release-diagnostics | Out-Null
+          $log = Join-Path (Get-Location) 'release-diagnostics\build.log'
+          npx tauri build --bundles '${{ matrix.bundle }}' --target '${{ matrix.target }}' *> $log
+          $code = $LASTEXITCODE
+          Get-Content $log -Tail 180
+          "exit_code=$code" | Set-Content (Join-Path (Get-Location) 'release-diagnostics\build-exit-code.txt')
+          if ($code -ne 0) { throw "Tauri Windows build failed with exit code $code." }
+
+      - name: Build embedded Titan installer (Linux and macOS)
+        id: unix_build
+        if: matrix.os != 'windows'
+        continue-on-error: true
+        working-directory: native-app
+        shell: bash
+        run: |
+          mkdir -p release-diagnostics
+          set +e
+          case "${{ matrix.platform }}" in
+            macos-x64|macos-arm64)
+              export MACOSX_DEPLOYMENT_TARGET="11.0"
+              export CMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+              export CMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/native-app/src-tauri/ci/macos-deployment.cmake"
+              export CFLAGS="-mmacosx-version-min=11.0 ${CFLAGS:-}"
+              export CXXFLAGS="-mmacosx-version-min=11.0 ${CXXFLAGS:-}"
+              ;;
+          esac
+          npx tauri build --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} > release-diagnostics/build.log 2>&1
+          code=$?
+          tail -n 180 release-diagnostics/build.log || true
+          echo "exit_code=$code" > release-diagnostics/build-exit-code.txt
+          exit "$code"
+
+      - name: Capture CMake, compiler and platform diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p native-app/release-diagnostics
+          {
+            echo "platform=${{ matrix.platform }}"
+            echo "target=${{ matrix.target }}"
+            echo "runner=${{ matrix.runner }}"
+            echo "job_status=${{ job.status }}"
+            echo "windows_build=${{ steps.windows_build.outcome }}"
+            echo "unix_build=${{ steps.unix_build.outcome }}"
+            echo "ninja=${TITAN_NINJA_EXECUTABLE:-not-set}"
+            echo "cmake_make_program=${CMAKE_MAKE_PROGRAM:-not-set}"
+            echo "cmake_toolchain=${CMAKE_TOOLCHAIN_FILE:-not-set}"
+            echo "macos_deployment=${MACOSX_DEPLOYMENT_TARGET:-not-set}"
+            echo
+            echo "=== CMake cache values ==="
+            find native-app/src-tauri/target -name CMakeCache.txt -type f -print 2>/dev/null | while read -r cache; do
+              echo "--- $cache"
+              grep -E '^(CMAKE_(MAKE_PROGRAM|GENERATOR|C_COMPILER|CXX_COMPILER|OSX_DEPLOYMENT_TARGET)|GGML_VULKAN):' "$cache" || true
+            done
+            echo
+            echo "=== Build log errors ==="
+            if [ -f native-app/release-diagnostics/build.log ]; then
+              grep -n -i -E 'CMake Error|FAILED:|fatal error|error:|panicked|ninja: build stopped|not found|no such file|undefined reference' native-app/release-diagnostics/build.log | tail -n 100 || true
+            fi
+          } > native-app/release-diagnostics/summary.txt
+
+      - name: Verify DMG and create macOS checksum sidecars
+        if: matrix.os == 'macos' && steps.unix_build.outcome == 'success'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(native-app/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          test ${#files[@]} -gt 0 || { echo "No macOS DMG was produced"; exit 1; }
+          for file in "${files[@]}"; do hdiutil verify "$file"; done
+
+      - name: Package installer under the canonical website filename and create SHA-256
+        if: steps.windows_build.outcome == 'success' || steps.unix_build.outcome == 'success'
+        run: node scripts/package-platform-release.mjs ${{ matrix.platform }}
+
+      - name: Upload verified platform installers
+        if: steps.windows_build.outcome == 'success' || steps.unix_build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Upload full platform diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: titan-diagnostics-${{ matrix.platform }}
+          path: native-app/release-diagnostics/
+          if-no-files-found: warn
+          retention-days: 21
+
+      - name: Fail platform job only after diagnostics are saved
+        if: always()
+        shell: bash
+        run: |
+          windows_result="${{ steps.windows_build.outcome }}"
+          unix_result="${{ steps.unix_build.outcome }}"
+          if [[ "$windows_result" != "success" && "$unix_result" != "success" ]]; then
+            echo "Platform build did not succeed; diagnostics artifact was saved."
+            exit 1
+          fi
+
+  diagnostics:
+    name: Aggregate all platform errors
+    if: always()
+    needs: [quality, native-check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download every platform diagnostic artifact
+        uses: actions/download-artifact@v4
+        with:
+          pattern: titan-diagnostics-*
+          path: all-platform-diagnostics
+          merge-multiple: false
+          if-no-artifact-found: ignore
+      - name: Produce a complete error report
+        shell: bash
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          NATIVE_RESULT: ${{ needs.native-check.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          mkdir -p release-diagnostics
+          {
+            echo "# Titan 11.0.0 deep diagnostics"
+            echo
+            echo "- Source tests: $QUALITY_RESULT"
+            echo "- Native inference build: $NATIVE_RESULT"
+            echo "- Platform matrix: $BUILD_RESULT"
+            echo
+            echo "## Per-platform summaries"
+            find all-platform-diagnostics -name summary.txt -type f -print 2>/dev/null | sort | while read -r file; do
+              echo
+              echo "### $file"
+              cat "$file"
+            done
+            echo
+            echo "## Error lines from every platform build"
+            find all-platform-diagnostics -name build.log -type f -print 2>/dev/null | sort | while read -r file; do
+              echo
+              echo "### $file"
+              grep -n -i -E 'CMake Error|FAILED:|fatal error|error:|panicked|ninja: build stopped|not found|no such file|undefined reference' "$file" | tail -n 100 || echo "No standard compiler error pattern found."
+            done
+          } > release-diagnostics/ERROR-REPORT.md
+          cat release-diagnostics/ERROR-REPORT.md
+          if [[ "$QUALITY_RESULT" != "success" || "$NATIVE_RESULT" != "success" || "$BUILD_RESULT" != "success" ]]; then
+            echo "At least one check failed. Release publication is blocked."
+            exit 1
+          fi
+      - name: Upload aggregate error report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: titan-v11-deep-error-report
+          path: release-diagnostics/ERROR-REPORT.md
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: needs.diagnostics.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main'))
+    needs: [quality, native-check, build, diagnostics]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: titan-studio-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify all installer checksums and platform filenames
+        run: |
+          set -euo pipefail
+          count=$(find release-assets -maxdepth 1 -type f ! -name '*.sha256' | wc -l)
+          test "$count" -ge 9
+          for file in release-assets/*; do
+            [[ "$file" == *.sha256 ]] && continue
+            test -s "$file.sha256"
+            (cd release-assets && sha256sum --check "$(basename "$file").sha256")
+          done
+          for suffix in '_x86-setup.exe' '_x64-setup.exe' '_arm64-setup.exe' '_amd64.AppImage' '_aarch64.AppImage' '_amd64.deb' '_arm64.deb' '_x64.dmg' '_aarch64.dmg'; do
+            find release-assets -maxdepth 1 -type f -name "*$suffix" | grep -q .
+          done
+      - name: Point v11.0.0 tag at the actual 11.0.0 source build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p 'require("./native-app/package.json").version')"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "$tag"
+      - name: Publish real v11.0.0 installers
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v11.0.0
+          target_commitish: main
+          files: release-assets/*
+          overwrite_files: true
+          generate_release_notes: true
+          prerelease: false
+      - name: Sync the website download manifest to the verified release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: v11.0.0
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+          node scripts/sync-release-manifest.mjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/release-manifest.json
+          git commit -m "Publish Titan LLM Studio desktop v11.0.0 downloads" || exit 0
+          git push origin main
