@@ -47,11 +47,15 @@ const config = targets[platform];
 if (!config) throw new Error(`Unsupported Titan platform key: ${platform || '(missing)'}`);
 if (version !== '11.0.0') throw new Error(`Expected native package version 11.0.0, found ${version}`);
 
+const cargoTargetDir = process.env.CARGO_TARGET_DIR
+  ? path.resolve(process.env.CARGO_TARGET_DIR)
+  : path.join(root, 'native-app/src-tauri/target');
+
 const outDir = path.join(root, 'release-assets');
 await fs.rm(outDir, { recursive: true, force: true });
 await fs.mkdir(outDir, { recursive: true });
 
-const bundleRoot = path.join(root, 'native-app/src-tauri/target', config.target, 'release/bundle');
+const bundleRoot = path.join(cargoTargetDir, config.target, 'release/bundle');
 const results = [];
 for (const asset of config.assets) {
   const dir = path.join(bundleRoot, asset.folder);
