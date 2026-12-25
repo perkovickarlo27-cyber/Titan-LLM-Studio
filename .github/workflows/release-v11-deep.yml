@@ -170,7 +170,7 @@ jobs:
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          $target = 'C:\\t'
+          $target = 'C:\t'
           New-Item -ItemType Directory -Force -Path $target | Out-Null
           Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=$target"
       - name: Configure short Cargo target directory (Linux and macOS)
