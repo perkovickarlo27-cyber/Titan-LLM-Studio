@@ -264,8 +264,6 @@ jobs:
               # llama.cpp's ARM64 CPU backend requires LLVM/Clang, not MSVC.
               export CMAKE_GENERATOR="Ninja Multi-Config"
               export CMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/native-app/src-tauri/ci/arm64-windows-llvm.cmake"
-              export CC=clang
-              export CXX=clang++
               ;;
             macos-x64)
               # std::filesystem APIs used by ggml require macOS 10.15 or newer.

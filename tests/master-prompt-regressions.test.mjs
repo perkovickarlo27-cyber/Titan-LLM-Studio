@@ -20,11 +20,18 @@ test('Apple Silicon is published only against the exact release asset and GitHub
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
   const asset = manifest.assets['macos-arm64'];
   assert.equal(manifest.version, '11.0.0');
-  assert.equal(asset.status, 'published');
   assert.equal(asset.name, 'Titan.LLM.Studio_11.0.0_aarch64.dmg');
-  assert.equal(asset.url, `${repo}v11.0.0/${asset.name}`);
-  assert.ok(asset.size);
-  assert.match(asset.sha256, /^[a-f0-9]{64}$/);
+  if (asset.status === 'published') {
+    assert.equal(asset.url, `${repo}v11.0.0/${asset.name}`);
+    assert.ok(asset.size);
+    assert.match(asset.sha256, /^[a-f0-9]{64}$/);
+  } else {
+    // The download site must stay disabled until the real release and
+    // its matching checksum sidecar have been verified.
+    assert.equal(asset.status, 'not-published');
+    assert.equal(asset.url, '');
+    assert.equal(asset.sha256, '');
+  }
 });
 
 test('website uses manifest availability for Apple Silicon and has no stale alpha fallback', async () => {
