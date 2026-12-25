@@ -30,7 +30,7 @@ test('local GGUF discovery automatically scans Downloads and common model folder
   assert.match(rust, /"Downloads"/);
   assert.match(rust, /XDG_DOWNLOAD_DIR/);
   assert.match(rust, /"Documents\/Models"/);
-  assert.ok(main.includes('Scanning Downloads, LM Studio, Hugging Face cache, Ollama, Models, AI Models, Documents/Models and selected folders'));
+  assert.ok(main.includes('Searching the system Downloads folder, Models, AI Models, Documents/Models, LM Studio, Hugging Face cache, Ollama and selected folders'));
 });
 
 test('desktop intro contains a purposeful animated emblem scene rather than animated copy alone', () => {
@@ -85,5 +85,8 @@ test('MCP configuration gives immediate validation, practical starter templates 
   assert.match(main, /function applyMcpTemplate\(/);
   assert.match(main, /remote MCP URL transports are not available yet/);
   assert.match(main, /values are stored as plain text in local app data/);
+  assert.match(main, /ghcr\.io\/github\/github-mcp-server/);
+  assert.match(main, /command:windows\?'cmd':'npx'/);
+  assert.match(main, /\['\/c','npx','-y','@modelcontextprotocol\/server-filesystem'/);
 });
 

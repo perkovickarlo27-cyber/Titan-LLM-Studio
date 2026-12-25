@@ -252,7 +252,7 @@ function renderShell(){
             <label class="mcp-json-label" for="mcp-config-json">mcp-servers.json</label>
             <textarea id="mcp-config-json" class="mcp-config-editor" spellcheck="false" rows="15" aria-describedby="mcp-json-help mcp-json-validation" autocapitalize="off" autocomplete="off">${esc(state.mcpConfigJson)}</textarea>
             <p id="mcp-json-validation" class="mcp-json-validation" role="status" aria-live="polite">Checking MCP configuration…</p>
-            <p id="mcp-json-help" class="settings-footnote">Titan supports local STDIO MCP servers in this build. Commands and arguments are launched directly without a shell; remote MCP URL transports are not available yet. Environment values are stored as plain text in local app data, so only add secrets on a trusted, protected device. Each agent-triggered tool call still requires your approval.</p>
+            <p id="mcp-json-help" class="settings-footnote">Titan supports local STDIO MCP servers in this build. The GitHub starter uses the official Docker image and needs Docker Desktop. Commands and arguments are launched directly without a shell; remote MCP URL transports are not available yet. Environment values are stored as plain text in local app data, so only add secrets on a trusted, protected device. Each agent-triggered tool call still requires your approval.</p>
             <div class="mcp-config-actions">
               <button class="button secondary" id="mcp-import-json" type="button">Import JSON</button>
               <input id="mcp-import-file" type="file" accept=".json,application/json" hidden>
@@ -818,18 +818,19 @@ function updateMcpJsonValidation(){
   }
 }
 function applyMcpTemplate(kind){
+  const windows=/win/i.test(navigator.platform||navigator.userAgent||'');
   const templates={
     filesystem:{mcpServers:{filesystem:{
-      command:'npx',
-      args:['-y','@modelcontextprotocol/server-filesystem','C:/Projects'],
-      timeoutMs:15000,
+      command:windows?'cmd':'npx',
+      args:windows?['/c','npx','-y','@modelcontextprotocol/server-filesystem','C:/Projects']:['-y','@modelcontextprotocol/server-filesystem','C:/Projects'],
+      timeoutMs:30000,
       disabled:false
     }}},
     github:{mcpServers:{github:{
-      command:'npx',
-      args:['-y','@modelcontextprotocol/server-github'],
+      command:'docker',
+      args:['run','-i','--rm','-e','GITHUB_PERSONAL_ACCESS_TOKEN','ghcr.io/github/github-mcp-server'],
       env:{GITHUB_PERSONAL_ACCESS_TOKEN:'PASTE_YOUR_TOKEN_HERE'},
-      timeoutMs:15000,
+      timeoutMs:60000,
       disabled:false
     }}}
   };
@@ -843,7 +844,7 @@ function applyMcpTemplate(kind){
   updateMcpJsonValidation();
   renderMcpServers();
   editor?.focus();
-  toast(kind==='filesystem'?'Filesystem MCP template inserted. Change C:/Projects to the folder you want to expose.':'GitHub MCP template inserted. Add your own token before saving.');
+  toast(kind==='filesystem'?'Filesystem MCP template inserted. Change C:/Projects to your allowed folder.':'Official GitHub MCP template inserted. Docker Desktop and your own token are required.');
 }
 function renderMcpServers(){
   const root=$('mcp-server-list');
