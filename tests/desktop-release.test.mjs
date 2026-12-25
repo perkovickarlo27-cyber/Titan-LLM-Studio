@@ -152,6 +152,10 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /CMAKE_MAKE_PROGRAM/);
   assert.match(workflow, /windows-x64-vulkan\.cmake/);
   assert.match(workflow, /Prove nested CMake can execute Ninja and MSVC/);
+  const legacyWorkflow = await read('../.github/workflows/release.yml');
+  assert.match(legacyWorkflow, /Legacy Titan release workflow/);
+  assert.doesNotMatch(legacyWorkflow, /branches: \[main/);
+  assert.match(workflow, /Prove nested CMake can execute Ninja and MSVC/);
   assert.match(workflow, /ExternalProject_Add/);
   assert.match(workflow, /fail-fast: false/);
   assert.match(workflow, /continue-on-error: true/);
@@ -171,6 +175,7 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   const windowsVulkanToolchain = await readFile(new URL('../native-app/src-tauri/ci/windows-x64-vulkan.cmake', import.meta.url), 'utf8');
   assert.match(windowsVulkanToolchain, /CMAKE_MAKE_PROGRAM/);
   assert.match(windowsVulkanToolchain, /TITAN_NINJA_EXECUTABLE/);
+  assert.match(windowsVulkanToolchain, /configured Ninja executable does not exist/);
   const macToolchain = await readFile(new URL('../native-app/src-tauri/ci/macos-deployment.cmake', import.meta.url), 'utf8');
   assert.match(macToolchain, /CMAKE_OSX_DEPLOYMENT_TARGET.*11\.0/);
   assert.match(armToolchain, /arm64-pc-windows-msvc/);
