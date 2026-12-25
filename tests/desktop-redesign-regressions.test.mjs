@@ -30,7 +30,7 @@ test('local GGUF discovery automatically scans Downloads and common model folder
   assert.match(rust, /"Downloads"/);
   assert.match(rust, /XDG_DOWNLOAD_DIR/);
   assert.match(rust, /"Documents\/Models"/);
-  assert.ok(main.includes('Searching the system Downloads folder, Models, AI Models, Documents/Models, LM Studio, Hugging Face cache, Ollama and selected folders'));
+  assert.ok(main.includes('Searching Downloads, Documents, Desktop, OneDrive, AI model folders and local model caches'));
 });
 
 test('desktop intro contains a purposeful animated emblem scene rather than animated copy alone', () => {
