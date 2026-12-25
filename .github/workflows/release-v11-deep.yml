@@ -1,4 +1,4 @@
-name: Titan LLM Studio 11.0.0 — Deep Diagnostics & Verified Release
+name: Titan LLM Studio 12.0.0 — Deep Diagnostics & Verified Release
 
 on:
   # Release workflow only. Desktop quality checks run separately and never
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish v11.0.0 only after every platform passes
+        description: Publish v12.0.0 only after every platform passes
         type: boolean
         required: true
         default: false
@@ -51,7 +51,7 @@ jobs:
 
       - name: Confirm release metadata
         run: |
-          node --input-type=module -e "import fs from 'node:fs'; const expected='11.0.0'; for (const path of ['package.json','native-app/package.json','native-app/src-tauri/tauri.conf.json']) { const p=JSON.parse(fs.readFileSync(path,'utf8')); if(p.version!==expected) throw new Error(path+' must be '+expected+', got '+p.version); }"
+          node --input-type=module -e "import fs from 'node:fs'; const expected='12.0.0'; for (const path of ['package.json','native-app/package.json','native-app/src-tauri/tauri.conf.json']) { const p=JSON.parse(fs.readFileSync(path,'utf8')); if(p.version!==expected) throw new Error(path+' must be '+expected+', got '+p.version); }"
 
   native-check:
     name: Compile native embedded inference backend
@@ -545,7 +545,7 @@ jobs:
         run: |
           mkdir -p release-diagnostics
           {
-            echo "# Titan 11.0.0 deep diagnostics"
+            echo "# Titan 12.0.0 deep diagnostics"
             echo
             echo "- Source tests: $QUALITY_RESULT"
             echo "- Native inference build: $NATIVE_RESULT"
@@ -580,7 +580,13 @@ jobs:
           retention-days: 30
 
   publish:
-    if: needs.diagnostics.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main'
+    if: >-
+    needs.diagnostics.result == 'success' &&
+    github.ref == 'refs/heads/main' &&
+    (
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) ||
+      (github.event_name == 'push' && github.event.head_commit.message == 'Prepare Titan LLM Studio 12.0.0 release')
+    )
     needs: [quality, native-check, build, diagnostics]
     runs-on: ubuntu-latest
     steps:
@@ -606,7 +612,7 @@ jobs:
           for suffix in '_x86-setup.exe' '_x64-setup.exe' '_arm64-setup.exe' '_amd64.AppImage' '_aarch64.AppImage' '_amd64.deb' '_arm64.deb' '_x64.dmg' '_aarch64.dmg'; do
             find release-assets -maxdepth 1 -type f -name "*$suffix" | grep -q .
           done
-      - name: Point v11.0.0 tag at the actual 11.0.0 source build
+      - name: Point v12.0.0 tag at the actual 12.0.0 source build
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -616,10 +622,10 @@ jobs:
           fi
           git tag "$tag" "$GITHUB_SHA"
           git push origin "$tag"
-      - name: Publish real v11.0.0 installers
+      - name: Publish real v12.0.0 installers
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v11.0.0
+          tag_name: v12.0.0
           target_commitish: main
           files: release-assets/*
           overwrite_files: true
@@ -629,7 +635,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_TAG: v11.0.0
+          RELEASE_TAG: v12.0.0
         run: |
           git fetch origin main
           git checkout -B main origin/main
@@ -637,5 +643,5 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site/release-manifest.json
-          git commit -m "Publish Titan LLM Studio desktop v11.0.0 downloads" || exit 0
+          git commit -m "Publish Titan LLM Studio desktop v12.0.0 downloads" || exit 0
           git push origin main
