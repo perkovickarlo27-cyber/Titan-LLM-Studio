@@ -1,5 +1,14 @@
 # Changelog
 
+## 12.0.0 — 2026-12-25 (desktop release)
+
+- Refined the desktop and download website into a consistent responsive monochrome interface, including improved spacing, sizing and motion.
+- Expanded bounded GGUF discovery across Downloads, Documents, Desktop, OneDrive and common model folders and local caches.
+- Improved MCP server status/configuration integration and local tool visibility.
+- Improved the website presentation and kept platform recommendations tied to the actual OS and CPU architecture.
+- Rebuilt the desktop release pipeline around native checks, independent platform builds, per-platform diagnostics, package verification and SHA-256 sidecars.
+- Preserved the embedded llama.cpp runtime, CPU fallback and supported Vulkan/Metal builds.
+
 ## 11.0.0 — 2026-12-25 (stable desktop release)
 
 - Published verified native desktop installers for Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel x64 and Apple Silicon ARM64.
