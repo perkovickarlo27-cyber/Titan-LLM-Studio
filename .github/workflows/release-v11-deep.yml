@@ -581,12 +581,12 @@ jobs:
 
   publish:
     if: >-
-    needs.diagnostics.result == 'success' &&
-    github.ref == 'refs/heads/main' &&
-    (
-      (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) ||
-      (github.event_name == 'push' && github.event.head_commit.message == 'Prepare Titan LLM Studio 12.0.0 release')
-    )
+      needs.diagnostics.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) ||
+        (github.event_name == 'push' && github.event.head_commit.message == 'Prepare Titan LLM Studio 12.0.0 release')
+      )
     needs: [quality, native-check, build, diagnostics]
     runs-on: ubuntu-latest
     steps:
