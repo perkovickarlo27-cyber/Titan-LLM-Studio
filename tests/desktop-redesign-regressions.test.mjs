@@ -97,3 +97,9 @@ test('final desktop layer neutralizes remaining hard-coded legacy accent control
   assert.match(main, /document\.documentElement\.style\.colorScheme=state\.theme==='dark'\?'dark':'light'/);
 });
 
+test('dark desktop theme overrides legacy navy panels, nav, badges and secondary controls', () => {
+  assert.match(desktopTokens, /body\[data-theme="dark"\] \.main,body\[data-theme="dark"\] \.view\s*\{[^}]*background:var\(--bg\) !important/);
+  assert.match(desktopTokens, /body\[data-theme="dark"\] \.dashboard-primary\s*\{[^}]*background:var\(--surface-muted\) !important/);
+  assert.match(desktopTokens, /body\[data-theme="dark"\] \.button\.secondary,body\[data-theme="dark"\] \.mini-tool/);
+  assert.match(desktopTokens, /body\[data-theme="dark"\] \.dashboard-visual-tag/);
+});

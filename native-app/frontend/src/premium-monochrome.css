@@ -620,3 +620,57 @@ body[data-theme="dark"] .message-text pre { background:#080808 !important; color
 .status-live,.status-success,.download-ready,.runtime-ready,.status-warning,.status-danger { color:var(--ink) !important; }
 .model-tag,.tag,.chip { background:var(--surface-muted) !important; color:var(--ink-soft) !important; border-color:var(--line) !important; }
 
+/* Override legacy dark-theme selectors with equal/higher specificity. */
+body[data-theme="dark"] { background:var(--bg) !important; color:var(--ink) !important; }
+body[data-theme="dark"] .main,body[data-theme="dark"] .view { background:var(--bg) !important; color:var(--ink) !important; }
+body[data-theme="dark"] .sidebar,body[data-theme="dark"] .topbar {
+  background:var(--surface) !important; border-color:var(--line) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .nav { color:var(--ink-soft) !important; }
+body[data-theme="dark"] .nav:hover,body[data-theme="dark"] .nav.active {
+  background:var(--surface-muted) !important; color:var(--ink) !important; border-color:var(--line) !important;
+}
+body[data-theme="dark"] .dashboard-card,body[data-theme="dark"] .panel,
+body[data-theme="dark"] .project-tree,body[data-theme="dark"] .project-preview,
+body[data-theme="dark"] .settings-card {
+  background:var(--surface) !important; border-color:var(--line) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .dashboard-primary {
+  background:var(--surface-muted) !important; border-color:var(--line) !important;
+}
+body[data-theme="dark"] .dashboard-primary h2,body[data-theme="dark"] .dashboard-card h2,
+body[data-theme="dark"] .chat-heading h1,body[data-theme="dark"] .welcome-card h2 {
+  color:var(--ink) !important;
+}
+body[data-theme="dark"] .dashboard-primary p,body[data-theme="dark"] .dashboard-proof,
+body[data-theme="dark"] .workspace-capabilities,body[data-theme="dark"] .dashboard-heading p,
+body[data-theme="dark"] .dashboard-card p,body[data-theme="dark"] .chat-heading p {
+  color:var(--muted) !important;
+}
+body[data-theme="dark"] .dashboard-heading-status,body[data-theme="dark"] .dashboard-card-icon,
+body[data-theme="dark"] .dashboard-stats>div,body[data-theme="dark"] .dashboard-model-list>div,
+body[data-theme="dark"] .dashboard-visual-core,body[data-theme="dark"] .dashboard-visual-tag {
+  background:var(--surface-muted) !important; border-color:var(--line) !important; color:var(--ink-soft) !important;
+}
+body[data-theme="dark"] .dashboard-proof i,body[data-theme="dark"] .workspace-capabilities i {
+  background:var(--ink) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .dashboard-visual-core { box-shadow:none !important; }
+body[data-theme="dark"] .button.secondary,body[data-theme="dark"] .mini-tool,
+body[data-theme="dark"] .theme-toggle,body[data-theme="dark"] .button.text-button {
+  background:var(--surface) !important; border-color:var(--line-strong) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .button.secondary:hover,body[data-theme="dark"] .mini-tool:hover,
+body[data-theme="dark"] .theme-toggle:hover,body[data-theme="dark"] .button.text-button:hover {
+  background:var(--surface-muted) !important; border-color:var(--line-strong) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .dashboard-primary .button.secondary {
+  background:var(--surface) !important; border-color:var(--line-strong) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .message-avatar,body[data-theme="dark"] .message.user .message-avatar {
+  background:var(--surface-muted) !important; border-color:var(--line) !important; color:var(--ink) !important;
+}
+body[data-theme="dark"] .local-badge,body[data-theme="dark"] .dashboard-card:not(.dashboard-primary):hover {
+  background:var(--surface-muted) !important; border-color:var(--line) !important; color:var(--ink-soft) !important;
+}
+body[data-theme="dark"] .local-badge i { background:var(--ink) !important; }
