@@ -143,6 +143,7 @@ test('the website downloads verified assets and explains its real embedded infer
 test('deep release workflow verifies nested CMake toolchains and collects every platform failure', async () => {
   const workflow = await read('../.github/workflows/release-v11-deep.yml');
   const armToolchain = await read('../native-app/src-tauri/ci/arm64-windows-llvm.cmake');
+  const packaged = await read('../scripts/package-platform-release.mjs');
   assert.match(workflow, /Resolve and verify the real Windows Ninja executable/);
   assert.match(workflow, /Get-Command ninja\.exe -All/);
   assert.match(workflow, /safeNinjaDir = 'C:\\titan-tools'/);
@@ -152,7 +153,7 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /Get-Command link\.exe/);
   assert.match(workflow, /VCToolsInstallDir/);
   assert.match(workflow, /CMAKE_GENERATOR=Ninja Multi-Config/);
-  assert.match(workflow, /Configure short Cargo target directory \\(Windows\\)[\\s\\S]*?CARGO_TARGET_DIR=\\$target/);
+  assert.match(workflow, /Configure short Cargo target directory \(Windows\)[\s\S]*?CARGO_TARGET_DIR=\$target/);
   assert.doesNotMatch(workflow, /CARGO_TARGET_DIR:\\s*\\$\\{\\{\\s*runner\\.os/);
   assert.ok(workflow.includes('vulkan-shaders-gen-prefix/src/vulkan-shaders-gen-build'));
   assert.ok(workflow.includes('project(TitanNestedProbe C CXX)'));
@@ -204,7 +205,9 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
 test('release packaging reads the short Cargo target directory used by every platform build', async () => {
   const workflow = await read('../.github/workflows/release-v11-deep.yml');
   const packaged = await read('../scripts/package-platform-release.mjs');
-  assert.ok(workflow.includes("CARGO_TARGET_DIR: ${{ runner.os == 'Windows'"));
+  assert.match(workflow, /Configure short Cargo target directory \(Windows\)[\s\S]*?CARGO_TARGET_DIR=\$target/);
+  assert.match(workflow, /Configure short Cargo target directory \(Linux and macOS\)[\s\S]*?CARGO_TARGET_DIR=\$target/);
+  assert.doesNotMatch(workflow, /CARGO_TARGET_DIR:\s*\$\{\{\s*runner\.os/);
   assert.ok(workflow.includes('target_dir="${CARGO_TARGET_DIR:-native-app/src-tauri/target}"'));
   assert.ok(packaged.includes('const cargoTargetDir = process.env.CARGO_TARGET_DIR'));
   assert.ok(packaged.includes("path.join(cargoTargetDir, config.target, 'release/bundle')"));
