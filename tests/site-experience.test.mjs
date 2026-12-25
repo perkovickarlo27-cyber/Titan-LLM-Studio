@@ -127,3 +127,17 @@ test('website uses continuous, visibility-aware tween motion and never renders f
   assert.match(motionCss, /prefers-reduced-motion:\s*reduce/);
   assert.doesNotMatch(html, /class="(?:app-frame|mini-tree|runtime-diagram|change-preview|effort-line|capability-art)(?:\s|")/);
 });
+
+test('website hero and introduction use restrained visible monochrome motion', async () => {
+  const premium = await readFile(new URL('../site/premium.css', import.meta.url), 'utf8');
+  assert.match(premium, /\.hero-photo-scan\s*\{[\s\S]*animation:titan-site-scan/);
+  assert.match(premium, /@keyframes titan-site-scan/);
+  assert.match(premium, /\.intro-orbit-one\s*\{\s*animation:titan-site-orbit/);
+  assert.match(premium, /prefers-reduced-motion:\s*reduce/);
+});
+
+test('responsive hero scan uses its container height rather than a fixed pixel travel distance', async () => {
+  const premium = await readFile(new URL('../site/premium.css', import.meta.url), 'utf8');
+  assert.match(premium, /@keyframes titan-site-scan[\s\S]*?top:\s*100%/);
+});
+

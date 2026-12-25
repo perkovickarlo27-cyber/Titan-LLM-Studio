@@ -54,7 +54,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libwebkit2gtk-4.1-dev libvulkan-dev glslc spirv-headers
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate official Tauri icons required by the Rust build
+        working-directory: native-app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npx tauri icon frontend/public/assets/titan-icon-512.png
       - name: Compile native backend
         run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
       - name: Run native Rust tests
