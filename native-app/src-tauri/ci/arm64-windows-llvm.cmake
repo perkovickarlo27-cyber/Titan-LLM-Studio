@@ -1,0 +1,23 @@
+# LLVM/Clang toolchain for native Windows ARM64 llama.cpp builds.
+# Based on the upstream llama.cpp Windows ARM64 toolchain:
+# https://github.com/ggml-org/llama.cpp/blob/master/cmake/arm64-windows-llvm.cmake
+
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR arm64)
+
+set(_titan_target arm64-pc-windows-msvc)
+
+set(CMAKE_C_COMPILER clang)
+set(CMAKE_CXX_COMPILER clang++)
+
+set(CMAKE_C_COMPILER_TARGET   ${_titan_target})
+set(CMAKE_CXX_COMPILER_TARGET ${_titan_target})
+set(CMAKE_ASM_COMPILER_TARGET ${_titan_target})
+
+# Keep a conservative ARMv8 baseline so the installer remains usable on
+# Windows ARM64 hardware beyond the CI runner generation.
+set(_titan_arch_flags "-march=armv8-a -fvectorize -ffp-model=fast -fno-finite-math-only")
+set(_titan_warn_flags "-Wno-format -Wno-unused-variable -Wno-unused-function -Wno-gnu-zero-variadic-macro-arguments")
+
+set(CMAKE_C_FLAGS_INIT   "${_titan_arch_flags} ${_titan_warn_flags}")
+set(CMAKE_CXX_FLAGS_INIT "${_titan_arch_flags} ${_titan_warn_flags}")
