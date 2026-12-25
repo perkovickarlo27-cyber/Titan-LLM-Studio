@@ -58,7 +58,7 @@ struct McpToolInfo {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct McpServerStatus {
+pub struct McpServerStatus {
     name: String,
     command: String,
     args: Vec<String>,
