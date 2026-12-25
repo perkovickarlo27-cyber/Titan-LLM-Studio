@@ -6,7 +6,7 @@ test('download portal maps every supported desktop architecture to the 11.0.0 bu
   const keys = Object.keys(manifest.assets).sort();
   assert.deepEqual(keys, ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-arm64', 'windows-x64', 'windows-x86']);
   assert.deepEqual(Object.keys(manifest.alternates).sort(), ['linux-arm64', 'linux-x64']);
-  const workflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const workflow = await readFile(new URL('../.github/workflows/release-v11-deep.yml', import.meta.url), 'utf8');
   for (const platform of ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64']) {
     assert.ok(workflow.includes('platform: ' + platform), 'missing build target ' + platform);
   }
@@ -17,7 +17,7 @@ test('download portal maps every supported desktop architecture to the 11.0.0 bu
   assert.ok(workflow.includes('scripts/package-platform-release.mjs'));
   assert.ok(workflow.includes('scripts/sync-release-manifest.mjs'));
   assert.ok(workflow.includes('native-app/package.json'));
-  assert.ok(workflow.includes('Publish v11.0.0 after all seven installers pass'));
+  assert.ok(workflow.includes('Publish v11.0.0 only after every platform passes'));
   assert.ok(workflow.includes('RELEASE_TAG: v11.0.0'));
   assert.ok(workflow.includes('gh release delete'));
   assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
