@@ -1,8 +1,8 @@
-TITAN LLM STUDIO WEBSITE — v11.0.0 stable release
+TITAN LLM STUDIO WEBSITE — v12.0.0 stable release
 
 PRODUCTION
 - Website: https://titan-llm-studio.pages.dev/
-- Release: https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v11.0.0
+- Release: https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v12.0.0
 - Hosting: Cloudflare Pages project titan-llm-studio
 - Production branch: main
 
@@ -13,28 +13,18 @@ Deploy the contents of this directory as the site root. Keep the relative paths 
 - site.js, motion.js — platform matching, checksum-gated downloads, navigation and page motion
 - platform-detect.js — conservative operating-system and CPU-architecture detection
 - download-safety.js — HTTPS allowlist restricted to Titan's canonical GitHub release asset path
-- release-manifest.json — v11.0.0 asset URLs, file names, sizes and SHA-256 checksums
+- release-manifest.json — v12.0.0 asset URLs, file names, sizes and SHA-256 checksums
 - site-config.json — repository, release, changelog and canonical-site URLs
 - _headers — static-site security headers
 - robots.txt and sitemap.xml — crawler access and canonical URL metadata
 - titan-mark.png, titan-mark.svg and social-preview.png — Titan identity and social preview
 - IMAGE-CREDITS.md — sources and licences for contextual workstation and hardware photographs
 
-CLOUDFLARE PAGES — GIT BUILD SETTINGS
-For a Git-connected Pages project:
-- Repository: perkovickarlo27-cyber/Titan-LLM-Studio
-- Production branch: main
-- Root directory: /
-- Build command: node site/prepare-site.mjs
-- Output directory: site
-- Environment: GITHUB_REPOSITORY=perkovickarlo27-cyber/Titan-LLM-Studio
-- Environment: SITE_URL=https://titan-llm-studio.pages.dev
-
 CLOUDFLARE PAGES — DIRECT UPLOAD
-The current production project can be deployed with Pages Direct Upload without a framework build step. Prepare the site metadata first (or preserve the tracked site-config.json, canonical tags, robots.txt and sitemap.xml), then upload all public static files under site/ as one deployment. Include the _headers file and all referenced images, stylesheets and scripts. Do not upload prepare-site.mjs or the site tests as public assets.
+The production project is deployed through Cloudflare Pages Direct Upload. Upload all public static files under site/ as one deployment. Include _headers and all referenced images, stylesheets and scripts; do not upload prepare-site.mjs or the site tests as public assets.
 
 RELEASE STATE
-Version 11.0.0 is published on GitHub. The release manifest contains seven primary installer targets and two Linux DEB alternatives. Every downloadable asset has a matching SHA-256 sidecar. Do not change an entry to published unless the matching release asset exists and its digest has been verified.
+Version 12.0.0 is published on GitHub after every supported installer and SHA-256 sidecar passes validation. The release manifest is generated from the real release assets. Do not mark an entry as published unless its release asset and verified checksum exist.
 
 PUBLISHED DESKTOP TARGETS
 - Windows x86, x64 and ARM64 — NSIS EXE
@@ -49,7 +39,7 @@ RUNTIME BACKEND MATRIX
 GPU use is selected only when a matching usable device is available; a detected graphics adapter alone does not prove that GPU inference is active.
 
 DOWNLOAD VERIFICATION
-The manifest pins the canonical GitHub v11.0.0 release asset URLs and exact SHA-256 values. Browser code validates the release URL and checksum format before enabling a download. It does not hash the downloaded file in-browser; users can compare a local SHA-256 with the published .sha256 sidecar.
+The manifest pins the canonical GitHub v12.0.0 release asset URLs and exact SHA-256 values. Browser code validates the release URL and checksum format before enabling a download. It does not hash the downloaded file in-browser; users can compare a local SHA-256 with the published .sha256 sidecar.
 
 IMAGE SOURCES AND PRIVACY
 The page uses the Titan-owned brain-to-processor mark and real, credited Wikimedia Commons workstation and hardware photographs. These are contextual product images, not screenshots of Titan. Sources and CC0 / CC BY / CC BY-SA licences are documented in IMAGE-CREDITS.md. The page also loads DM Sans, DM Mono and Instrument Serif from Google Fonts. The privacy copy discloses those third-party requests; no browser hardware telemetry, analytics or project data is sent.
