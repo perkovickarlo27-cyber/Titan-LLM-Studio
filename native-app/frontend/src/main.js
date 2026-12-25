@@ -8,13 +8,15 @@ import { chooseGpuOffload } from './gpu-offload.js';
 import { renderMarkdown } from './markdown.js';
 import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
 import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
+import { parseMcpConfig, buildMcpToolRegistry } from './mcp-config.js';
 import './style.css';
 import './design-system.css';
 import './brand-refresh.css';
+import './premium-monochrome.css';
 
 const $ = (id) => document.getElementById(id);
 const embeddedRuntime = createEmbeddedRuntime({ invoke, Channel });
-const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', nativeAbortController: null, cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }) };
+const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', nativeAbortController: null, cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }), mcpServers: [], mcpToolLookup: {}, mcpToolDefinitions: [], mcpConfigJson: '{"mcpServers":{}}' };
 let streamingRenderQueued=false;
 const TOOL_DEFS = [
   ['project_list_tree','List the currently opened project folders and files. Use this before reviewing or editing a project.',{type:'object',properties:{},additionalProperties:false}],
@@ -56,16 +58,33 @@ function icon(name){
   return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+(paths[name]||paths.home)+'"/></svg>';
 }
 function toast(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800);}
+function desktopIntroContents(){
+  return `
+    <div class="os-intro-grid" aria-hidden="true"><span class="os-intro-grid-line"></span><span class="os-intro-scan"></span></div>
+    <div class="os-intro-topline"><span class="os-intro-kicker">TITAN / LOCAL INTELLIGENCE</span><button class="intro-skip" id="intro-skip" type="button">Skip <kbd>ESC</kbd></button></div>
+    <div class="os-intro-center">
+      <div class="os-intro-emblem" aria-hidden="true">
+        <span class="os-intro-orbit os-intro-orbit-outer"></span>
+        <span class="os-intro-orbit os-intro-orbit-inner"></span>
+        <span class="os-intro-cross os-intro-cross-horizontal"></span>
+        <span class="os-intro-cross os-intro-cross-vertical"></span>
+        <span class="os-intro-node os-intro-node-one"></span>
+        <span class="os-intro-node os-intro-node-two"></span>
+        <span class="os-intro-node os-intro-node-three"></span>
+        <img src="/assets/titan-icon-512.png" alt="">
+      </div>
+      <div class="os-intro-wordmark"><strong>TITAN</strong><span>LLM STUDIO</span></div>
+      <p class="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</p>
+      <div class="os-intro-progress" role="progressbar" aria-label="Starting Titan" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    </div>
+    <div class="os-intro-footer"><span>LOCAL FIRST / PRIVATE BY DESIGN</span><span>01 — DESKTOP WORKSPACE</span></div>
+  `;
+}
+function desktopIntroMarkup(){
+  return `<section class="os-intro" id="os-intro" aria-label="Titan LLM Studio startup">${desktopIntroContents()}</section>`;
+}
 function renderShell(){
-  $('app').innerHTML=`${(!state.preferences.startup.showIntro || localStorage.getItem('titan-intro-seen') === 'true') ? '' : `
-    <section class="os-intro" id="os-intro" aria-label="Titan LLM Studio startup">
-      <div class="os-intro-kicker">LOCAL INTELLIGENCE · PRIVATE BY DESIGN</div>
-      <div class="os-intro-title" id="os-intro-title">TITAN LLM STUDIO</div>
-      <div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div>
-      <div class="os-intro-caption" id="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</div>
-      <div class="os-intro-progress" aria-hidden="true"><i></i></div>
-      <button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">Esc</span></button>
-    </section>`}` + `<aside class="sidebar" id="app-sidebar">
+  $('app').innerHTML=`${(!state.preferences.startup.showIntro || localStorage.getItem('titan-intro-seen') === 'true') ? '' : desktopIntroMarkup()}` + `<aside class="sidebar" id="app-sidebar">
     <a class="brand" href="#" aria-label="Titan LLM Studio home"><span class="brand-mark"><img src="/assets/titan-icon-192.png" alt=""></span><span>TITAN<small>LLM STUDIO</small></span></a>
     <div class="side-caption">WORKSPACE</div>
     <button class="nav active" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6"/></svg><span>Overview</span></button>
@@ -171,6 +190,7 @@ function renderShell(){
         <button class="settings-nav-item" type="button" data-settings-tab="workspace">Workspace <small>Startup and layout</small></button>
         <button class="settings-nav-item" type="button" data-settings-tab="agent">Agent behaviour <small>Effort and responses</small></button>
         <button class="settings-nav-item" type="button" data-settings-tab="computer">Computer Use <small>Permission scopes</small></button>
+        <button class="settings-nav-item" type="button" data-settings-tab="mcp">MCP Servers <small>JSON, connections and tools</small></button>
         <button class="settings-nav-item" type="button" data-settings-tab="runtime">Runtime &amp; device <small>Hardware and engine</small></button>
       </nav>
       <div class="settings-content">
@@ -207,11 +227,10 @@ function renderShell(){
         </section>
         <section class="settings-section" data-settings-panel="computer" hidden>
           <div class="settings-section-heading"><span class="eyebrow">04 / COMPUTER USE</span><h2>Explicit control. No silent actions.</h2><p>Save the permission scopes you would allow when a supported adapter is available. These permissions do not activate a missing adapter.</p></div>
-          <div class="computer-permission-summary" id="computer-settings-status"><span class="status-dot status-muted"></span><div><b>Computer Use is unavailable in this build</b><p>There is no Browser or Desktop control adapter connected to this Alpha.8 source yet.</p></div></div>
+          <div class="computer-permission-summary" id="computer-settings-status"><span class="status-dot status-muted"></span><div><b>Computer Use is unavailable in this build</b><p>Browser Use can launch an isolated Chromium or Edge profile when master consent and Browser scope are enabled. Native desktop control and image vision are not included.</p></div></div>
           <div class="settings-card">
             <div class="setting-row"><div><b>Allow Computer Use when supported</b><p>Master consent. Off by default; a real adapter and explicit scope are still required.</p></div><label class="switch"><input type="checkbox" id="cu-allow-when-available" data-pref="computerUse.allowWhenAvailable"><span></span></label></div>
             <div class="setting-row"><div><b>Browser scope</b><p>Consent for browser navigation, reading and page interaction only.</p></div><label class="switch"><input type="checkbox" id="cu-browser-scope" data-pref="computerUse.browserScope"><span></span></label></div>
-            <div class="setting-row setting-row-stack"><div><b>Allowed browser domains</b><p>Use * to allow any public website, or enter comma-separated domains such as blender.org, github.com. Subdomains are included; file and script URLs are always blocked.</p></div><textarea id="cu-browser-allowed-domains" data-pref="computerUse.allowedDomains" maxlength="1000" rows="2" placeholder="* or blender.org, github.com"></textarea></div>
             <div class="setting-row setting-row-stack"><div><b>Allowed browser domains</b><p>Use * to allow any public website, or enter comma-separated domains such as blender.org, github.com. Subdomains are included; file and script URLs are always blocked.</p></div><textarea id="cu-browser-allowed-domains" data-pref="computerUse.allowedDomains" maxlength="1000" rows="2" placeholder="* or blender.org, github.com"></textarea></div>
             <div class="setting-row"><div><b>Desktop scope</b><p>Consent for visible desktop interaction only. This does not grant administrator access.</p></div><label class="switch"><input type="checkbox" id="cu-desktop-scope" data-pref="computerUse.desktopScope"><span></span></label></div>
             <div class="setting-row"><div><b>Show observation preview</b><p>When an adapter exists, show what Titan is acting on.</p></div><label class="switch"><input type="checkbox" id="cu-show-preview" data-pref="computerUse.showPreview"><span></span></label></div>
@@ -220,11 +239,32 @@ function renderShell(){
           <p class="settings-footnote">Sensitive actions would still require a fresh confirmation. Credentials, payment details and secure operating-system surfaces must never be automated.</p>
           <button class="button secondary" type="button" data-open-computer>Open Computer Use workspace</button>
         </section>
+        <section class="settings-section" data-settings-panel="mcp" hidden>
+          <div class="settings-section-heading"><span class="eyebrow">05 / MODEL CONTEXT PROTOCOL</span><h2>Connect your MCP tools.</h2><p>Configure local MCP servers with the standard mcpServers JSON format. Titan starts each command directly, discovers the server's real tools and asks before each tool call.</p></div>
+          <div class="mcp-status-strip" id="mcp-overall-status"><span class="status-dot status-muted"></span><span>Loading saved MCP configuration…</span></div>
+          <div class="settings-card mcp-config-card">
+            <div class="mcp-config-heading"><div><b>Server configuration</b><p>Import, edit or export your standard MCP JSON file. Environment values are stored locally in Titan's app data folder.</p></div><span class="status-pill">LOCAL JSON</span></div>
+            <label class="mcp-json-label" for="mcp-config-json">mcp-servers.json</label>
+            <textarea id="mcp-config-json" class="mcp-config-editor" spellcheck="false" rows="15" aria-describedby="mcp-json-help" autocapitalize="off" autocomplete="off">${esc(state.mcpConfigJson)}</textarea>
+            <p id="mcp-json-help" class="settings-footnote">Example: {"mcpServers":{"filesystem":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","C:/Projects"]}}}. Commands and arguments are passed directly without a shell. Keep API keys in env variables and do not share your config publicly.</p>
+            <div class="mcp-config-actions">
+              <button class="button secondary" id="mcp-import-json" type="button">Import JSON</button>
+              <input id="mcp-import-file" type="file" accept=".json,application/json" hidden>
+              <button class="button secondary" id="mcp-export-json" type="button">Export JSON</button>
+              <span class="mcp-actions-spacer"></span>
+              <button class="button secondary" id="mcp-load-config" type="button">Reload saved</button>
+              <button class="button primary" id="mcp-save-config" type="button">Save configuration</button>
+            </div>
+          </div>
+          <div class="mcp-server-heading"><div><span class="eyebrow">CONNECTED SERVERS</span><h3>Server status and discovered tools</h3><p>Connect servers one at a time or connect all enabled entries.</p></div><div class="mcp-server-actions"><button class="button secondary" id="mcp-refresh-status" type="button">Refresh</button><button class="button primary" id="mcp-connect-all" type="button">Connect enabled</button></div></div>
+          <div class="mcp-server-list" id="mcp-server-list"><div class="empty-line">No MCP servers configured. Import or add a server in the JSON editor above.</div></div>
+          <p class="settings-footnote">Safety: connecting launches the executable you configured under your OS account. Only configure servers you trust. Tools remain inactive until connected, and every agent-triggered MCP call requires your confirmation.</p>
+        </section>
         <section class="settings-section" data-settings-panel="runtime" hidden>
           <div class="settings-section-heading"><span class="eyebrow">05 / RUNTIME &amp; DEVICE</span><h2>What is running locally.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
           <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>LOCAL RUNTIME</span><b id="settings-runtime-state">Stopped</b></div><div class="runtime-summary-card"><span>ACTIVE MODEL</span><b id="settings-runtime-model">No model loaded</b></div></div>
           <div id="hardware-details" class="hardware-details"></div>
-          <p class="settings-footnote">Titan manages the local inference process and its loopback API. The current Alpha.8 inference binary is based on llama.cpp; a fully independent Titan inference engine is not implemented in this build.</p>
+          <p class="settings-footnote">Titan runs local GGUF inference with an embedded llama.cpp runtime inside the desktop process. No separate llama-server or local inference HTTP service is required.</p>
         </section>
       </div>
     </div>
@@ -330,7 +370,7 @@ function playDesktopBrandIntro(replay=false){
     splash.className='os-intro';
     splash.id='os-intro';
     splash.setAttribute('aria-label','Titan OS startup');
-    splash.innerHTML='<div class="os-intro-kicker">LOCAL INTELLIGENCE · PRIVATE BY DESIGN</div><div class="os-intro-title" id="os-intro-title">TITAN LLM STUDIO</div><div class="os-intro-logo" id="os-intro-logo"><img src="/assets/titan-icon-512.png" alt="Titan logo"></div><div class="os-intro-caption" id="os-intro-caption">YOUR MODELS. YOUR WORKSPACE. YOUR MACHINE.</div><div class="os-intro-progress" aria-hidden="true"><i></i></div><button class="intro-skip" id="intro-skip" type="button">Skip intro <span aria-hidden="true">↗</span></button>';
+    splash.innerHTML=desktopIntroContents();
     document.body.append(splash);
     $('intro-skip')?.addEventListener('click',()=>dismissIntro('chat'));
   }
@@ -344,7 +384,7 @@ function playDesktopBrandIntro(replay=false){
       document.body.classList.remove('titan-intro-playing');
       localStorage.setItem('titan-intro-seen','true');
     },reducedMotion?180:620);
-  },reducedMotion?850:3900);
+  },reducedMotion?700:3200);
 }
 function dismissIntro(destination='home'){
   const intro=$('os-intro');
@@ -376,7 +416,7 @@ function renderLocalModelDiscovery(){
   if(!root)return;
   $('local-discovery-count').textContent=`${state.localModels.length} found`;
   if(!state.localModels.length){
-    root.innerHTML='<div class="empty-line">No compatible GGUF files found in the known or selected model folders. Add another folder or import a GGUF file directly.</div>';
+    root.innerHTML='<div class="empty-line">No valid GGUF models found. Titan searched Downloads, Models, AI Models, Documents/Models and common local AI caches. Add another folder or choose a GGUF file to import directly.</div>';
   }else{
     root.innerHTML=state.localModels.map(model=>{
       const source=esc(model.source||'Local folder');
@@ -400,13 +440,13 @@ function renderLocalModelDiscovery(){
 async function scanLocalModels(){
   const button=$('scan-local-models');
   if(button)button.disabled=true;
-  if($('local-discovery-status'))$('local-discovery-status').textContent='Scanning common local AI folders and your selected folders…';
+  if($('local-discovery-status'))$('local-discovery-status').textContent='Scanning Downloads, Models, AI Models, Documents/Models, LM Studio, Hugging Face cache, Ollama and selected folders…';
   try{
     state.localModels=await invoke('scan_local_models');
     state.localScanned=true;
     state.modelFolders=await invoke('list_model_search_folders');
     renderLocalModelDiscovery();
-    $('local-discovery-status').textContent='Scanned LM Studio folders, Ollama manifests, Hugging Face cache and folders you selected. Only verified GGUF weights are shown.';
+    $('local-discovery-status').textContent='Scanned Downloads, common model folders, LM Studio, Hugging Face cache, Ollama and selected folders. Only verified GGUF weights are shown.';
   }catch(error){
     $('local-discovery-status').textContent=String(error.message||error);
     toast(String(error));
@@ -743,6 +783,145 @@ function applyDesktopPreferences(){
   syncPreferenceControls();
   renderComputerUseStatus();
 }
+async function loadMcpSettings(){
+  const status=$('mcp-overall-status');
+  try{
+    state.mcpConfigJson=await invoke('mcp_load_config');
+    if($('mcp-config-json'))$('mcp-config-json').value=state.mcpConfigJson;
+    await refreshMcpStatus();
+  }catch(error){
+    if(status)status.innerHTML='<span class="status-dot status-muted"></span><span>Could not load MCP configuration: '+esc(error.message||error)+'</span>';
+    renderMcpServers();
+  }
+}
+function renderMcpServers(){
+  const root=$('mcp-server-list');
+  if(!root)return;
+  const configured=(()=>{try{return parseMcpConfig(state.mcpConfigJson).mcpServers;}catch{return {};}})();
+  const servers=state.mcpServers||[];
+  const connected=servers.filter(server=>server.connected);
+  const totalTools=connected.reduce((sum,server)=>sum+(Number(server.toolCount)||0),0);
+  const names=[...new Set([...Object.keys(configured),...servers.map(server=>server.name)])].sort((a,b)=>a.localeCompare(b));
+  const summary=$('mcp-overall-status');
+  if(summary)summary.innerHTML='<span class="status-dot '+(connected.length?'status-live':'status-muted')+'"></span><span>'+connected.length+' of '+names.length+' servers connected · '+totalTools+' tools discovered</span>';
+  if(!names.length){
+    root.innerHTML='<div class="empty-line">No MCP servers configured yet. Paste a standard mcpServers configuration above to get started.</div>';
+    return;
+  }
+  root.innerHTML=names.map(name=>{
+    const server=servers.find(item=>item.name===name);
+    const config=configured[name]||{};
+    const isConnected=Boolean(server?.connected);
+    const disabled=config.disabled===true||server?.disabled===true;
+    const command=[config.command||server?.command||'',...(config.args||server?.args||[])].filter(Boolean).join(' ');
+    const stateLabel=isConnected?'CONNECTED':disabled?'DISABLED':'NOT CONNECTED';
+    const action=isConnected
+      ? '<button class="button secondary" type="button" data-mcp-disconnect="'+esc(name)+'">Disconnect</button>'
+      : '<button class="button primary" type="button" data-mcp-connect="'+esc(name)+'" '+(disabled?'disabled':'')+'>Connect</button>';
+    const tools=isConnected&&Array.isArray(server.tools)?server.tools.map(tool=>'<span class="mcp-tool-chip">'+esc(tool.name)+'</span>').join(''):'';
+    return '<article class="mcp-server-card"><div class="mcp-server-top"><div><b>'+esc(name)+'</b><small>'+esc(command||'Executable not configured')+'</small></div><span class="status-pill '+(isConnected?'mcp-connected':disabled?'mcp-disabled':'')+'">'+stateLabel+'</span></div><div class="mcp-server-meta"><span>'+(isConnected?esc(server.toolCount||0)+' tools discovered':disabled?'Enable this entry in JSON':'Connect to discover tools')+'</span><span>STDIO / LOCAL PROCESS</span></div>'+(tools?'<div class="mcp-tool-chips">'+tools+'</div>':'')+'<div class="mcp-server-footer">'+action+'</div></article>';
+  }).join('');
+  root.querySelectorAll('[data-mcp-connect]').forEach(button=>button.addEventListener('click',()=>connectMcpServer(button.dataset.mcpConnect)));
+  root.querySelectorAll('[data-mcp-disconnect]').forEach(button=>button.addEventListener('click',()=>disconnectMcpServer(button.dataset.mcpDisconnect)));
+}
+async function refreshMcpStatus(){
+  state.mcpServers=await invoke('mcp_server_status');
+  const registry=buildMcpToolRegistry(state.mcpServers);
+  state.mcpToolLookup=registry.lookup;
+  state.mcpToolDefinitions=registry.definitions;
+  renderMcpServers();
+  return state.mcpServers;
+}
+async function saveMcpConfig(){
+  const editor=$('mcp-config-json');
+  try{
+    const parsed=parseMcpConfig(editor?.value||'{}');
+    const pretty=JSON.stringify(parsed,null,2);
+    await invoke('mcp_save_config',{configJson:pretty});
+    state.mcpConfigJson=pretty;
+    if(editor)editor.value=pretty;
+    await refreshMcpStatus();
+    toast('MCP configuration saved locally. Reconnect enabled servers.');
+  }catch(error){
+    if($('mcp-overall-status'))$('mcp-overall-status').innerHTML='<span class="status-dot status-warning"></span><span>'+esc(error.message||error)+'</span>';
+    toast('MCP configuration was not saved: '+String(error.message||error));
+  }
+}
+async function connectMcpServer(name){
+  const serverName=String(name||'');
+  if(!serverName)return;
+  const button=document.querySelector('[data-mcp-connect="'+CSS.escape(serverName)+'"]');
+  if(button)button.disabled=true;
+  try{
+    const connected=await invoke('mcp_connect_server',{serverName});
+    await refreshMcpStatus();
+    toast('Connected '+serverName+' · '+(connected.toolCount||0)+' MCP tools ready.');
+  }catch(error){
+    toast('Could not connect '+serverName+': '+String(error.message||error));
+    await refreshMcpStatus().catch(()=>{});
+  }finally{if(button)button.disabled=false;}
+}
+async function disconnectMcpServer(name){
+  const serverName=String(name||'');
+  if(!serverName)return;
+  await invoke('mcp_disconnect_server',{serverName});
+  await refreshMcpStatus();
+  toast('Disconnected '+serverName+'.');
+}
+async function connectAllMcpServers(){
+  try{
+    const parsed=parseMcpConfig($('mcp-config-json')?.value||state.mcpConfigJson);
+    const names=Object.entries(parsed.mcpServers).filter(([,server])=>!server.disabled).map(([name])=>name);
+    if(!names.length){toast('No enabled MCP servers are configured.');return;}
+    for(const name of names){
+      try{await invoke('mcp_connect_server',{serverName:name});}
+      catch(error){toast(name+' failed: '+String(error.message||error));}
+    }
+    await refreshMcpStatus();
+  }catch(error){toast('Fix the MCP JSON before connecting: '+String(error.message||error));}
+}
+function exportMcpConfig(){
+  const text=$('mcp-config-json')?.value||state.mcpConfigJson||'{"mcpServers":{}}';
+  try{parseMcpConfig(text);}catch(error){toast('Fix the MCP JSON before exporting: '+error.message);return;}
+  const url=URL.createObjectURL(new Blob([text.endsWith('\n')?text:text+'\n'],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='mcp-servers.json';link.click();URL.revokeObjectURL(url);
+}
+function bindMcpSettings(){
+  $('mcp-load-config')?.addEventListener('click',loadMcpSettings);
+  $('mcp-save-config')?.addEventListener('click',saveMcpConfig);
+  $('mcp-refresh-status')?.addEventListener('click',()=>refreshMcpStatus().catch(error=>toast(String(error))));
+  $('mcp-connect-all')?.addEventListener('click',connectAllMcpServers);
+  $('mcp-export-json')?.addEventListener('click',exportMcpConfig);
+  $('mcp-import-json')?.addEventListener('click',()=>$('mcp-import-file')?.click());
+  $('mcp-import-file')?.addEventListener('change',async event=>{
+    const file=event.target.files?.[0];if(!file)return;
+    try{
+      const pretty=JSON.stringify(parseMcpConfig(await file.text()),null,2);
+      $('mcp-config-json').value=pretty;state.mcpConfigJson=pretty;
+      toast('MCP JSON imported. Save the configuration to apply it.');
+    }catch(error){toast('Could not import MCP JSON: '+String(error.message||error));}
+    finally{event.target.value='';}
+  });
+}
+function buildAgentToolDefinitions(){
+  const registry=buildMcpToolRegistry(state.mcpServers);
+  state.mcpToolLookup=registry.lookup;
+  state.mcpToolDefinitions=registry.definitions;
+  return [...TOOL_DEFS,...registry.definitions];
+}
+async function executeMcpTool(name,args){
+  const target=state.mcpToolLookup[name];
+  if(!target)throw new Error('This MCP tool is no longer connected. Refresh MCP server status and try again.');
+  const server=state.mcpServers.find(item=>item.name===target.serverName&&item.connected);
+  if(!server)throw new Error('MCP server is disconnected. Reconnect it before using this tool.');
+  const preview=JSON.stringify(args||{},null,2);
+  if(!confirm('Titan wants to call this external MCP tool:\n\nServer: '+target.serverName+'\nTool: '+target.toolName+'\n\nArguments:\n'+preview.slice(0,1800)+'\n\nMCP tools run code or perform actions provided by that server. Only continue if you trust this server and its requested action.')){
+    return {status:'cancelled',message:'The user declined the MCP tool call. No request was sent to the server.'};
+  }
+  const result=await invoke('mcp_call_tool',{serverName:target.serverName,toolName:target.toolName,arguments:args||{}});
+  if(result?.isError)throw new Error((result.content||[]).map(item=>item.text||'').join('\n')||'MCP server reported a tool error.');
+  return result;
+}
 function bindDesktopControls(){
   document.querySelectorAll('[data-settings-tab]').forEach(button=>button.addEventListener('click',()=>showSettingsTab(button.dataset.settingsTab)));
   document.querySelectorAll('[data-pref]').forEach(control=>{
@@ -754,6 +933,7 @@ function bindDesktopControls(){
       if(control.id==='setting-scale'&&$('setting-scale-value'))$('setting-scale-value').textContent=normalized+'%';
     });
   });
+  bindMcpSettings();
   document.querySelector('[data-open-computer]')?.addEventListener('click',()=>showView('computer'));
   document.querySelector('[data-open-computer-settings]')?.addEventListener('click',()=>{showView('settings');showSettingsTab('computer');});
   $('computer-browser-start')?.addEventListener('click',startComputerBrowser);
@@ -1765,7 +1945,7 @@ async function runAgentLoop(userText){
       state.streamingText='';
       renderMessages();
       const modelStep=addAgentStep(`Local model pass ${step+1}`,'Waiting for a response from the active local runtime.');
-      const response=await runNativeChat(messages,TOOL_DEFS,effortProfile.maxTokens);
+      const response=await runNativeChat(messages,buildAgentToolDefinitions(),effortProfile.maxTokens);
       if(state.cancelRequested)throw new Error('Generation stopped by the user.');
       const msg=response.choices?.[0]?.message;
       if(!msg)throw new Error('Local runtime returned an invalid completion.');
@@ -2010,6 +2190,7 @@ async function executeBrowserTool(name,args){
   }
 }
 async function executeTool(name,args){
+  if(state.mcpToolLookup[name])return await executeMcpTool(name,args);
   if(name.startsWith('browser_'))return await executeBrowserTool(name,args);
   const confirmOnly=['project_rename_file','project_delete_file','project_create_folder','project_run_task'];
   if(confirmOnly.includes(name)){
@@ -2100,7 +2281,7 @@ async function init(){
   renderMemory();
   renderSettingsRuntimeSummary();
   renderMessages();
-  await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads()]);
+  await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads(),loadMcpSettings()]);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.totalMemoryBytes||0)>=16*1024*1024*1024;
   $('warm-start').checked=state.preferences.startup.restoreLastModel&&(saved===null?safeDefault:saved==='true');
