@@ -285,3 +285,41 @@ button { font:inherit; }
 body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="off"] *::after {
   animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important;
 }
+
+
+/* Legacy capability icons and progress illustrations are intentionally grayscale too. */
+.icon-blue,.icon-purple,.icon-green,.icon-amber,.dot-blue,.dot-green,.dot-violet,
+.file-dot,.intro-mini-icon,.capability-icon,.platform-mark,.download-icon,
+.privacy-detail>span:first-child {
+  background:var(--surface-soft)!important;
+  color:var(--ink)!important;
+  border-color:var(--line)!important;
+  box-shadow:none!important;
+}
+.resource-meter,.resource-meter>div,.resource-meter small { color:var(--ink-muted)!important; }
+.resource-meter>i { background:var(--surface-deep)!important; }
+.resource-meter>i span { background:var(--ink)!important; }
+.startup-ring,.ring-a,.ring-b { border-color:var(--line-strong)!important; }
+.startup-core {
+  background:#171717!important; border-color:#171717!important; color:#fff!important;
+  box-shadow:none!important; filter:none!important;
+}
+.startup-label { color:var(--ink-muted)!important; }
+.intro-stage {
+  background:#111!important; border-color:#353535!important; box-shadow:none!important;
+}
+.intro-stage-top,.intro-stage-bottom>div,.intro-stage-stat,.intro-art-label {
+  border-color:#373737!important; background:#181818!important; color:#e8e8e4!important;
+}
+.intro-stage-top small,.intro-stage-bottom small,.intro-stage-stat small { color:#a4a49d!important; }
+.intro-mini-icon { background:#242424!important; border-color:#3c3c3c!important; color:#f1f1ed!important; }
+.icon-blue,.icon-purple,.icon-green,.icon-amber,.dot-blue,.dot-green,.dot-violet { filter:grayscale(1)!important; }
+.status-pill,.download-status,.platform-status,.release-state,.model-state {
+  background:var(--surface-soft)!important; color:var(--ink-soft)!important; border-color:var(--line)!important;
+}
+.status-pill.success,.download-status.ready,.release-state.published,.platform-state.available {
+  background:var(--surface-soft)!important; color:var(--ink)!important;
+}
+.status-pill.warning,.download-status.warning,.release-state.pending {
+  background:var(--surface-soft)!important; color:var(--ink-muted)!important;
+}

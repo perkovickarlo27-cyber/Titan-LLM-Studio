@@ -476,3 +476,44 @@ input[type="checkbox"],input[type="radio"],input[type="range"] { accent-color: v
   .nav,.button,.model-item,.dashboard-card { transition:none !important; }
 }
 body[data-motion="off"] .os-intro * { animation:none !important; transition:none !important; }
+
+
+/* Neutralize legacy accent declarations in the older workspace layer. */
+.message-text,.message-text p,.message-text li,.message-body>b,
+.chat-heading p,.page-heading p,.model-item small,.model-item b,
+.runtime-status,.field label,.field label small,.hardware-chip,
+.crumb,.topbar .crumb,.local-model-path,.local-model-status,
+.model-download-row small,.model-download-row p,.local-model-row small,
+.memory-item,.memory-item small,.tool-description,.panel small,
+.tree-folder,.tree-file,.tree-file small,.preview-head,.project-toolbar span,
+.project-preview pre,.computer-safety-note p,.computer-scope-card p,
+.settings-section-heading p,.setting-row p,.settings-footnote {
+  color:var(--muted)!important;
+}
+.message-text { color:var(--ink-soft)!important; }
+.message-text pre { background:#111!important; color:#f1f1ed!important; border:1px solid #333!important; }
+body[data-theme="dark"] .message-text pre { background:#080808!important; color:#f1f1ed!important; }
+.message-text code { background:var(--surface-muted)!important; color:var(--ink)!important; border:1px solid var(--line)!important; }
+.local-badge { background:var(--surface-muted)!important; color:var(--ink-soft)!important; border:1px solid var(--line)!important; }
+.local-badge i { background:var(--ink)!important; box-shadow:none!important; }
+.mini-tool,.suggestions button {
+  background:var(--surface)!important; border-color:var(--line)!important; color:var(--ink-soft)!important;
+}
+.suggestions button:hover,.mini-tool:hover { background:var(--surface-muted)!important; color:var(--ink)!important; border-color:var(--line-strong)!important; }
+.panel-icon,.model-symbol,.message-avatar,.dashboard-card-icon,.welcome-mark {
+  background:var(--surface-muted)!important; border-color:var(--line)!important; color:var(--ink)!important;
+}
+.runtime-indicator i,.runtime-indicator i.live { background:var(--ink)!important; box-shadow:none!important; }
+.progress,.progress-bar,.model-progress,.download-progress { background:var(--surface-hover)!important; }
+.progress i,.progress-bar i,.model-progress i,.download-progress i { background:var(--ink)!important; }
+.memory-item button { background:var(--surface-muted)!important; border:1px solid var(--line)!important; color:var(--ink-soft)!important; }
+.field input,.field select,.memory-panel input,.setting-row input,.setting-row select {
+  background:var(--surface)!important; color:var(--ink)!important; border-color:var(--line-strong)!important;
+}
+.model-item.selected,.model-item.active { background:var(--surface-muted)!important; border-color:var(--line-strong)!important; }
+.project-tree,.project-preview { background:var(--surface)!important; border-color:var(--line)!important; }
+.tree-file:hover { background:var(--surface-muted)!important; color:var(--ink)!important; }
+.status-live,.status-success,.download-ready,.runtime-ready { color:var(--ink)!important; }
+.status-dot,.status-indicator,.model-state-dot,.runtime-indicator i { background:var(--ink)!important; box-shadow:none!important; }
+body[data-theme="dark"] .composer textarea { color:var(--ink)!important; }
+body[data-theme="dark"] .composer textarea::placeholder { color:var(--muted-2)!important; }
