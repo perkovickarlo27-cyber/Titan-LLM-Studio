@@ -164,10 +164,22 @@ jobs:
     env:
       CARGO_BUILD_JOBS: "2"
       CMAKE_BUILD_PARALLEL_LEVEL: "2"
-      # Keep deep Vulkan ExternalProject compiler probes below Windows MAX_PATH.
-      CARGO_TARGET_DIR: ${{ runner.os == 'Windows' && 'C:/t' || format('{0}/titan-target', runner.temp) }}
     steps:
       - uses: actions/checkout@v4
+      - name: Configure short Cargo target directory (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $target = 'C:\\t'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Add-Content $env:GITHUB_ENV "CARGO_TARGET_DIR=$target"
+      - name: Configure short Cargo target directory (Linux and macOS)
+        if: matrix.os != 'windows'
+        shell: bash
+        run: |
+          target="$RUNNER_TEMP/titan-target"
+          mkdir -p "$target"
+          echo "CARGO_TARGET_DIR=$target" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
