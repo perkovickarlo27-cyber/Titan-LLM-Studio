@@ -1,5 +1,17 @@
 # Changelog
 
+## 11.0.0 — 2026-12-25 (stable desktop release)
+
+- Published verified native desktop installers for Windows x86, x64 and ARM64; Linux x64 and ARM64; and macOS Intel x64 and Apple Silicon ARM64.
+- Published Linux AppImage and DEB packages, separate macOS DMG installers, and SHA-256 sidecar files for every released installer.
+- Replaced the standalone llama-server dependency with an in-process embedded llama.cpp runtime for local GGUF inference.
+- Built Vulkan runtime variants for Windows x64 and Linux x64, Metal variants for macOS Intel and Apple Silicon, and CPU runtimes for the remaining targets. Auto mode retains CPU fallback when GPU allocation fails.
+- Shipped the local GGUF model library, public Hugging Face model discovery, hardware inventory, local conversation history, project tools and the local-first agent workflow.
+- Shipped hash-bound side-by-side project-file review, integrity-checked backup and restore, and local benchmark measurements for warm-up, time-to-first-token and prompt/generation throughput.
+- Shipped the consent-gated Browser Use adapter with a separate browser profile, DOM-based navigation and interaction, domain allowlisting, sensitive-page restrictions, action limits and approval gates.
+- Kept general-purpose shell access, native desktop mouse/keyboard control, screenshot vision, Windows Authenticode signing and Apple signing/notarization out of this release.
+- Reworked the release pipeline to verify seven platform builds, native runtime checks, package architecture, filenames and SHA-256 checksums before replacing the v11.0.0 GitHub release and synchronizing the website manifest.
+
 ## 3.0.0-alpha.9 — Startup recovery and Browser Use source candidate
 
 - Fixed the stale Settings theme event-listener binding that caused a fatal null `addEventListener` startup error.
@@ -7,19 +19,15 @@
 - Added DOM-first page observation, navigation, visible interactive controls, safe text/search/url entry, scroll, history, tab open/list/switch/close and a dedicated browser-download folder.
 - Added consent-gated Browser Use, a configurable allowed-domain list, HTTP/HTTPS-only navigation, sensitive-page/field blocking, approval for high-impact clicks, a 40-action native session limit, duplicate-action detection and pause/resume/stop.
 - Added a Computer Use workspace with session controls, observed page details, action timeline and download status. Revoking master or Browser scope consent stops the active browser session.
-- Added Browser Use policy tests, startup regression tests, domain-allowlist tests and native browser URL/approval/action-limit tests.
-- Desktop Use (native mouse/keyboard/window control) and image vision are explicitly not implemented in this candidate. The current local inference contract does not expose a verified image-input path, so Titan does not claim screenshot understanding.
-- Updated the quality gate to syntax-check the Browser Use safety module and enabled the full Alpha.9 release pipeline on a push to `main`. Alpha.9 installers are not published until all platform builds and checksum checks succeed.
+- Desktop Use (native mouse/keyboard/window control) and image vision were explicitly not implemented. The local inference contract did not expose a verified image-input path, so Titan did not claim screenshot understanding.
+- Updated the quality gate to syntax-check the Browser Use safety module and enabled the release pipeline for the source candidate.
 
 ## 3.0.0-alpha.9 — Desktop startup recovery
 
 - Fixed a fatal startup crash caused by an event listener being attached to the removed Settings theme control. The top-bar theme toggle remains the single active theme control.
 - Updated the desktop package, Tauri bundle and Rust crate versions to 3.0.0-alpha.9 so the repaired app ships as a clearly identifiable release.
 
-
 ## 3.0.0-alpha.8 — Published source changes
-
-These changes were included in the Alpha.8 source and installer build.
 
 - Added side-by-side current/proposed project file review. Native apply is bound to the exact proposed SHA-256, rechecks the original file hash, rejects stale approvals and retains backups.
 - Removed the legacy direct text-write command so create/edit operations cannot bypass the native review flow.
@@ -34,8 +42,6 @@ These changes were included in the Alpha.8 source and installer build.
 
 ## 3.0.0-alpha.7 — 2026-12-22 (published desktop release)
 
-Published on GitHub on December 22, 2026 at 13:02 UTC.
-
 - Published native installers and SHA-256 sidecars for Windows x86, x64 and ARM64.
 - Published Linux x64 and ARM64 AppImage and DEB packages.
 - Published separate macOS Intel x64 and Apple Silicon ARM64 DMG installers.
@@ -44,7 +50,7 @@ Published on GitHub on December 22, 2026 at 13:02 UTC.
 - Bundled Vulkan runtime variants for Windows x64 and Linux x64, and Metal runtime variants for macOS Intel and Apple Silicon; GPU use depends on a matching usable device being enumerated.
 - Kept Windows x86, Windows ARM64 and Linux ARM64 on CPU runtimes.
 - Minimum hardware requirements remain unpublished until representative installer and model testing supports exact values.
-- Windows Authenticode signing and Apple code signing/notarization are not configured in this release.
+- Windows Authenticode signing and Apple code signing/notarization were not configured in this release.
 
 ## 3.0.0-alpha.6 — 2026-12-21 (desktop overhaul preview)
 

@@ -1,49 +1,62 @@
-TITAN LLM STUDIO WEBSITE — alpha.8 source candidate (last published desktop release alpha.7)
+TITAN LLM STUDIO WEBSITE — v11.0.0 stable release
 
-STATIC WEBSITE
-No frontend framework build is needed for the website-only package. Run prepare-site.mjs before deployment to generate repository links and SEO metadata.
+PRODUCTION
+- Website: https://titan-llm-studio.pages.dev/
+- Release: https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v11.0.0
+- Hosting: Cloudflare Pages project titan-llm-studio
+- Production branch: main
 
-INCLUDED
+DEPLOYMENT CONTENTS
+Deploy the contents of this directory as the site root. Keep the relative paths intact.
 - index.html — product page, OS/CPU recommendation, compatibility matrix and FAQ
-- site.css and motion.css — responsive monochrome design system with continuous CSS motion and reduced-motion support
-- site.js and motion.js — platform matching, checksum-gated downloads, section navigation and a visibility-aware TweenService built on the Web Animations API
+- site.css, brand-refresh.css, motion.css — monochrome responsive visual system and motion
+- site.js, motion.js — platform matching, checksum-gated downloads, navigation and page motion
 - platform-detect.js — conservative operating-system and CPU-architecture detection
 - download-safety.js — HTTPS allowlist restricted to Titan's canonical GitHub release asset path
-- release-manifest.json — exact published release assets and SHA-256 values
-- titan-mark.png — Titan brain-to-processor logo, also used as favicon and touch icon
-- social-preview.png — 1200×630 Open Graph / social share image
-- Real CC0 / CC BY / CC BY-SA workstation and hardware photographs, credited in IMAGE-CREDITS.md
-- IMAGE-CREDITS.md — sources and licences for every contextual photograph
+- release-manifest.json — v11.0.0 asset URLs, file names, sizes and SHA-256 checksums
+- site-config.json — repository, release, changelog and canonical-site URLs
+- _headers — static-site security headers
+- robots.txt and sitemap.xml — crawler access and canonical URL metadata
+- titan-mark.png, titan-mark.svg and social-preview.png — Titan identity and social preview
+- IMAGE-CREDITS.md — sources and licences for contextual workstation and hardware photographs
 
-CURRENT RELEASE STATE — alpha.8 source candidate
-The production download page and public GitHub Release remain on alpha.7 until the alpha.8 release workflow has completed all seven platform builds and published its release assets. Do not advertise alpha.8 as downloadable before that workflow succeeds.
+CLOUDFLARE PAGES — GIT BUILD SETTINGS
+For a Git-connected Pages project:
+- Repository: perkovickarlo27-cyber/Titan-LLM-Studio
+- Production branch: main
+- Root directory: /
+- Build command: node site/prepare-site.mjs
+- Output directory: site
+- Environment: GITHUB_REPOSITORY=perkovickarlo27-cyber/Titan-LLM-Studio
+- Environment: SITE_URL=https://titan-llm-studio.pages.dev
+
+CLOUDFLARE PAGES — DIRECT UPLOAD
+The current production project can be deployed with Pages Direct Upload without a framework build step. Prepare the site metadata first (or preserve the tracked site-config.json, canonical tags, robots.txt and sitemap.xml), then upload all public static files under site/ as one deployment. Include the _headers file and all referenced images, stylesheets and scripts. Do not upload prepare-site.mjs or the site tests as public assets.
+
+RELEASE STATE
+Version 11.0.0 is published on GitHub. The release manifest contains seven primary installer targets and two Linux DEB alternatives. Every downloadable asset has a matching SHA-256 sidecar. Do not change an entry to published unless the matching release asset exists and its digest has been verified.
 
 PUBLISHED DESKTOP TARGETS
 - Windows x86, x64 and ARM64 — NSIS EXE
 - Linux x64 and ARM64 — AppImage and DEB packages
-- macOS Intel x64 and Apple Silicon ARM64 — separate DMGs
-All seven primary targets have published installers and checksum sidecars. Linux x86 and ARMHF, Android and iOS are not included in this desktop release. The page explains unsupported targets rather than substituting another architecture's installer.
+- macOS Intel x64 and Apple Silicon ARM64 — separate DMG installers
+Linux x86/ARMHF, Android and iOS are not included. The website must not substitute another architecture's package.
 
 RUNTIME BACKEND MATRIX
-- Windows x64 and Linux x64: CPU fallback plus Vulkan runtime variants.
-- macOS Intel and Apple Silicon: CPU fallback plus Metal runtime variants.
+- Windows x64 and Linux x64: CPU fallback plus Vulkan.
+- macOS Intel and Apple Silicon: CPU fallback plus Metal.
 - Windows x86, Windows ARM64 and Linux ARM64: CPU runtime.
-Titan uses a GPU backend only when a matching usable device is enumerated. Detecting a graphics adapter alone does not mean GPU inference is active.
+GPU use is selected only when a matching usable device is available; a detected graphics adapter alone does not prove that GPU inference is active.
 
-DEPLOY
-- Cloudflare Pages from the full source repository: build command `node site/prepare-site.mjs`; output directory `site`. Set GITHUB_REPOSITORY and SITE_URL. Preserve the existing sitemap lastmod by default; use SITE_LAST_MODIFIED (YYYY-MM-DD) or SOURCE_DATE_EPOCH when the page content changes.
-- GitHub Pages: use the full source repository and site workflow. It derives the default Pages URL from GITHUB_REPOSITORY; set SITE_URL for a custom HTTPS domain.
-- Netlify from the full source repository: root netlify.toml prepares metadata and publishes site/. Set SITE_URL for a custom domain.
-- Website-only package: run `node prepare-site.mjs` with GITHUB_REPOSITORY and SITE_URL set, then publish the folder root.
-
-RELEASE STATE
-Installers are published separately from this static website. The release workflow must finish all seven exact architecture builds, publish the GitHub Release, and synchronize site/release-manifest.json before the site is deployed. The manifest lists the exact GitHub asset URL, file name, displayed size and SHA-256 string. Website validation confirms the URL is in the canonical Titan release path and the SHA-256 has the expected format; it does not hash the downloaded installer in the browser. Users can verify the installer locally with their OS SHA-256 utility.
-
-APP ICON
-The desktop app uses the same black brain-to-processor mark. Windows gets icon.ico, macOS icon.icns, and Linux gets PNG icons. The OS-visible product and shortcut name is Titan LLM Studio.
+DOWNLOAD VERIFICATION
+The manifest pins the canonical GitHub v11.0.0 release asset URLs and exact SHA-256 values. Browser code validates the release URL and checksum format before enabling a download. It does not hash the downloaded file in-browser; users can compare a local SHA-256 with the published .sha256 sidecar.
 
 IMAGE SOURCES AND PRIVACY
-The website contains no hand-drawn app window, fake code editor, pretend file tree, or illustrative runtime dashboard. Those UI drawings have been removed from the markup. The page uses the Titan-owned brain-to-processor logo plus five real, credited Wikimedia Commons photographs of workstations and computer hardware. They are contextual product photography, not screenshots of the Titan app. The five image sources and their CC0 / CC BY / CC BY-SA licences are listed in IMAGE-CREDITS.md. The page also loads DM Sans, DM Mono and Instrument Serif from Google Fonts. The privacy section discloses these third-party requests; no browser hardware telemetry, analytics or project data is sent.
+The page uses the Titan-owned brain-to-processor mark and real, credited Wikimedia Commons workstation and hardware photographs. These are contextual product images, not screenshots of Titan. Sources and CC0 / CC BY / CC BY-SA licences are documented in IMAGE-CREDITS.md. The page also loads DM Sans, DM Mono and Instrument Serif from Google Fonts. The privacy copy discloses those third-party requests; no browser hardware telemetry, analytics or project data is sent.
 
 CURRENT FEATURE LIMITS
-The published alpha.7 application includes a local GGUF model library, local inference, project file tools and explicit permission controls. Newer source-branch work adds hash-bound side-by-side file review, backup history/restore, safe Markdown chat, incremental streaming, TTFT-aware benchmarking and VRAM-aware GPU fallback; those changes require a later installer release. The source branch also has a fixed allowlist of Node/Cargo project tasks behind explicit approval, not a general terminal; those tasks execute project code under the user account and are not an OS sandbox. Computer Use, a general shell, Windows signing, Apple signing and notarization are not part of alpha.7. Do not describe pending source features as shipped.
+- Titan includes local GGUF inference, project-file review and integrity-checked backups, local benchmarking and consent-gated Browser Use.
+- Browser Use is DOM-based and uses a dedicated local browser profile. It does not expose native desktop mouse/keyboard control or screenshot vision.
+- The application does not expose a general-purpose terminal or arbitrary shell. Fixed project tasks require explicit approval and execute under the signed-in OS user's account; they are not an OS sandbox.
+- Windows Authenticode signing and Apple code signing/notarization are not configured. macOS Gatekeeper warnings may appear.
+- Minimum hardware requirements remain unpublished until representative measurements support exact values.
