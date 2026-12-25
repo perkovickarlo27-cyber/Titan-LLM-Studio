@@ -158,5 +158,11 @@ test('release matrix uses native Windows linkers and correct CMake toolchains', 
   assert.match(armToolchain, /CMAKE_SYSTEM_PROCESSOR arm64/);
   assert.match(armToolchain, /CMAKE_C_COMPILER clang-cl/);
   assert.match(armToolchain, /CMAKE_CXX_COMPILER clang-cl/);
+  assert.match(armToolchain, /\/EHsc/);
+  const windowsVulkanToolchain = await readFile(new URL('../native-app/src-tauri/ci/windows-x64-vulkan.cmake', import.meta.url), 'utf8');
+  assert.match(windowsVulkanToolchain, /CMAKE_MAKE_PROGRAM/);
+  assert.match(windowsVulkanToolchain, /TITAN_NINJA_EXECUTABLE/);
+  const macToolchain = await readFile(new URL('../native-app/src-tauri/ci/macos-deployment.cmake', import.meta.url), 'utf8');
+  assert.match(macToolchain, /CMAKE_OSX_DEPLOYMENT_TARGET.*11\.0/);
   assert.match(armToolchain, /arm64-pc-windows-msvc/);
 });
