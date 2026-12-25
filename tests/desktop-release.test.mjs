@@ -140,17 +140,24 @@ test('the website downloads verified assets and explains its real embedded infer
 });
 
 
-test('release matrix uses native Windows linkers and correct CMake toolchains', async () => {
-  const workflow = await read('../.github/workflows/release.yml');
+test('deep release workflow verifies nested CMake toolchains and collects every platform failure', async () => {
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
   const armToolchain = await read('../native-app/src-tauri/ci/arm64-windows-llvm.cmake');
-  assert.match(workflow, /Install Ninja and ARM64 LLVM toolchain/);
+  assert.match(workflow, /Resolve and verify the real Windows Ninja executable/);
+  assert.match(workflow, /Get-Command ninja\.exe -All/);
   assert.match(workflow, /Build embedded Titan installer \(Windows\)[\s\S]*?shell: pwsh/);
   assert.match(workflow, /Get-Command link\.exe/);
   assert.match(workflow, /VCToolsInstallDir/);
-  assert.match(workflow, /CMAKE_GENERATOR = 'Ninja Multi-Config'/);
-  assert.match(workflow, /TITAN_NINJA_EXECUTABLE/);
+  assert.match(workflow, /CMAKE_GENERATOR=Ninja Multi-Config/);
+  assert.match(workflow, /CMAKE_MAKE_PROGRAM/);
   assert.match(workflow, /windows-x64-vulkan\.cmake/);
-  assert.match(workflow, /CMAKE_TOOLCHAIN_FILE = Join-Path/);
+  assert.match(workflow, /Prove nested CMake can execute Ninja and MSVC/);
+  assert.match(workflow, /ExternalProject_Add/);
+  assert.match(workflow, /fail-fast: false/);
+  assert.match(workflow, /continue-on-error: true/);
+  assert.match(workflow, /titan-diagnostics-/);
+  assert.match(workflow, /Aggregate all platform errors/);
+  assert.match(workflow, /needs\.diagnostics\.result == 'success'/);
   assert.match(workflow, /Build embedded Titan installer \(Linux and macOS\)[\s\S]*?shell: bash/);
   assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="11\.0"/);
   assert.match(workflow, /CMAKE_OSX_DEPLOYMENT_TARGET="11\.0"/);
