@@ -60,7 +60,7 @@ test('computer action guard caps steps and blocks an identical action from repea
 test('Computer Use has real browser tools, consent gates and a visible action timeline', async () => {
   const frontend = await read('../native-app/frontend/src/main.js');
   const rust = await read('../native-app/src-tauri/src/computer_use.rs');
-  const workflow = await read('../.github/workflows/release.yml');
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
   for (const tool of ['browser_start', 'browser_observe', 'browser_navigate', 'browser_click', 'browser_fill', 'browser_scroll', 'browser_go_back', 'browser_pause', 'browser_resume', 'browser_stop']) {
     assert.match(frontend, new RegExp(tool));
     assert.match(rust, new RegExp(tool));
