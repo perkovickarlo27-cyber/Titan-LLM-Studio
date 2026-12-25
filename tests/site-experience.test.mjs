@@ -138,6 +138,6 @@ test('website hero and introduction use restrained visible monochrome motion', a
 
 test('responsive hero scan uses its container height rather than a fixed pixel travel distance', async () => {
   const premium = await readFile(new URL('../site/premium.css', import.meta.url), 'utf8');
-  assert.match(premium, /@keyframes titan-site-scan\s*\{[^}]*top:100%/);
+  assert.match(premium, /@keyframes titan-site-scan\s*\{[^}]*top:\s*100%/);
 });
 

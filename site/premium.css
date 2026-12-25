@@ -372,9 +372,9 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
 .intro-orbit-one { animation:titan-site-orbit 10s linear infinite; }
 .intro-orbit-two { animation:titan-site-orbit-reverse 14s linear infinite; }
 @keyframes titan-site-scan {
-  0%,10% { opacity:0; transform:translateY(0); }
+  0%,10% { opacity:0; top:0; }
   18%,78% { opacity:.68; }
-  100% { opacity:0; transform:translateY(430px); }
+  100% { opacity:0; top:100%; }
 }
 @keyframes titan-site-pulse {
   0%,100% { opacity:.4; transform:scale(.8); }
@@ -388,11 +388,4 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   }
 }
 
-/* Let the photographic scan adapt to any responsive hero height. */
-.hero-photo-scan { top:0; }
-@keyframes titan-site-scan {
-  0%,10% { opacity:0; top:0; }
-  18%,78% { opacity:.68; }
-  100% { opacity:0; top:100%; }
-}
 
