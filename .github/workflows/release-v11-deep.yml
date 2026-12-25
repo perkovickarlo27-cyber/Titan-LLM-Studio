@@ -43,6 +43,10 @@ jobs:
         run: |
           npm test
           npm run check
+      - name: Confirm legacy release trigger is disabled
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const old=fs.readFileSync('.github/workflows/release.yml','utf8'); const current=fs.readFileSync('.github/workflows/release-v11-deep.yml','utf8'); if(/^  push:/m.test(old)) throw new Error('Legacy workflow still has a push trigger'); if(!current.includes('fail-fast: false') || !current.includes('Aggregate all platform errors')) throw new Error('Deep diagnostics safeguards are missing');"
+
       - name: Confirm release metadata
         run: |
           node --input-type=module -e "import fs from 'node:fs'; const expected='11.0.0'; for (const path of ['package.json','native-app/package.json','native-app/src-tauri/tauri.conf.json']) { const p=JSON.parse(fs.readFileSync(path,'utf8')); if(p.version!==expected) throw new Error(path+' must be '+expected+', got '+p.version); }"
