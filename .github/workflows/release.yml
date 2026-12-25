@@ -222,8 +222,13 @@ jobs:
         shell: pwsh
         run: |
           choco install ninja -y --no-progress
-          $ninja = (Get-Command ninja.exe -ErrorAction Stop).Source
-          if (!(Test-Path $ninja)) { throw "Ninja executable does not exist: $ninja" }
+          # Bypass the Chocolatey shim: nested CMake ExternalProjects need the
+          # actual ninja.exe path, not a shim that may not exist on the runner.
+          $ninjaPackage = Join-Path $env:ChocolateyInstall 'lib\ninja'
+          $ninjaBinary = Get-ChildItem $ninjaPackage -Filter ninja.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $ninjaBinary) { throw "Could not locate the installed Ninja binary under $ninjaPackage" }
+          $ninja = $ninjaBinary.FullName
+          $env:PATH = "$($ninjaBinary.DirectoryName);$env:PATH"
           Write-Host "Using Ninja executable: $ninja"
           $env:CMAKE_MAKE_PROGRAM = $ninja
           Add-Content $env:GITHUB_ENV "CMAKE_MAKE_PROGRAM=$ninja"
@@ -291,7 +296,7 @@ jobs:
             $env:CC = 'cl'
             $env:CXX = 'cl'
             # Pass the exact installed Ninja path into nested CMake projects.
-            $env:CMAKE_MAKE_PROGRAM = (Get-Command ninja.exe -ErrorAction Stop).Source
+            $env:CMAKE_MAKE_PROGRAM = (Get-ChildItem (Join-Path $env:ChocolateyInstall 'lib\ninja') -Filter ninja.exe -File -Recurse | Select-Object -First 1).FullName
           }
           elseif ('${{ matrix.platform }}' -eq 'windows-arm64') {
             # llama.cpp ARM64 CPU backend requires LLVM/Clang with this toolchain.
