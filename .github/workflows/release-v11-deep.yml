@@ -262,9 +262,12 @@ jobs:
           }
 
       - name: Prove nested CMake can execute Ninja and MSVC (Windows x64)
+        id: windows_preflight
         if: matrix.platform == 'windows-x64'
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:GITHUB_WORKSPACE 'native-app/release-diagnostics') | Out-Null
+          $preflightLog = Join-Path $env:GITHUB_WORKSPACE 'native-app/release-diagnostics/windows-nested-cmake.log'
           $root = Join-Path $env:RUNNER_TEMP 'titan-nested-cmake-probe'
           $source = Join-Path $root 'outer'
           $child = Join-Path $source 'child'
@@ -287,12 +290,18 @@ jobs:
           cmake_minimum_required(VERSION 3.20)
           project(TitanNestedChild C)
           add_library(titan_nested_probe STATIC probe.c)
+          install(TARGETS titan_nested_probe ARCHIVE DESTINATION lib)
           '@ | Set-Content -Encoding UTF8 (Join-Path $child 'CMakeLists.txt')
           'int titan_nested_probe(void) { return 11; }' | Set-Content -Encoding UTF8 (Join-Path $child 'probe.c')
-          cmake -S $source -B $build -G 'Ninja Multi-Config' "-DCMAKE_MAKE_PROGRAM=$env:TITAN_NINJA_EXECUTABLE" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE"
-          if ($LASTEXITCODE -ne 0) { throw 'Outer CMake configure failed.' }
-          cmake --build $build --config Release
-          if ($LASTEXITCODE -ne 0) { throw 'Nested ExternalProject could not invoke Ninja/MSVC.' }
+          "=== Outer CMake configure ===" | Set-Content $preflightLog
+          cmake -S $source -B $build -G 'Ninja Multi-Config' "-DCMAKE_MAKE_PROGRAM=$env:TITAN_NINJA_EXECUTABLE" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE" *>> $preflightLog
+          $configureCode = $LASTEXITCODE
+          if ($configureCode -ne 0) { Get-Content $preflightLog -Tail 100; throw "Outer CMake configure failed with exit code $configureCode." }
+          "=== Nested ExternalProject build and install ===" | Add-Content $preflightLog
+          cmake --build $build --config Release *>> $preflightLog
+          $buildCode = $LASTEXITCODE
+          Get-Content $preflightLog -Tail 120
+          if ($buildCode -ne 0) { throw "Nested ExternalProject could not complete Ninja/MSVC build+install; exit code $buildCode." }
 
       - name: Verify target runner architecture
         shell: bash
@@ -314,7 +323,7 @@ jobs:
 
       - name: Build embedded Titan installer (Windows)
         id: windows_build
-        if: matrix.os == 'windows'
+        if: matrix.os == 'windows' && (matrix.platform != 'windows-x64' || steps.windows_preflight.outcome == 'success')
         continue-on-error: true
         working-directory: native-app
         shell: pwsh
@@ -389,15 +398,22 @@ jobs:
             echo "macos_deployment=${MACOSX_DEPLOYMENT_TARGET:-not-set}"
             echo
             echo "=== CMake cache values ==="
-            find native-app/src-tauri/target -name CMakeCache.txt -type f -print 2>/dev/null | while read -r cache; do
-              echo "--- $cache"
-              grep -E '^(CMAKE_(MAKE_PROGRAM|GENERATOR|C_COMPILER|CXX_COMPILER|OSX_DEPLOYMENT_TARGET)|GGML_VULKAN):' "$cache" || true
-            done
+            if [ -d native-app/src-tauri/target ]; then
+              find native-app/src-tauri/target -name CMakeCache.txt -type f -print 2>/dev/null | while read -r cache; do
+                echo "--- $cache"
+                grep -E '^(CMAKE_(MAKE_PROGRAM|GENERATOR|C_COMPILER|CXX_COMPILER|OSX_DEPLOYMENT_TARGET)|GGML_VULKAN):' "$cache" || true
+              done
+            else
+              echo "No CMake cache exists; the platform failed before native compilation."
+            fi
             echo
             echo "=== Build log errors ==="
-            if [ -f native-app/release-diagnostics/build.log ]; then
-              grep -n -i -E 'CMake Error|FAILED:|fatal error|error:|panicked|ninja: build stopped|not found|no such file|undefined reference' native-app/release-diagnostics/build.log | tail -n 100 || true
-            fi
+            for log in native-app/release-diagnostics/windows-nested-cmake.log native-app/release-diagnostics/build.log; do
+              if [ -f "$log" ]; then
+                echo "--- $log"
+                grep -n -i -E 'CMake Error|FAILED:|fatal error|error:|panicked|ninja: build stopped|not found|no such file|undefined reference|unknown target' "$log" | tail -n 100 || true
+              fi
+            done
           } > native-app/release-diagnostics/summary.txt
 
       - name: Verify DMG and create macOS checksum sidecars
