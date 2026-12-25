@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+const [main, desktopBase, desktopTokens, rust, website, websiteTokens] = await Promise.all([
+  read('../native-app/frontend/src/main.js'),
+  read('../native-app/frontend/src/style.css'),
+  read('../native-app/frontend/src/premium-monochrome.css'),
+  read('../native-app/src-tauri/src/lib.rs'),
+  read('../site/index.html'),
+  read('../site/premium.css')
+]);
+
+test('desktop Settings include a working standard MCP server configuration workspace', () => {
+  assert.match(main, /data-settings-tab="mcp"/);
+  assert.match(main, /data-settings-panel="mcp"/);
+  assert.match(main, /id="mcp-config-json"/);
+  assert.match(main, /id="mcp-save-config"/);
+  assert.match(main, /id="mcp-connect-all"/);
+  assert.match(main, /id="mcp-server-list"/);
+  assert.match(main, /mcp_connect_server/);
+  assert.match(main, /mcp_disconnect_server/);
+  assert.match(main, /buildAgentToolDefinitions/);
+  assert.match(main, /MCP tool call requires your confirmation/);
+});
+
+test('local GGUF discovery automatically scans Downloads and common model folders safely', () => {
+  assert.match(rust, /fn default_model_search_roots/);
+  assert.match(rust, /"Downloads"/);
+  assert.match(rust, /XDG_DOWNLOAD_DIR/);
+  assert.match(rust, /"Documents\/Models"/);
+  assert.match(main, /Downloads, LM Studio, Hugging Face cache, Ollama/);
+});
+
+test('desktop intro contains a purposeful animated emblem scene rather than animated copy alone', () => {
+  assert.match(main, /os-intro-emblem/);
+  assert.match(main, /os-intro-orbit/);
+  assert.match(main, /os-intro-scan/);
+  assert.match(desktopTokens, /@keyframes titan-intro-orbit/);
+  assert.match(desktopTokens, /@keyframes titan-intro-scan/);
+  assert.match(desktopTokens, /@keyframes titan-intro-mark/);
+});
+
+test('desktop uses the final grayscale design layer after all legacy stylesheets', () => {
+  assert.match(main, /import '\.\/premium-monochrome\.css'/);
+  assert.match(desktopTokens, /--titan-black:\s*#080808/i);
+  assert.match(desktopTokens, /--titan-white:\s*#f7f7f5/i);
+  assert.match(desktopTokens, /body\[data-theme="dark"\][\s\S]*--bg:[^;]+#0[0-9a-f]{5}/i);
+  assert.match(desktopTokens, /@media\s*\(max-width:\s*760px\)/);
+  assert.match(desktopTokens, /@media\s*\(max-width:\s*540px\)/);
+});
+
+test('website loads a final monochrome design layer with readable copy and controlled spacing', () => {
+  assert.match(website, /href="premium\.css"/);
+  assert.match(websiteTokens, /--brand:\s*#111111/i);
+  assert.match(websiteTokens, /--ink:\s*#171717/i);
+  assert.match(websiteTokens, /font-size:\s*15px/);
+  assert.match(websiteTokens, /\.hero\s*\{/);
+  assert.match(websiteTokens, /@media\s*\(max-width:\s*760px\)/);
+  assert.match(websiteTokens, /prefers-reduced-motion:\s*reduce/);
+  assert.doesNotMatch(websiteTokens, /#5267e8|#536bff|#9b83ed|#edf0ff/i);
+});
+
+test('the existing desktop and website source files have no duplicate MCP or browser settings controls', () => {
+  const duplicateBrowserRows = main.match(/id="cu-browser-allowed-domains"/g) || [];
+  assert.equal(duplicateBrowserRows.length, 1);
+  assert.match(main, /embedded llama\.cpp runtime/);
+  assert.doesNotMatch(main, /current Alpha\.8 inference binary/i);
+  assert.match(desktopBase, /prefers-reduced-motion:reduce/);
+});
