@@ -1,4 +1,5 @@
 mod computer_use;
+mod mcp;
 use reqwest::{blocking::Client as BlockingClient, Client};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -2079,23 +2080,56 @@ fn remove_model_search_folder(app: AppHandle, path: String) -> Result<Vec<String
     Ok(folders.iter().map(|folder| folder.to_string_lossy().to_string()).collect())
 }
 
+fn resolve_downloads_directory(home: &Path, xdg_download_dir: Option<&str>) -> PathBuf {
+    let configured = xdg_download_dir.map(str::trim).filter(|value| !value.is_empty()).map(|value| {
+        let unquoted = value.trim_matches('"').trim_matches('\'');
+        let expanded = unquoted
+            .replace("${HOME}", &home.to_string_lossy())
+            .replace("$HOME", &home.to_string_lossy());
+        let path = PathBuf::from(expanded);
+        if path.is_absolute() { path } else { home.join(path) }
+    });
+    configured.unwrap_or_else(|| home.join("Downloads"))
+}
+
+fn default_model_search_roots(home: &Path, xdg_download_dir: Option<&str>) -> Vec<(PathBuf, String)> {
+    let mut roots = Vec::new();
+    let mut seen = HashSet::new();
+    let downloads = resolve_downloads_directory(home, xdg_download_dir);
+    let mut candidates = vec![
+        (downloads, "Downloads"),
+        (home.join("Models"), "Models"),
+        (home.join("AI Models"), "AI Models"),
+        (home.join("Documents/Models"), "Documents / Models"),
+        (home.join(".lmstudio/models"), "LM Studio"),
+        (home.join(".cache/lm-studio/models"), "LM Studio"),
+        (home.join(".cache/huggingface/hub"), "Hugging Face cache"),
+        (home.join(".ollama/models/manifests"), "Ollama"),
+    ];
+    #[cfg(windows)]
+    candidates.push((home.join("OneDrive/Downloads"), "Downloads"));
+    for (path, label) in candidates.drain(..) {
+        let identity = path.canonicalize().unwrap_or_else(|_| path.clone());
+        if path.is_dir() && seen.insert(identity) {
+            roots.push((path, label.to_string()));
+        }
+    }
+    roots
+}
+
 #[tauri::command]
 fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<LocalModelDiscovery>, String> {
     let mut roots: Vec<(PathBuf, String)> = Vec::new();
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
     if let Some(home) = home {
-        for (relative, label) in [
-            (".lmstudio/models", "LM Studio"),
-            (".cache/lm-studio/models", "LM Studio"),
-            (".cache/huggingface/hub", "Hugging Face cache"),
-        ] {
-            let path = home.join(relative);
-            if path.is_dir() { roots.push((path, label.to_string())); }
-        }
-        let ollama_manifests = home.join(".ollama/models/manifests");
-        if ollama_manifests.is_dir() {
-            roots.push((ollama_manifests, "Ollama".into()));
-        }
+        let xdg_override = std::env::var("XDG_DOWNLOAD_DIR").ok().or_else(|| {
+            fs::read_to_string(home.join(".config/user-dirs.dirs")).ok().and_then(|contents| {
+                contents.lines().find_map(|line| {
+                    line.trim().strip_prefix("XDG_DOWNLOAD_DIR=").map(str::to_string)
+                })
+            })
+        });
+        roots.extend(default_model_search_roots(&home, xdg_override.as_deref()));
     }
     for folder in load_model_search_folders(&app)? {
         roots.push((folder, "Selected folder".into()));
@@ -2294,9 +2328,14 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_llama_crab::init())
         .manage(AppState::default())
+        .manage(mcp::McpState::default())
         .on_window_event(|_window, event| {
             if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                 let _ = computer_use::browser_stop();
+                let app = _window.app_handle();
+                if let Some(mcp_state) = app.try_state::<mcp::McpState>() {
+                    mcp::stop_all(&mcp_state);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -2306,6 +2345,8 @@ pub fn run() {
             computer_use::browser_list_tabs, computer_use::browser_open_tab, computer_use::browser_switch_tab,
             computer_use::browser_close_tab, computer_use::browser_downloads, computer_use::browser_pause,
             computer_use::browser_resume, computer_use::browser_stop,
+            mcp::mcp_load_config, mcp::mcp_save_config, mcp::mcp_server_status,
+            mcp::mcp_connect_server, mcp::mcp_disconnect_server, mcp::mcp_disconnect_all, mcp::mcp_call_tool,
             get_hardware_profile, pick_project_folder, create_workspace_project, scan_local_models, list_model_search_folders, add_model_search_folder, remove_model_search_folder, import_discovered_model, project_tree, project_read_file, project_search,
             project_stage_write_file, project_discard_staged_write, project_apply_staged_write,
             project_rename_file, project_delete_file, project_list_backups, project_restore_backup, project_create_folder, project_run_task,
@@ -2482,3 +2523,49 @@ Shared Memory: 8,136 MB
     }
 }
 
+
+#[cfg(test)]
+mod model_search_roots_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn default_model_roots_include_downloads_and_common_model_locations() {
+        let home = std::env::temp_dir().join(format!(
+            "titan-model-roots-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(home.join("Downloads")).unwrap();
+        fs::create_dir_all(home.join("Models")).unwrap();
+        fs::create_dir_all(home.join("AI Models")).unwrap();
+        fs::create_dir_all(home.join("Documents/Models")).unwrap();
+        let roots = default_model_search_roots(&home, None);
+        assert!(roots.iter().any(|(path, label)| path == &home.join("Downloads") && label == "Downloads"));
+        assert!(roots.iter().any(|(path, label)| path == &home.join("Models") && label == "Models"));
+        assert!(roots.iter().any(|(path, label)| path == &home.join("AI Models") && label == "AI Models"));
+        assert!(roots.iter().any(|(path, label)| path == &home.join("Documents/Models") && label == "Documents / Models"));
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn xdg_download_directory_overrides_the_default_downloads_folder() {
+        let home = std::env::temp_dir().join(format!("titan-xdg-downloads-{}", std::process::id()));
+        let custom = home.join("Data/Incoming Models");
+        fs::create_dir_all(&custom).unwrap();
+        let configured = format!("\"$HOME/Data/Incoming Models\"");
+        let roots = default_model_search_roots(&home, Some(&configured));
+        assert!(roots.iter().any(|(path, label)| path == &custom && label == "Downloads"));
+        assert!(!roots.iter().any(|(path, _)| path == &home.join("Downloads")));
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn downloads_scan_root_never_expands_to_the_entire_home_or_drive() {
+        let home = std::env::temp_dir().join(format!("titan-safe-downloads-{}", std::process::id()));
+        fs::create_dir_all(home.join("Downloads")).unwrap();
+        let roots = default_model_search_roots(&home, None);
+        assert!(roots.iter().all(|(path, _)| path != &home && path.parent().is_some()));
+        let _ = fs::remove_dir_all(home);
+    }
+}
