@@ -2092,6 +2092,17 @@ fn resolve_downloads_directory(home: &Path, xdg_download_dir: Option<&str>) -> P
     configured.unwrap_or_else(|| home.join("Downloads"))
 }
 
+fn add_model_search_root(roots: &mut Vec<(PathBuf, String)>, path: PathBuf, label: &str) {
+    if !path.is_dir() { return; }
+    let identity = path.canonicalize().unwrap_or_else(|_| path.clone());
+    let already_added = roots.iter().any(|(existing, _)| {
+        existing.canonicalize().unwrap_or_else(|_| existing.clone()) == identity
+    });
+    if !already_added {
+        roots.push((path, label.to_string()));
+    }
+}
+
 fn default_model_search_roots(home: &Path, xdg_download_dir: Option<&str>) -> Vec<(PathBuf, String)> {
     let mut roots = Vec::new();
     let mut seen = HashSet::new();
@@ -2131,8 +2142,26 @@ fn scan_local_models(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<L
         });
         roots.extend(default_model_search_roots(&home, xdg_override.as_deref()));
     }
+    // Prefer the operating system's real Downloads location. On Windows this
+    // resolves FOLDERID_Downloads, including redirected/OneDrive locations;
+    // on Linux it respects XDG_DOWNLOAD_DIR and on macOS the user Downloads folder.
+    #[cfg(not(target_os = "android"))]
+    {
+        if let Ok(downloads) = app.path().download_dir() {
+            add_model_search_root(&mut roots, downloads, "Downloads");
+        }
+        if let Ok(documents) = app.path().document_dir() {
+            add_model_search_root(&mut roots, documents.join("Models"), "Documents / Models");
+        }
+    }
+    #[cfg(windows)]
+    for variable in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
+        if let Some(root) = std::env::var_os(variable) {
+            add_model_search_root(&mut roots, PathBuf::from(root).join("Downloads"), "OneDrive / Downloads");
+        }
+    }
     for folder in load_model_search_folders(&app)? {
-        roots.push((folder, "Selected folder".into()));
+        add_model_search_root(&mut roots, folder, "Selected folder");
     }
 
     let mut discovered = Vec::new();
@@ -2569,3 +2598,27 @@ mod model_search_roots_tests {
         let _ = fs::remove_dir_all(home);
     }
 }
+#[cfg(test)]
+mod known_download_root_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn known_download_roots_are_added_and_duplicate_paths_are_ignored() {
+        let base = std::env::temp_dir().join(format!(
+            "titan-known-downloads-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let downloads = base.join("Redirected Downloads");
+        fs::create_dir_all(&downloads).unwrap();
+        let mut roots = Vec::new();
+        add_model_search_root(&mut roots, downloads.clone(), "Downloads");
+        add_model_search_root(&mut roots, downloads.clone(), "Downloads");
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].0, downloads);
+        assert_eq!(roots[0].1, "Downloads");
+        let _ = fs::remove_dir_all(base);
+    }
+}
+

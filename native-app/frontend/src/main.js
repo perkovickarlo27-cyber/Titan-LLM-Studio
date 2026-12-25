@@ -160,8 +160,8 @@ function renderShell(){
       </section>
     </section>
     <section class="model-tab-panel" id="model-tab-installed" hidden>
-      <div class="installed-toolbar"><div><h2>Installed models</h2><p>Titan models already installed, plus GGUF models found in folders you choose.</p></div><div class="installed-actions"><button class="button secondary" id="scan-local-models" type="button">Scan local AI</button><button class="button secondary" id="add-model-folder" type="button">Add folder</button><button class="button secondary" id="import-model" type="button">Import GGUF</button></div></div>
-      <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Choose Scan local AI to look in known model directories. Titan never scans the whole disk.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
+      <div class="installed-toolbar"><div><h2>Installed models</h2><p>Titan models already installed, plus GGUF models found in folders you choose.</p></div><div class="installed-actions"><button class="button secondary" id="scan-local-models" type="button">Search GGUF files</button><button class="button secondary" id="add-model-folder" type="button">Add folder</button><button class="button secondary" id="import-model" type="button">Import GGUF</button></div></div>
+      <section class="local-discovery-section"><div class="local-discovery-head"><div><h3>Models found on this device</h3><p id="local-discovery-status">Scan for existing GGUF models without copying them yet.</p></div><span id="local-discovery-count">Not scanned</span></div><div id="local-model-results" class="local-model-results"><div class="empty-line">Titan searches the system Downloads folder, common AI model locations and any folders you add. It never scans an entire drive or your whole home directory.</div></div><div id="model-search-folders" class="model-search-folders"></div></section>
 <div class="installed-model-layout">
         <div class="model-list" id="model-list"><div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div></div>
         <div class="panel model-settings"><span class="eyebrow">TITAN LOCAL ENGINE</span><h2>Runtime settings</h2>
@@ -244,9 +244,15 @@ function renderShell(){
           <div class="mcp-status-strip" id="mcp-overall-status"><span class="status-dot status-muted"></span><span>Loading saved MCP configuration…</span></div>
           <div class="settings-card mcp-config-card">
             <div class="mcp-config-heading"><div><b>Server configuration</b><p>Import, edit or export your standard MCP JSON file. Environment values are stored locally in Titan's app data folder.</p></div><span class="status-pill">LOCAL JSON</span></div>
+            <div class="mcp-template-toolbar">
+              <span>QUICK START</span>
+              <button class="button secondary" id="mcp-template-filesystem" type="button">Filesystem server</button>
+              <button class="button secondary" id="mcp-template-github" type="button">GitHub server</button>
+            </div>
             <label class="mcp-json-label" for="mcp-config-json">mcp-servers.json</label>
-            <textarea id="mcp-config-json" class="mcp-config-editor" spellcheck="false" rows="15" aria-describedby="mcp-json-help" autocapitalize="off" autocomplete="off">${esc(state.mcpConfigJson)}</textarea>
-            <p id="mcp-json-help" class="settings-footnote">Example: {"mcpServers":{"filesystem":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","C:/Projects"]}}}. Commands and arguments are passed directly without a shell. Keep API keys in env variables and do not share your config publicly.</p>
+            <textarea id="mcp-config-json" class="mcp-config-editor" spellcheck="false" rows="15" aria-describedby="mcp-json-help mcp-json-validation" autocapitalize="off" autocomplete="off">${esc(state.mcpConfigJson)}</textarea>
+            <p id="mcp-json-validation" class="mcp-json-validation" role="status" aria-live="polite">Checking MCP configuration…</p>
+            <p id="mcp-json-help" class="settings-footnote">Titan supports local STDIO MCP servers in this build. Commands and arguments are launched directly without a shell; remote MCP URL transports are not available yet. Environment values are stored as plain text in local app data, so only add secrets on a trusted, protected device. Each agent-triggered tool call still requires your approval.</p>
             <div class="mcp-config-actions">
               <button class="button secondary" id="mcp-import-json" type="button">Import JSON</button>
               <input id="mcp-import-file" type="file" accept=".json,application/json" hidden>
@@ -384,7 +390,7 @@ function playDesktopBrandIntro(replay=false){
       document.body.classList.remove('titan-intro-playing');
       localStorage.setItem('titan-intro-seen','true');
     },reducedMotion?180:620);
-  },reducedMotion?700:3200);
+  },reducedMotion?700:4200);
 }
 function dismissIntro(destination='home'){
   const intro=$('os-intro');
@@ -440,13 +446,13 @@ function renderLocalModelDiscovery(){
 async function scanLocalModels(){
   const button=$('scan-local-models');
   if(button)button.disabled=true;
-  if($('local-discovery-status'))$('local-discovery-status').textContent='Scanning Downloads, LM Studio, Hugging Face cache, Ollama, Models, AI Models, Documents/Models and selected folders…';
+  if($('local-discovery-status'))$('local-discovery-status').textContent='Searching the system Downloads folder, Models, AI Models, Documents/Models, LM Studio, Hugging Face cache, Ollama and selected folders…';
   try{
     state.localModels=await invoke('scan_local_models');
     state.localScanned=true;
     state.modelFolders=await invoke('list_model_search_folders');
     renderLocalModelDiscovery();
-    $('local-discovery-status').textContent='Scanned Downloads, common model folders, LM Studio, Hugging Face cache, Ollama and selected folders. Only verified GGUF weights are shown.';
+    $('local-discovery-status').textContent=`Search complete · ${state.localModels.length} verified GGUF file(s) found across system Downloads, common AI folders and selected folders.`;
   }catch(error){
     $('local-discovery-status').textContent=String(error.message||error);
     toast(String(error));
@@ -788,11 +794,56 @@ async function loadMcpSettings(){
   try{
     state.mcpConfigJson=await invoke('mcp_load_config');
     if($('mcp-config-json'))$('mcp-config-json').value=state.mcpConfigJson;
+    updateMcpJsonValidation();
     await refreshMcpStatus();
   }catch(error){
     if(status)status.innerHTML='<span class="status-dot status-muted"></span><span>Could not load MCP configuration: '+esc(error.message||error)+'</span>';
     renderMcpServers();
   }
+}
+function updateMcpJsonValidation(){
+  const editor=$('mcp-config-json');
+  const status=$('mcp-json-validation');
+  if(!editor||!status)return;
+  try{
+    const parsed=parseMcpConfig(editor.value||'{}');
+    const count=Object.keys(parsed.mcpServers).length;
+    status.dataset.state='valid';
+    status.textContent=`Valid MCP JSON · ${count} configured server(s) · local STDIO`;
+    editor.removeAttribute('aria-invalid');
+  }catch(error){
+    status.dataset.state='invalid';
+    status.textContent='Configuration error · '+String(error.message||error);
+    editor.setAttribute('aria-invalid','true');
+  }
+}
+function applyMcpTemplate(kind){
+  const templates={
+    filesystem:{mcpServers:{filesystem:{
+      command:'npx',
+      args:['-y','@modelcontextprotocol/server-filesystem','C:/Projects'],
+      timeoutMs:15000,
+      disabled:false
+    }}},
+    github:{mcpServers:{github:{
+      command:'npx',
+      args:['-y','@modelcontextprotocol/server-github'],
+      env:{GITHUB_PERSONAL_ACCESS_TOKEN:'PASTE_YOUR_TOKEN_HERE'},
+      timeoutMs:15000,
+      disabled:false
+    }}}
+  };
+  const template=templates[kind];
+  if(!template)return;
+  const editor=$('mcp-config-json');
+  if(editor?.value.trim()&&editor.value.trim()!=='{}'&&!confirm('Replace the current MCP JSON editor contents with this starter template? Save or export your current configuration first.'))return;
+  const pretty=JSON.stringify(template,null,2);
+  if(editor)editor.value=pretty;
+  state.mcpConfigJson=pretty;
+  updateMcpJsonValidation();
+  renderMcpServers();
+  editor?.focus();
+  toast(kind==='filesystem'?'Filesystem MCP template inserted. Change C:/Projects to the folder you want to expose.':'GitHub MCP template inserted. Add your own token before saving.');
 }
 function renderMcpServers(){
   const root=$('mcp-server-list');
@@ -815,11 +866,14 @@ function renderMcpServers(){
     const disabled=config.disabled===true||server?.disabled===true;
     const command=[config.command||server?.command||'',...(config.args||server?.args||[])].filter(Boolean).join(' ');
     const stateLabel=isConnected?'CONNECTED':disabled?'DISABLED':'NOT CONNECTED';
+    const timeoutSeconds=Math.round((Number(config.timeoutMs)||15000)/1000);
+    const workingDirectory=config.cwd?'<span class="mcp-server-detail">WORKDIR · '+esc(config.cwd)+'</span>':'';
+    const environmentCount=Object.keys(config.env||{}).length;
     const action=isConnected
       ? '<button class="button secondary" type="button" data-mcp-disconnect="'+esc(name)+'">Disconnect</button>'
       : '<button class="button primary" type="button" data-mcp-connect="'+esc(name)+'" '+(disabled?'disabled':'')+'>Connect</button>';
     const tools=isConnected&&Array.isArray(server.tools)?server.tools.map(tool=>'<span class="mcp-tool-chip">'+esc(tool.name)+'</span>').join(''):'';
-    return '<article class="mcp-server-card"><div class="mcp-server-top"><div><b>'+esc(name)+'</b><small>'+esc(command||'Executable not configured')+'</small></div><span class="status-pill '+(isConnected?'mcp-connected':disabled?'mcp-disabled':'')+'">'+stateLabel+'</span></div><div class="mcp-server-meta"><span>'+(isConnected?esc(server.toolCount||0)+' tools discovered':disabled?'Enable this entry in JSON':'Connect to discover tools')+'</span><span>STDIO / LOCAL PROCESS</span></div>'+(tools?'<div class="mcp-tool-chips">'+tools+'</div>':'')+'<div class="mcp-server-footer">'+action+'</div></article>';
+    return '<article class="mcp-server-card"><div class="mcp-server-top"><div><b>'+esc(name)+'</b><small>'+esc(command||'Executable not configured')+'</small></div><span class="status-pill '+(isConnected?'mcp-connected':disabled?'mcp-disabled':'')+'">'+stateLabel+'</span></div><div class="mcp-server-meta"><span>'+(isConnected?esc(server.toolCount||0)+' tools discovered':disabled?'Enable this entry in JSON':'Connect to discover tools')+'</span><span>LOCAL STDIO · '+timeoutSeconds+'s TIMEOUT</span></div>'+workingDirectory+(environmentCount?'<span class="mcp-server-detail">ENVIRONMENT · '+environmentCount+' variable(s) · values hidden</span>':'')+(tools?'<div class="mcp-tool-chips">'+tools+'</div>':'')+'<div class="mcp-server-footer">'+action+'</div></article>';
   }).join('');
   root.querySelectorAll('[data-mcp-connect]').forEach(button=>button.addEventListener('click',()=>connectMcpServer(button.dataset.mcpConnect)));
   root.querySelectorAll('[data-mcp-disconnect]').forEach(button=>button.addEventListener('click',()=>disconnectMcpServer(button.dataset.mcpDisconnect)));
@@ -840,6 +894,7 @@ async function saveMcpConfig(){
     await invoke('mcp_save_config',{configJson:pretty});
     state.mcpConfigJson=pretty;
     if(editor)editor.value=pretty;
+    updateMcpJsonValidation();
     await refreshMcpStatus();
     toast('MCP configuration saved locally. Reconnect enabled servers.');
   }catch(error){
@@ -887,6 +942,14 @@ function exportMcpConfig(){
   const link=document.createElement('a');link.href=url;link.download='mcp-servers.json';link.click();URL.revokeObjectURL(url);
 }
 function bindMcpSettings(){
+  $('mcp-template-filesystem')?.addEventListener('click',()=>applyMcpTemplate('filesystem'));
+  $('mcp-template-github')?.addEventListener('click',()=>applyMcpTemplate('github'));
+  $('mcp-config-json')?.addEventListener('input',()=>{
+    state.mcpConfigJson=$('mcp-config-json').value;
+    updateMcpJsonValidation();
+    renderMcpServers();
+  });
+  updateMcpJsonValidation();
   $('mcp-load-config')?.addEventListener('click',loadMcpSettings);
   $('mcp-save-config')?.addEventListener('click',saveMcpConfig);
   $('mcp-refresh-status')?.addEventListener('click',()=>refreshMcpStatus().catch(error=>toast(String(error))));
@@ -898,6 +961,7 @@ function bindMcpSettings(){
     try{
       const pretty=JSON.stringify(parseMcpConfig(await file.text()),null,2);
       $('mcp-config-json').value=pretty;state.mcpConfigJson=pretty;
+      updateMcpJsonValidation();renderMcpServers();
       toast('MCP JSON imported. Save the configuration to apply it.');
     }catch(error){toast('Could not import MCP JSON: '+String(error.message||error));}
     finally{event.target.value='';}

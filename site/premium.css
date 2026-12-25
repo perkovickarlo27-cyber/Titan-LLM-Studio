@@ -323,3 +323,40 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
 .status-pill.warning,.download-status.warning,.release-state.pending {
   background:var(--surface-soft)!important; color:var(--ink-muted)!important;
 }
+
+/* Final editorial pass: restrained type scale, consistent widths and a stronger hero balance. */
+.wrap { width:min(1200px,calc(100% - 56px)); }
+.hero { grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:clamp(30px,4vw,52px); padding-block:clamp(58px,6vw,74px); }
+.hero h1 { font-size:clamp(48px,5.45vw,70px); line-height:1.01; }
+.hero-description { max-width:500px; font-size:14px; }
+.hero-photo { max-height:430px; min-height:310px; aspect-ratio:1.22/1; }
+.principles-band { margin-bottom:72px; }
+.capabilities-section { padding-block:74px 78px; }
+.capability-grid { gap:12px; }
+.capability { padding:19px !important; }
+.workflow-section,.platform-section { padding-block:70px 74px; }
+.compatibility-section { padding-block:72px 76px; }
+.privacy-section { padding-block:76px; }
+.faq-section { padding-block:68px 76px; }
+.intro-screen { background:#080808 !important; }
+.intro-art { background:#111 !important; border-color:#383838 !important; }
+.intro-art img { filter:grayscale(1) contrast(1.03); }
+.intro-orbit,.intro-crosshair { border-color:rgba(255,255,255,.3) !important; }
+.intro-art-label { background:rgba(15,15,15,.9) !important; color:#eee !important; border-color:#444 !important; }
+.intro-progress { background:#333 !important; }
+.intro-progress span { background:#eee !important; }
+@media(max-width:1000px) {
+  .wrap { width:calc(100% - 44px); }
+  .hero { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .hero h1 { font-size:clamp(46px,5.2vw,62px); }
+}
+@media(max-width:760px) {
+  .wrap { width:calc(100% - 34px); }
+  .hero { grid-template-columns:1fr; padding-block:50px 44px; }
+  .hero h1 { font-size:clamp(46px,10vw,62px); }
+  .hero-photo { min-height:250px; max-height:360px; aspect-ratio:1.25/1; }
+  .principles-band { margin-bottom:54px; }
+  .capabilities-section,.compatibility-section,.privacy-section,.faq-section { padding-block:56px; }
+  .platform-section,.workflow-section { padding-block:54px; }
+}
+

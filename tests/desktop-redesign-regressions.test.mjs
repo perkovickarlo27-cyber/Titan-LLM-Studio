@@ -69,3 +69,21 @@ test('the existing desktop and website source files have no duplicate MCP or bro
   assert.doesNotMatch(main, /current Alpha\.8 inference binary/i);
   assert.match(desktopBase, /prefers-reduced-motion:reduce/);
 });
+
+test('local model discovery supplements home-relative folders with the OS-resolved Downloads folder', () => {
+  assert.match(rust, /app\.path\(\)\.download_dir\(\)/);
+  assert.match(rust, /add_model_search_root\(&mut roots, downloads, "Downloads"\)/);
+  assert.match(rust, /OneDriveConsumer/);
+  assert.match(rust, /known_download_root_tests/);
+});
+
+test('MCP configuration gives immediate validation, practical starter templates and explicit transport scope', () => {
+  assert.match(main, /id="mcp-json-validation"/);
+  assert.match(main, /id="mcp-template-filesystem"/);
+  assert.match(main, /id="mcp-template-github"/);
+  assert.match(main, /function updateMcpJsonValidation\(/);
+  assert.match(main, /function applyMcpTemplate\(/);
+  assert.match(main, /remote MCP URL transports are not available yet/);
+  assert.match(main, /values are stored as plain text in local app data/);
+});
+
