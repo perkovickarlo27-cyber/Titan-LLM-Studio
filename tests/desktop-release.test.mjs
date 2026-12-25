@@ -148,12 +148,15 @@ test('release matrix uses native Windows linkers and correct CMake toolchains', 
   assert.match(workflow, /Get-Command link\.exe/);
   assert.match(workflow, /VCToolsInstallDir/);
   assert.match(workflow, /CMAKE_GENERATOR = 'Ninja Multi-Config'/);
+  assert.match(workflow, /CMAKE_MAKE_PROGRAM/);
   assert.match(workflow, /CMAKE_TOOLCHAIN_FILE = Join-Path/);
   assert.match(workflow, /Build embedded Titan installer \(Linux and macOS\)[\s\S]*?shell: bash/);
   assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="10\.15"/);
   assert.match(workflow, /MACOSX_DEPLOYMENT_TARGET="11\.0"/);
+  assert.match(workflow, /CMAKE_OSX_DEPLOYMENT_TARGET="10\.15"/);
+  assert.match(workflow, /CMAKE_OSX_DEPLOYMENT_TARGET="11\.0"/);
   assert.match(armToolchain, /CMAKE_SYSTEM_PROCESSOR arm64/);
-  assert.match(armToolchain, /CMAKE_C_COMPILER clang/);
-  assert.match(armToolchain, /CMAKE_CXX_COMPILER clang\+\+/);
+  assert.match(armToolchain, /CMAKE_C_COMPILER clang-cl/);
+  assert.match(armToolchain, /CMAKE_CXX_COMPILER clang-cl/);
   assert.match(armToolchain, /arm64-pc-windows-msvc/);
 });
