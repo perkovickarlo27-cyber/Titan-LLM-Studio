@@ -53,7 +53,7 @@ test('release manifest includes Windows, Linux and macOS CPU targets', async () 
 });
 
 test('CI matrix builds all seven desktop architectures using the embedded runtime', async () => {
-  const workflow = await read('../.github/workflows/release.yml');
+  const workflow = await read('../.github/workflows/release-v11-deep.yml');
   for (const platform of ['windows-x86','windows-x64','windows-arm64','linux-x64','linux-arm64','macos-x64','macos-arm64']) {
     assert.ok(workflow.includes('platform: ' + platform), 'missing ' + platform);
   }
