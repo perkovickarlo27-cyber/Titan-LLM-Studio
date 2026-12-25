@@ -95,7 +95,9 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     name: Build ${{ matrix.label }}
-    needs: [quality, native-check]
+    # Platform builds are independent of the shared Linux native check.
+    # Run them as soon as source tests pass; keep native-check as a publish gate.
+    needs: [quality]
     strategy:
       fail-fast: false
       matrix:
