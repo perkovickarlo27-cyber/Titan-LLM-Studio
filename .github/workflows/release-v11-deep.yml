@@ -241,11 +241,22 @@ jobs:
             $candidates | ForEach-Object { Write-Host "  $_" }
             throw "No real, executable ninja.exe found. Native compilation is blocked."
           }
-          $ninjaDir = Split-Path -Parent $ninja
-          Write-Host "Verified Ninja: $ninja"
-          Add-Content $env:GITHUB_ENV "TITAN_NINJA_EXECUTABLE=$ninja"
-          Add-Content $env:GITHUB_ENV "CMAKE_MAKE_PROGRAM=$ninja"
-          Add-Content $env:GITHUB_PATH $ninjaDir
+          # CMake 4.5 on Windows converts paths containing spaces to 8.3
+          # short names when it discovers Ninja for nested ExternalProjects.
+          # The hosted runner does not guarantee 8.3 aliases, so copy the
+          # verified executable to a stable path that contains no spaces.
+          $safeNinjaDir = 'C:\titan-tools'
+          New-Item -ItemType Directory -Force -Path $safeNinjaDir | Out-Null
+          $safeNinja = Join-Path $safeNinjaDir 'ninja.exe'
+          Copy-Item -LiteralPath $ninja -Destination $safeNinja -Force
+          & $safeNinja --version
+          if ($LASTEXITCODE -ne 0) { throw "Copied Ninja failed its version check: $safeNinja" }
+          if ($safeNinja.Contains(' ')) { throw "Ninja path must not contain spaces: $safeNinja" }
+          Write-Host "Verified Ninja source: $ninja"
+          Write-Host "Using safe Ninja path for every nested CMake project: $safeNinja"
+          Add-Content $env:GITHUB_ENV "TITAN_NINJA_EXECUTABLE=$safeNinja"
+          Add-Content $env:GITHUB_ENV "CMAKE_MAKE_PROGRAM=$safeNinja"
+          Add-Content $env:GITHUB_PATH $safeNinjaDir
           if ('${{ matrix.platform }}' -eq 'windows-x64') {
             $toolchain = Join-Path $env:GITHUB_WORKSPACE 'native-app/src-tauri/ci/windows-x64-vulkan.cmake'
             Add-Content $env:GITHUB_ENV "CMAKE_GENERATOR=Ninja Multi-Config"
@@ -283,8 +294,10 @@ jobs:
             SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/child"
             BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/child-build"
             CMAKE_GENERATOR "${CMAKE_GENERATOR}"
+            # Do not force CMAKE_MAKE_PROGRAM into the child project:
+            # reproduce the Vulkan ExternalProject behavior and prove that
+            # CMake discovers the safe Ninja executable from PATH.
             CMAKE_ARGS
-              "-DCMAKE_MAKE_PROGRAM=$ENV{TITAN_NINJA_EXECUTABLE}"
               "-DCMAKE_TOOLCHAIN_FILE=$ENV{CMAKE_TOOLCHAIN_FILE}"
           )
           '@ | Set-Content -Encoding UTF8 (Join-Path $source 'CMakeLists.txt')
@@ -296,6 +309,7 @@ jobs:
           '@ | Set-Content -Encoding UTF8 (Join-Path $child 'CMakeLists.txt')
           'int titan_nested_probe(void) { return 11; }' | Set-Content -Encoding UTF8 (Join-Path $child 'probe.c')
           "=== Outer CMake configure ===" | Set-Content $preflightLog
+          $env:PATH = "C:\titan-tools;$env:PATH"
           cmake -S $source -B $build -G 'Ninja Multi-Config' "-DCMAKE_MAKE_PROGRAM=$env:TITAN_NINJA_EXECUTABLE" "-DCMAKE_TOOLCHAIN_FILE=$env:CMAKE_TOOLCHAIN_FILE" *>> $preflightLog
           $configureCode = $LASTEXITCODE
           if ($configureCode -ne 0) { Get-Content $preflightLog -Tail 100; throw "Outer CMake configure failed with exit code $configureCode." }
