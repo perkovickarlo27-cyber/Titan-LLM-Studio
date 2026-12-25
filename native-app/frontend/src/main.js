@@ -440,7 +440,7 @@ function renderLocalModelDiscovery(){
 async function scanLocalModels(){
   const button=$('scan-local-models');
   if(button)button.disabled=true;
-  if($('local-discovery-status'))$('local-discovery-status').textContent='Scanning Downloads, Models, AI Models, Documents/Models, LM Studio, Hugging Face cache, Ollama and selected folders…';
+  if($('local-discovery-status'))$('local-discovery-status').textContent='Scanning Downloads, LM Studio, Hugging Face cache, Ollama, Models, AI Models, Documents/Models and selected folders…';
   try{
     state.localModels=await invoke('scan_local_models');
     state.localScanned=true;
@@ -915,7 +915,7 @@ async function executeMcpTool(name,args){
   const server=state.mcpServers.find(item=>item.name===target.serverName&&item.connected);
   if(!server)throw new Error('MCP server is disconnected. Reconnect it before using this tool.');
   const preview=JSON.stringify(args||{},null,2);
-  if(!confirm('Titan wants to call this external MCP tool:\n\nServer: '+target.serverName+'\nTool: '+target.toolName+'\n\nArguments:\n'+preview.slice(0,1800)+'\n\nMCP tools run code or perform actions provided by that server. Only continue if you trust this server and its requested action.')){
+  if(!confirm('MCP tool call requires your confirmation before Titan sends this request:\n\nServer: '+target.serverName+'\nTool: '+target.toolName+'\n\nArguments:\n'+preview.slice(0,1800)+'\n\nMCP tools run code or perform actions provided by that server. Only continue if you trust this server and its requested action.')){
     return {status:'cancelled',message:'The user declined the MCP tool call. No request was sent to the server.'};
   }
   const result=await invoke('mcp_call_tool',{serverName:target.serverName,toolName:target.toolName,arguments:args||{}});

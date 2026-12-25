@@ -1,0 +1,61 @@
+name: Titan desktop quality gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native-app/**"
+      - "tests/**"
+      - "scripts/**"
+      - "package.json"
+      - ".github/workflows/desktop-quality.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "native-app/**"
+      - "tests/**"
+      - "scripts/**"
+      - "package.json"
+      - ".github/workflows/desktop-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: titan-desktop-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  javascript:
+    name: Node tests, syntax and desktop frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run all unit and regression tests
+        run: |
+          npm test
+          npm run check
+      - name: Build actual desktop frontend
+        working-directory: native-app
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+  native:
+    name: Linux native Rust compile and unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native Tauri and Vulkan dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build clang libclang-dev pkg-config libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libwebkit2gtk-4.1-dev libvulkan-dev glslc spirv-headers
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile native backend
+        run: cargo check --manifest-path native-app/src-tauri/Cargo.toml
+      - name: Run native Rust tests
+        run: cargo test --manifest-path native-app/src-tauri/Cargo.toml --lib

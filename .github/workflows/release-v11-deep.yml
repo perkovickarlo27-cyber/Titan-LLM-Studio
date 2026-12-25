@@ -1,11 +1,12 @@
 name: Titan LLM Studio 11.0.0 — Deep Diagnostics & Verified Release
 
 on:
+  # Release workflow only. Desktop quality checks run separately and never
+  # replace the existing stable release on a normal source-code push.
   push:
     branches: [main]
     paths:
       - ".github/workflows/release-v11-deep.yml"
-      - "tests/**"
   workflow_dispatch:
     inputs:
       publish_release:
@@ -579,7 +580,7 @@ jobs:
           retention-days: 30
 
   publish:
-    if: needs.diagnostics.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main'))
+    if: needs.diagnostics.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/main'
     needs: [quality, native-check, build, diagnostics]
     runs-on: ubuntu-latest
     steps:
