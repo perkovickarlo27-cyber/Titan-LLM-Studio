@@ -152,6 +152,10 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(workflow, /CMAKE_MAKE_PROGRAM/);
   assert.match(workflow, /windows-x64-vulkan\.cmake/);
   assert.match(workflow, /Prove nested CMake can execute Ninja and MSVC/);
+  assert.match(workflow, /id: windows_preflight/);
+  assert.match(workflow, /install\(TARGETS titan_nested_probe ARCHIVE DESTINATION lib\)/);
+  assert.match(workflow, /windows-nested-cmake\.log/);
+  assert.match(workflow, /No CMake cache exists; the platform failed before native compilation\./);
   const legacyWorkflow = await read('../.github/workflows/release.yml');
   assert.match(legacyWorkflow, /Legacy Titan release workflow/);
   assert.doesNotMatch(legacyWorkflow, /branches: \[main/);
