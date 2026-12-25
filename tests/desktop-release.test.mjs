@@ -145,6 +145,9 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   const armToolchain = await read('../native-app/src-tauri/ci/arm64-windows-llvm.cmake');
   assert.match(workflow, /Resolve and verify the real Windows Ninja executable/);
   assert.match(workflow, /Get-Command ninja\.exe -All/);
+  assert.match(workflow, /safeNinjaDir = 'C:\\titan-tools'/);
+  assert.match(workflow, /Copy-Item -LiteralPath \$ninja -Destination \$safeNinja/);
+  assert.match(workflow, /Using safe Ninja path for every nested CMake project/);
   assert.match(workflow, /Build embedded Titan installer \(Windows\)[\s\S]*?shell: pwsh/);
   assert.match(workflow, /Get-Command link\.exe/);
   assert.match(workflow, /VCToolsInstallDir/);
@@ -182,6 +185,7 @@ test('deep release workflow verifies nested CMake toolchains and collects every 
   assert.match(windowsVulkanToolchain, /CMAKE_MAKE_PROGRAM/);
   assert.match(windowsVulkanToolchain, /TITAN_NINJA_EXECUTABLE/);
   assert.match(windowsVulkanToolchain, /configured Ninja executable does not exist/);
+  assert.match(windowsVulkanToolchain, /Ninja must use a path without spaces/);
   const macToolchain = await readFile(new URL('../native-app/src-tauri/ci/macos-deployment.cmake', import.meta.url), 'utf8');
   assert.match(macToolchain, /CMAKE_OSX_DEPLOYMENT_TARGET.*11\.0/);
   assert.match(armToolchain, /arm64-pc-windows-msvc/);
