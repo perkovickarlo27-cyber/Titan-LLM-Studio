@@ -697,3 +697,39 @@ body[data-theme="dark"] .dashboard-orbit-two,body[data-theme="dark"] .dashboard-
 body[data-theme="dark"] .workspace-capabilities i { color:var(--muted) !important; background:transparent !important; }
 body[data-theme="dark"] .dashboard-proof i,body[data-theme="dark"] .dashboard-heading-status i { background:var(--ink) !important; }
 
+
+
+/* Diagnostics and service-recovery surfaces: consistent monochrome hierarchy. */
+.diagnostics-panel{
+  max-width:var(--titan-content);margin:22px auto 0;padding:20px 22px;
+  border:1px solid var(--line);border-radius:var(--titan-radius);
+  background:var(--surface);box-shadow:var(--titan-shadow);
+}
+.diagnostics-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.diagnostics-heading h3{margin:7px 0 5px;font-size:17px;font-weight:680;letter-spacing:-.035em}
+.diagnostics-heading p{max-width:680px;margin:0;color:var(--muted);font-size:11px;line-height:1.65}
+.diagnostics-actions{display:flex;flex-wrap:wrap;gap:8px}
+.diagnostics-status{margin:16px 0 10px;color:var(--muted);font-size:11px;line-height:1.6}
+.diagnostics-list{display:grid;gap:6px}
+.diagnostics-row{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 14px;
+  padding:10px 12px;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface-muted);font-size:11px;color:var(--ink-soft);
+}
+.diagnostics-row small{grid-column:1/-1;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.diagnostics-state{font:700 9px "SFMono-Regular",Consolas,monospace;letter-spacing:.08em}
+.diagnostics-state.is-pass{color:var(--ink)}
+.diagnostics-state.is-fail{color:var(--danger)}
+.model-load-error{
+  display:grid;justify-items:start;gap:8px;padding:18px;border:1px solid var(--line);
+  border-radius:10px;background:var(--surface-muted);color:var(--ink);
+}
+.model-load-error b{font-size:12px}
+.model-load-error p{margin:0;color:var(--muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+@media(max-width:760px){
+  .diagnostics-heading{flex-direction:column}
+  .diagnostics-actions{width:100%}
+  .diagnostics-actions .button{flex:1}
+}
+body[data-motion="off"] .diagnostics-panel,
+body[data-motion="off"] .diagnostics-row{transition:none!important}
