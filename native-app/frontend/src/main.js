@@ -663,8 +663,10 @@ async function refreshModelDownloads(){
       state.downloadTimer=null;
     }
     if(newlyCompleted)await refreshModels();
+    return true;
   }catch(error){
     if($('download-list'))$('download-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
+    return false;
   }
 }
 async function runNativeChat(messages,tools,maxTokens,{render=true,onFirstToken}={}){
@@ -805,9 +807,11 @@ async function loadMcpSettings(){
     if($('mcp-config-json'))$('mcp-config-json').value=state.mcpConfigJson;
     updateMcpJsonValidation();
     await refreshMcpStatus();
+    return true;
   }catch(error){
     if(status)status.innerHTML='<span class="status-dot status-muted"></span><span>Could not load MCP configuration: '+esc(error.message||error)+'</span>';
     renderMcpServers();
+    return false;
   }
 }
 function updateMcpJsonValidation(){
@@ -1302,10 +1306,12 @@ async function loadHardware(){
     state.gpuLayers=0;
     updateGpuBackendNote();
     renderDashboard();
+    return true;
   }catch(error){
     $('hardware-chip').textContent='Hardware scan unavailable';
     if($('hardware-details'))$('hardware-details').innerHTML=`<div class="empty-line">${esc(error.message||error)}</div>`;
     toast(String(error));
+    return false;
   }
 }
 async function refreshModels(){
