@@ -45,7 +45,7 @@ const targets = {
 
 const config = targets[platform];
 if (!config) throw new Error(`Unsupported Titan platform key: ${platform || '(missing)'}`);
-if (version !== '12.0.0') throw new Error(`Expected native package version 12.0.0, found ${version}`);
+if (version !== '12.0.1') throw new Error(`Expected native package version 12.0.1, found ${version}`);
 
 const cargoTargetDir = process.env.CARGO_TARGET_DIR
   ? path.resolve(process.env.CARGO_TARGET_DIR)
