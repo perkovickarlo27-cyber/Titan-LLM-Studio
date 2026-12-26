@@ -1,5 +1,14 @@
 # Changelog
 
+## 12.0.1 — installer and desktop recovery (release candidate)
+
+- Keep the desktop workspace available when an individual startup service fails; report service status instead of replacing the app with a fatal startup screen.
+- Add local service diagnostics and a privacy-safe copyable report; copied reports omit chat history, local paths, model names and MCP secrets.
+- Improve failed model-library feedback with an in-place retry action.
+- Embed the small WebView2 bootstrapper in Windows installers and add a Windows x64 install/uninstall smoke-test to the release pipeline.
+- Refine the monochrome Runtime & Device diagnostics surfaces and error states.
+
+
 ## 12.0.0 — 2026-12-26 (desktop release)
 
 - Refined the desktop and download website into a consistent responsive monochrome interface, including improved spacing, sizing and motion.
