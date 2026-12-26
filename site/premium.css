@@ -389,3 +389,9 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
 }
 
 
+
+
+/* Clear fallback path when a browser or network blocks an installer download. */
+.download-troubleshoot{margin:10px 0 0;color:var(--ink-muted);font-size:11px;line-height:1.65}
+.download-troubleshoot a{color:var(--ink);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.download-troubleshoot a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
