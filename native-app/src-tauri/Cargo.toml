@@ -1,6 +1,6 @@
 [package]
 name = "titan-studio"
-version = "12.0.0"
+version = "12.0.1
 description = "Titan LLM Studio native local AI workspace"
 authors = ["Titan LLM Studio"]
 edition = "2021"
