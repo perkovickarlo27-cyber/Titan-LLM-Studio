@@ -1,3 +1,19 @@
+# Titan LLM Studio — release status
+
+## Latest published release
+
+- **Published:** v12.0.0 on December 26, 2026.
+- **GitHub Release:** https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v12.0.0
+- **Production website:** https://titan-llm-studio.pages.dev/
+
+## Current patch candidate: v12.0.1
+
+- Installer recovery: embed the WebView2 bootstrapper instead of downloading it as a separate installer step.
+- Desktop recovery: isolate startup service failures so one unavailable service no longer prevents the workspace from opening.
+- Diagnostics: add local hardware/model/MCP/download/Computer Use checks and a privacy-safe report.
+- Release quality: add a real Windows x64 NSIS install/uninstall smoke test before the installer artifact can be published.
+- **Status:** not published until the complete multi-platform workflow and Windows installer smoke test pass.
+
 # Titan LLM Studio 12.0.0 — published desktop release
 
 ## Release status

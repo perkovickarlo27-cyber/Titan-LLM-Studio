@@ -9,12 +9,16 @@ import { renderMarkdown } from './markdown.js';
 import { loadDesktopPreferences, normalizeDesktopPreferences, saveDesktopPreferences, resolveTheme, getComputerUseReadiness } from './preferences.js';
 import { validateBrowserNavigationUrl, isBrowserHostAllowed, classifyBrowserAction, createComputerActionGuard } from './computer-use.js';
 import { parseMcpConfig, buildMcpToolRegistry } from './mcp-config.js';
+import { runStartupTasks, formatDiagnosticsReport } from './startup.js';
 import './style.css';
 import './design-system.css';
 import './brand-refresh.css';
 import './premium-monochrome.css';
 
+const APP_VERSION = '12.0.1';
 const $ = (id) => document.getElementById(id);
+let startupDiagnostics = [];
+let modelLibraryError = '';
 const embeddedRuntime = createEmbeddedRuntime({ invoke, Channel });
 const state = { hardware: null, models: [], selectedModel: '', loaded: false, agentSteps: [], agentWorking: false, effort: 'medium', projectOpen: false, projectRoot: '', tree: [], messages: [], busy: false, context: 8192, threads: 4, gpuLayers: 0, memory: [], theme: 'light', hfModels: [], hfFiles: [], hfSelectedRepo: '', downloads: [], activeModelTab: 'discover', downloadTimer: null, currentGenerationId: '', nativeAbortController: null, cancelRequested: false, streamingText: '', localModels: [], modelFolders: [], localScanned: false, selectedProjectFile: '', selectedProjectContent: '', projectFileEditing: false, conversations: [], activeConversationId: '', historyOpen: false, preferences: loadDesktopPreferences(), computerUseCapabilities: { browserAdapter: false, desktopAdapter: false, visionAvailable: false }, computerUseSession: { active: false, paused: false, browserName: '', url: '', downloadDirectory: '', actionsUsed: 0, maxActions: 40 }, computerUseTimeline: [], computerUseElements: [], computerUsePlanApproved: false, computerUsePlanDeclined: false, currentAssistantPlan: '', computerActionGuard: createComputerActionGuard({ maxSteps: 24, repeatLimit: 2 }), mcpServers: [], mcpToolLookup: {}, mcpToolDefinitions: [], mcpConfigJson: '{"mcpServers":{}}' };
 let streamingRenderQueued=false;
@@ -270,6 +274,11 @@ function renderShell(){
           <div class="settings-section-heading"><span class="eyebrow">05 / RUNTIME &amp; DEVICE</span><h2>What is running locally.</h2><p>Hardware information is read on this device. Detected hardware does not automatically mean a GPU inference backend is available.</p></div>
           <div class="runtime-summary-grid"><div class="runtime-summary-card"><span>LOCAL RUNTIME</span><b id="settings-runtime-state">Stopped</b></div><div class="runtime-summary-card"><span>ACTIVE MODEL</span><b id="settings-runtime-model">No model loaded</b></div></div>
           <div id="hardware-details" class="hardware-details"></div>
+          <section class="diagnostics-panel" aria-labelledby="diagnostics-title">
+            <div class="diagnostics-heading"><div><span class="eyebrow">LOCAL SELF-CHECK</span><h3 id="diagnostics-title">Diagnostics</h3><p>Check the native services independently. Reports never include chat history, file paths, model names or MCP secrets.</p></div><div class="diagnostics-actions"><button class="button secondary" id="copy-diagnostics" type="button" disabled>Copy report</button><button class="button primary" id="run-diagnostics" type="button">Run checks</button></div></div>
+            <p class="diagnostics-status" id="diagnostics-status" role="status" aria-live="polite">Startup checks will appear here.</p>
+            <div class="diagnostics-list" id="diagnostics-list"><div class="empty-line">No diagnostics have been run yet.</div></div>
+          </section>
           <p class="settings-footnote">Titan runs local GGUF inference with an embedded llama.cpp runtime inside the desktop process. No separate llama-server or local inference HTTP service is required.</p>
         </section>
       </div>
@@ -654,8 +663,10 @@ async function refreshModelDownloads(){
       state.downloadTimer=null;
     }
     if(newlyCompleted)await refreshModels();
+    return true;
   }catch(error){
     if($('download-list'))$('download-list').innerHTML=`<div class="empty-line error-text">${esc(error.message||error)}</div>`;
+    return false;
   }
 }
 async function runNativeChat(messages,tools,maxTokens,{render=true,onFirstToken}={}){
@@ -796,9 +807,11 @@ async function loadMcpSettings(){
     if($('mcp-config-json'))$('mcp-config-json').value=state.mcpConfigJson;
     updateMcpJsonValidation();
     await refreshMcpStatus();
+    return true;
   }catch(error){
     if(status)status.innerHTML='<span class="status-dot status-muted"></span><span>Could not load MCP configuration: '+esc(error.message||error)+'</span>';
     renderMcpServers();
+    return false;
   }
 }
 function updateMcpJsonValidation(){
@@ -999,6 +1012,8 @@ function bindDesktopControls(){
     });
   });
   bindMcpSettings();
+  $('run-diagnostics')?.addEventListener('click',runDiagnostics);
+  $('copy-diagnostics')?.addEventListener('click',copyDiagnostics);
   document.querySelector('[data-open-computer]')?.addEventListener('click',()=>showView('computer'));
   document.querySelector('[data-open-computer-settings]')?.addEventListener('click',()=>{showView('settings');showSettingsTab('computer');});
   $('computer-browser-start')?.addEventListener('click',startComputerBrowser);
@@ -1291,19 +1306,37 @@ async function loadHardware(){
     state.gpuLayers=0;
     updateGpuBackendNote();
     renderDashboard();
+    return true;
   }catch(error){
     $('hardware-chip').textContent='Hardware scan unavailable';
     if($('hardware-details'))$('hardware-details').innerHTML=`<div class="empty-line">${esc(error.message||error)}</div>`;
     toast(String(error));
+    return false;
   }
 }
-async function refreshModels(){state.models=await invoke('list_models');renderModels();renderDashboard();updateGpuBackendNote();}
+async function refreshModels(){
+  try{
+    state.models=await invoke('list_models');
+    modelLibraryError='';
+    renderModels();renderDashboard();updateGpuBackendNote();
+    return true;
+  }catch(error){
+    state.models=[];
+    modelLibraryError=String(error?.message||error||'The model library could not be loaded').slice(0,240);
+    renderModels();renderDashboard();updateGpuBackendNote();
+    console.error('Titan model library check failed:',error);
+    return false;
+  }
+}
 function renderModels(){
   const list=$('model-list');
   if(!list)return;
   if($('installed-count'))$('installed-count').textContent=String(state.models.length);
   if(!state.models.length){
-    list.innerHTML='<div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div>';
+    list.innerHTML=modelLibraryError
+      ? `<div class="model-load-error"><b>Model library unavailable</b><p>${esc(modelLibraryError)}</p><button class="button secondary" id="retry-model-library" type="button">Retry scan</button></div>`
+      : '<div class="empty-line">No models installed yet. Discover a public GGUF or import a local file.</div>';
+    $('retry-model-library')?.addEventListener('click',async()=>{const ok=await refreshModels();if(!ok)toast('Model library is still unavailable. Open Settings → Runtime & device → Diagnostics.');});
     $('load-model').disabled=true;
     return;
   }
@@ -1378,6 +1411,47 @@ function updateGpuBackendNote(){
   const note=$('runtime-backend-note');
   if(!note)return;
   note.textContent=describeGpuDecision(getGpuOffloadDecision());
+}
+function renderDiagnostics(){
+  const list=$('diagnostics-list');
+  const status=$('diagnostics-status');
+  const copy=$('copy-diagnostics');
+  if(!list)return;
+  if(!startupDiagnostics.length){
+    list.innerHTML='<div class="empty-line">No diagnostics have been run yet.</div>';
+    if(copy)copy.disabled=true;
+    return;
+  }
+  const passed=startupDiagnostics.filter(item=>item.status==='passed').length;
+  const failed=startupDiagnostics.length-passed;
+  if(status)status.textContent=failed?`${passed}/${startupDiagnostics.length} checks passed · ${failed} service(s) need attention.`:`All ${passed} local service checks passed.`;
+  list.innerHTML=startupDiagnostics.map(item=>`<div class="diagnostics-row"><span>${esc(item.name)}</span><span class="diagnostics-state ${item.status==='passed'?'is-pass':'is-fail'}">${item.status==='passed'?'PASS':'FAILED'}</span>${item.message?`<small>${esc(item.message)}</small>`:''}</div>`).join('');
+  if(copy)copy.disabled=false;
+}
+async function runDiagnostics(){
+  const button=$('run-diagnostics');
+  const status=$('diagnostics-status');
+  if(button)button.disabled=true;
+  if(status)status.textContent='Checking native services independently…';
+  const checks=await runStartupTasks([
+    {name:'Hardware profile',run:()=>invoke('get_hardware_profile')},
+    {name:'Local model library',run:()=>invoke('list_models')},
+    {name:'Model download manager',run:()=>invoke('list_hf_downloads')},
+    {name:'MCP configuration store',run:()=>invoke('mcp_load_config')},
+    {name:'Computer Use adapter',run:()=>invoke('computer_use_capabilities')},
+  ]);
+  startupDiagnostics=checks;
+  renderDiagnostics();
+  if(button)button.disabled=false;
+}
+async function copyDiagnostics(){
+  const report=formatDiagnosticsReport({version:APP_VERSION,platform:navigator.platform||'unknown',checks:startupDiagnostics});
+  try{
+    await navigator.clipboard.writeText(report);
+    toast('Privacy-safe diagnostics copied.');
+  }catch{
+    toast('Clipboard unavailable. Run diagnostics again or copy the status list manually.');
+  }
 }
 function renderSettingsRuntimeSummary(){
   const runtime=$('settings-runtime-state');
@@ -2347,7 +2421,15 @@ async function init(){
   renderMemory();
   renderSettingsRuntimeSummary();
   renderMessages();
-  await Promise.all([loadHardware(),refreshModels(),refreshModelDownloads(),loadMcpSettings()]);
+  startupDiagnostics=await runStartupTasks([
+    {name:'Hardware profile',run:loadHardware},
+    {name:'Local model library',run:refreshModels},
+    {name:'Model download manager',run:refreshModelDownloads},
+    {name:'MCP configuration',run:loadMcpSettings},
+  ]);
+  renderDiagnostics();
+  const failedStartup=startupDiagnostics.filter(item=>item.status==='failed');
+  if(failedStartup.length)toast(`Titan started with limited services: ${failedStartup.map(item=>item.name).join(', ')}. See Settings → Runtime & device → Diagnostics.`);
   const saved=localStorage.getItem('titan-warm-start');
   const safeDefault=state.hardware?.os!=='android'&&Number(state.hardware?.totalMemoryBytes||0)>=16*1024*1024*1024;
   $('warm-start').checked=state.preferences.startup.restoreLastModel&&(saved===null?safeDefault:saved==='true');

@@ -1,6 +1,8 @@
-# Titan LLM Studio 12.0.0
+# Titan LLM Studio
 
-**Desktop release · December 26, 2026**
+**Latest published desktop release: v12.0.0 · December 26, 2026**
+
+The v12.0.1 patch candidate adds safer startup recovery, local diagnostics and a Windows installer smoke test; it will be listed as a release only after all builds pass.
 
 Titan LLM Studio is a native desktop workspace for local GGUF models, on-device inference, project files and permission-scoped AI tools.
 
@@ -35,6 +37,7 @@ No minimum CPU, RAM, VRAM or storage requirement is published without representa
 - Local GGUF model library, model metadata and public Hugging Face model discovery, with discovery across common local model folders.
 - Managed embedded inference, hardware inventory and CPU/Vulkan/Metal backend selection where supported.
 - Local conversations, project browsing and file tools.
+- Independent startup service checks, model-library retry feedback and a privacy-safe diagnostics report.
 - Side-by-side project-file change review. Applying a proposed change is tied to its SHA-256, checks that the original file has not changed and keeps a backup.
 - Project backup history and integrity-checked restore.
 - Local benchmarks with warm-up, time-to-first-token and prompt/generation throughput measurements.
@@ -50,7 +53,7 @@ Titan does **not** provide general-purpose terminal access or arbitrary shell co
 
 ## Build and verification
 
-The release workflow runs source regression tests, a native runtime check and seven platform builds. It verifies installer naming, expected architectures and SHA-256 files before publishing. The source quality checks are:
+The release workflow runs source regression tests, a native runtime check, seven platform builds and a Windows x64 install/uninstall smoke test. It verifies installer naming, expected architectures and SHA-256 files before publishing. The source quality checks are:
 
 ```bash
 npm test
