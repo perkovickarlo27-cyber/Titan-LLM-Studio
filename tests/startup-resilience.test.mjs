@@ -46,11 +46,12 @@ test('diagnostic export includes safe environment metadata and check statuses, n
 });
 
 test('desktop startup keeps the workspace available and exposes local diagnostics', async () => {
-  const [main, tauri, workflow, packageJson] = await Promise.all([
+  const [main, tauri, workflow, packageJson, website] = await Promise.all([
     readFile(new URL('../native-app/frontend/src/main.js', import.meta.url), 'utf8'),
     readFile(new URL('../native-app/src-tauri/tauri.conf.json', import.meta.url), 'utf8'),
     readFile(new URL('../.github/workflows/release-v11-deep.yml', import.meta.url), 'utf8'),
     readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    readFile(new URL('../site/index.html', import.meta.url), 'utf8'),
   ]);
   assert.match(main, /runStartupTasks\(/);
   assert.match(main, /id="run-diagnostics"/);
@@ -60,4 +61,6 @@ test('desktop startup keeps the workspace available and exposes local diagnostic
   assert.match(workflow, /Smoke-test Windows x64 installer/);
   assert.match(workflow, /TitanSmoke/);
   assert.match(packageJson, /src\/startup\.js/);
+  assert.match(website, /data-releases-link/);
+  assert.match(website, /Installer not starting\?/);
 });
