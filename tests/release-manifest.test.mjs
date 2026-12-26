@@ -19,6 +19,7 @@ test('download portal maps every supported desktop architecture to the current d
   assert.ok(workflow.includes('native-app/package.json'));
   assert.ok(workflow.includes('Publish v12.0.1 only after every platform passes'));
   assert.ok(workflow.includes('RELEASE_TAG: v12.0.1'));
+  assert.match(workflow, /startsWith\(github\.event\.head_commit\.message, 'Prepare Titan LLM Studio 12\.0\.1 release'\)/);
   assert.ok(workflow.includes('gh release delete'));
   assert.doesNotMatch(workflow, /llama-server|build-llama-runtime/);
 });
