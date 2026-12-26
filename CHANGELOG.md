@@ -1,6 +1,6 @@
 # Changelog
 
-## 12.0.0 — 2026-12-25 (desktop release)
+## 12.0.0 — 2026-12-26 (desktop release)
 
 - Refined the desktop and download website into a consistent responsive monochrome interface, including improved spacing, sizing and motion.
 - Expanded bounded GGUF discovery across Downloads, Documents, Desktop, OneDrive and common model folders and local caches.

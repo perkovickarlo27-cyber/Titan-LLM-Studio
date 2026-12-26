@@ -1,6 +1,6 @@
 # Titan LLM Studio 12.0.0
 
-**Desktop release · December 25, 2026**
+**Desktop release · December 26, 2026**
 
 Titan LLM Studio is a native desktop workspace for local GGUF models, on-device inference, project files and permission-scoped AI tools.
 

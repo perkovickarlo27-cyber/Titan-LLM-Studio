@@ -1,44 +1,68 @@
-# Titan LLM Studio 12.0.0 — desktop release candidate
+# Titan LLM Studio 12.0.0 — published desktop release
 
-## Candidate source
+## Release status
 
-- Version metadata targets **12.0.0** across the root project, native package, Cargo crate and Tauri bundle.
-- The candidate is built from the latest changes on `main`.
-- The previous merged desktop quality gate passed. The 12.0.0 release pipeline must still complete all seven platform builds before this version is considered published.
+- **Published:** December 26, 2026
+- **GitHub Release:** https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/releases/tag/v12.0.0
+- **Production website:** https://titan-llm-studio.pages.dev/
+- **Cloudflare Pages deployment:** c3731230-e24b-4f67-b2c2-c39dc3708558 — production deploy succeeded.
+- **Release workflow:** https://github.com/perkovickarlo27-cyber/Titan-LLM-Studio/actions/runs/51845998818 — completed successfully.
 
-## Changes in this candidate
+GitHub Release v12.0.0 contains 18 assets: nine installers and nine SHA-256 sidecars. The website manifest is version 12.0.0 and contains seven primary OS/CPU download targets plus the two Linux DEB alternatives. Every listed installer has a published asset URL and a 64-character SHA-256 value.
 
-- Refined monochrome desktop and website layouts, spacing and motion.
-- Expanded bounded local GGUF discovery across common user folders and model caches.
-- Improved MCP configuration/status integration and local tool visibility.
-- Retained the embedded llama.cpp runtime, CPU fallback, Vulkan/Metal target builds, native project tools and safety/approval checks.
+## Verified CI results
 
-## Required publication gates
+- Source regression suite: 178 tests passed.
+- Native embedded inference backend compile and Rust tests: passed.
+- Windows x86, x64 and ARM64 installer builds: passed.
+- Linux x64 and ARM64 installer builds: passed.
+- macOS Intel x64 and Apple Silicon ARM64 installer builds: passed.
+- Both macOS DMG verification steps: passed.
+- Aggregated diagnostics: passed.
+- Installer filenames, all nine package checksums and release publication: passed.
+- Website manifest synchronization: passed.
+- Cloudflare Pages production deployment: passed.
 
-- Source regression tests and syntax checks.
-- Linux native runtime compilation and Rust tests.
-- Windows x86/x64/ARM64, Linux x64/ARM64 and macOS Intel/Apple Silicon builds.
-- Per-platform build diagnostics even on failed targets.
-- Correct installer names, expected architecture and SHA-256 sidecars.
-- GitHub Release `v12.0.0` with every required installer.
-- Website release manifest synchronized from the actual release assets, then deployed to Cloudflare Pages.
+## Published platform packages
 
-## Published release
-
-Until the workflow completes successfully, the last verified stable release remains **v11.0.0**. Do not change the website manifest to v12.0.0 or advertise 12.0.0 installers as downloadable before the real artifacts and checksum sidecars exist.
+| Platform | Published installer |
+|---|---|
+| Windows x86 | NSIS EXE |
+| Windows x64 | NSIS EXE |
+| Windows ARM64 | NSIS EXE |
+| Linux x64 | AppImage and DEB |
+| Linux ARM64 | AppImage and DEB |
+| macOS Intel x64 | DMG |
+| macOS Apple Silicon ARM64 | DMG |
 
 ## Runtime backend matrix
 
-| Platform | Runtime support built by CI |
+| Platform | Runtime support |
 |---|---|
 | Windows x86 | CPU |
 | Windows x64 | CPU fallback + Vulkan |
 | Windows ARM64 | CPU |
-| Linux x64 | CPU |
+| Linux x64 | CPU fallback + Vulkan |
 | Linux ARM64 | CPU |
 | macOS Intel x64 | CPU fallback + Metal |
 | macOS Apple Silicon ARM64 | CPU fallback + Metal |
 
-## Signing
+Titan selects a GPU backend only when a compatible usable device is available. CPU fallback remains available where configured.
 
-Windows Authenticode signing and Apple code signing/notarization are not configured. The macOS packages may display Gatekeeper warnings.
+## Features included
+
+- Local GGUF model library and Hugging Face model discovery.
+- Embedded in-process llama.cpp inference; no separate llama-server is required.
+- Hardware inventory and supported CPU/Vulkan/Metal runtime selection.
+- Project browsing, scoped file tools, side-by-side file review and hash-bound approvals.
+- Integrity-checked backup and restore.
+- Local benchmarks and permission-scoped Browser Use.
+- MCP server configuration and tool status.
+
+## Known distribution limits
+
+- Windows Authenticode signing is not configured.
+- Apple code signing and notarization are not configured; macOS Gatekeeper warnings may appear.
+- Minimum CPU, RAM, VRAM and storage requirements remain unpublished until representative hardware testing supports exact values.
+- Browser Use is DOM-based; native desktop mouse/keyboard control and screenshot-based image vision are not included.
+- Titan does not provide arbitrary shell access.
