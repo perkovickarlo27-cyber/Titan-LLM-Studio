@@ -4,17 +4,17 @@ import { readFile } from 'node:fs/promises';
 
 const read = async p => readFile(new URL(p, import.meta.url), 'utf8');
 
-test('all app metadata targets 12.0.0 while the website stays on the last verified release until the new installers exist', async () => {
+test('all app metadata targets 12.0.1 while the website stays on the last verified release until the new installers exist', async () => {
   const root = JSON.parse(await read('../package.json'));
   const app = JSON.parse(await read('../native-app/package.json'));
   const conf = JSON.parse(await read('../native-app/src-tauri/tauri.conf.json'));
   const manifest = JSON.parse(await read('../site/release-manifest.json'));
   const cargo = await read('../native-app/src-tauri/Cargo.toml');
-  assert.equal(root.version, '12.0.0');
-  assert.equal(app.version, '12.0.0');
-  assert.equal(conf.version, '12.0.0');
-  assert.match(cargo, /version = "12.0.0"/);
-  assert.ok(['11.0.0', '12.0.0'].includes(manifest.version));
+  assert.equal(root.version, '12.0.1');
+  assert.equal(app.version, '12.0.1');
+  assert.equal(conf.version, '12.0.1');
+  assert.match(cargo, /version = "12.0.1"/);
+  assert.ok(['11.0.0', '12.0.1'].includes(manifest.version));
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), `v${manifest.version}`);
 });
 
@@ -63,6 +63,7 @@ test('desktop bundle has platform icon resources configured', async () => {
   assert.ok(conf.bundle.icon.includes('icons/icon.icns'));
   assert.equal(conf.bundle.windows.nsis.installerIcon, 'icons/icon.ico');
   assert.equal(conf.bundle.windows.nsis.uninstallerIcon, 'icons/icon.ico');
+  assert.deepEqual(conf.bundle.windows.webviewInstallMode, { type: 'embedBootstrapper', silent: true });
 });
 
 test('mobile installers are not advertised in the desktop manifest', async () => {
@@ -101,7 +102,7 @@ test('seven platform installer builds compile the embedded runtime and do not bu
   assert.match(packaged, /createHash\('sha256'\)/);
 });
 
-test('release waits for every platform, publishes v12.0.0 and updates the website manifest from verified assets', async () => {
+test('release waits for every platform, publishes v12.0.1 and updates the website manifest from verified assets', async () => {
   const workflow = await read('../.github/workflows/release-v11-deep.yml');
   assert.match(workflow, /needs: \[quality, native-check, build, diagnostics\]/);
   assert.match(workflow, /gh release delete "\$tag" --yes --cleanup-tag/);
