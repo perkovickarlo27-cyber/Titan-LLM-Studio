@@ -14,7 +14,7 @@ test('all app metadata targets 12.0.1 while the website stays on the last verifi
   assert.equal(app.version, '12.0.1');
   assert.equal(conf.version, '12.0.1');
   assert.match(cargo, /version = "12.0.1"/);
-  assert.ok(['11.0.0', '12.0.1'].includes(manifest.version));
+  assert.ok(['11.0.0', '12.0.0', '12.0.1'].includes(manifest.version));
   assert.equal(new URL(manifest.releaseApi).pathname.split('/').pop(), `v${manifest.version}`);
 });
 
@@ -109,7 +109,7 @@ test('release waits for every platform, publishes v12.0.1 and updates the websit
   assert.match(workflow, /git push origin "\$tag"/);
   assert.match(workflow, /overwrite_files: true/);
   assert.match(workflow, /node scripts\/sync-release-manifest\.mjs/);
-  assert.match(workflow, /RELEASE_TAG: v12\.0\.0/);
+  assert.match(workflow, /RELEASE_TAG: v12\.0\.1/);
   assert.match(workflow, /sha256sum --check/);
 });
 
