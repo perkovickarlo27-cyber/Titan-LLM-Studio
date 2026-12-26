@@ -1,8 +1,8 @@
 # Desktop release checklist — Titan LLM Studio
 
-## Target release: v12.0.0
+## Target release: v12.0.1
 
-The 12.0.0 desktop release is built from the current `main` source. It is not considered published until the GitHub release contains all installers and SHA-256 sidecars and the website manifest points to those exact assets.
+The 12.0.1 desktop release is built from the current `main` source. It is not considered published until the GitHub release contains all installers and SHA-256 sidecars and the website manifest points to those exact assets.
 
 ## Platform matrix
 
@@ -31,14 +31,14 @@ A detected graphics adapter alone is not proof of active GPU inference. Titan mu
 
 ## Release publication checks
 
-1. Confirm version 12.0.0 is identical in the root package, native package, Cargo manifest and Tauri config.
+1. Confirm version 12.0.1 is identical in the root package, native package, Cargo manifest and Tauri config.
 2. Run source regression checks and native runtime compilation/tests.
 3. Build all seven OS/CPU targets independently.
 4. Verify expected executable/package architecture and installer filenames.
 5. Verify Linux AppImage and DEB packages for both supported architectures.
 6. Verify each macOS DMG with `hdiutil verify`.
 7. Create and validate a SHA-256 sidecar for every installer.
-8. Publish tag `v12.0.0` only after all platform jobs and diagnostics succeed.
+8. Publish tag `v12.0.1` only after all platform jobs and diagnostics succeed.
 9. Synchronize the download website manifest from the real release assets and compare GitHub release digests.
 10. Deploy the complete `site/` directory to the existing Cloudflare Pages project `titan-llm-studio`.
 11. Check the production page, platform matching, download URLs and checksum display.
